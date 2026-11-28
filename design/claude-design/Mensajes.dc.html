@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Mensajes</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#0B1F3A;text-decoration:none}a:hover{color:#22D3EE}
+button{font-family:inherit}
+button:focus-visible,a:focus-visible{outline:2px solid #22D3EE;outline-offset:2px}
+</style>
+</helmet>
+<div style="width:390px;height:844px;box-sizing:border-box;background:#FFFFFF;font-family:Inter,system-ui,sans-serif;color:#0B1F3A;display:flex;flex-direction:column;overflow:hidden">
+<header style="padding:20px 20px 8px"><h1 style="margin:0;font-size:28px;font-weight:600;letter-spacing:-0.02em">Mensajes</h1></header>
+<div style="flex:1;overflow:hidden;padding:0 20px">
+<sc-for list="{{convs}}" as="c" hint-placeholder-count="4">
+<a href="Chat.dc.html" style="display:flex;gap:12px;align-items:center;padding:14px 0;border-bottom:1px solid #E5E9F0">
+<span style="width:52px;height:52px;border-radius:50%;background:#33496A;color:rgba(255,255,255,0.8);display:flex;align-items:center;justify-content:center;font-size:17px;font-weight:600;flex:none">{{c.i}}</span>
+<span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:3px">
+<span style="display:flex;justify-content:space-between;gap:8px"><b style="font-size:15px">{{c.n}}</b><span style="font-size:12px;color:#5B6B82">{{c.h}}</span></span>
+<span style="font-size:14px;color:#5B6B82;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{c.m}}</span>
+</span>
+<sc-if value="{{c.u}}" hint-placeholder-val="{{ false }}"><span aria-label="No leído" style="width:10px;height:10px;border-radius:50%;background:#B6F23A;flex:none"></span></sc-if>
+</a>
+</sc-for>
+<div style="margin-top:28px;border:1px dashed #E5E9F0;border-radius:16px;padding:18px;display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center">
+<span style="font-size:12px;font-weight:600;color:#5B6B82;letter-spacing:0.06em">ESTADO VACÍO</span>
+<p style="margin:0;font-size:15px;font-weight:600">Cuando haya match podrás escribir aquí</p>
+</div>
+</div>
+<nav aria-label="Navegación principal" style="border-top:1px solid #E5E9F0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));height:76px;flex:none">
+<a href="Main.dc.html" style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:11px;font-weight:500;color:#5B6B82"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#5B6B82" stroke-width="1.75" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="3"></rect><path d="M9 17h6"></path></svg>Descubrir</a>
+<a href="Favoritos.dc.html" style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:11px;font-weight:500;color:#5B6B82"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#5B6B82" stroke-width="1.75" stroke-linejoin="round" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 017-2.6A4 4 0 0119 10c0 5.6-7 10-7 10z"></path></svg>Favoritos</a>
+<a href="Mensajes.dc.html" aria-current="page" style="position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:11px;font-weight:600;color:#0B1F3A"><span style="position:absolute;top:0;width:28px;height:3px;border-radius:0 0 3px 3px;background:#B6F23A"></span><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#0B1F3A" stroke-width="1.75" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"></path></svg>Mensajes</a>
+<a href="Perfil.dc.html" style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:11px;font-weight:500;color:#5B6B82"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#5B6B82" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"></circle><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"></path></svg>Perfil</a>
+</nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return { convs: [
+      { i: 'LA', n: 'Lucía Andrade', h: '10:12', m: '¿Tienes alguna lesión previa que deba saber?', u: true },
+      { i: 'CT', n: 'Camila Torrico', h: 'Ayer', m: 'Tú: Perfecto, nos vemos el lunes a las 7.', u: false },
+      { i: 'VR', n: 'Valeria Ríos', h: 'Lun', m: 'Te paso los horarios disponibles esta semana.', u: true },
+      { i: 'DP', n: 'Diego Paredes', h: '12 nov', m: 'Tú: Gracias, lo pienso y te aviso.', u: false }
+    ] };
+  }
+}
+</script>
+</body>
+</html>

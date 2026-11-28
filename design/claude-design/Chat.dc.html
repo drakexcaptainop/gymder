@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Chat con el coach</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#0B1F3A;text-decoration:none}a:hover{color:#22D3EE}
+button,input{font-family:inherit}
+button:focus-visible,a:focus-visible{outline:2px solid #22D3EE;outline-offset:2px}
+input:focus{outline:none;border-color:#22D3EE !important;box-shadow:0 0 0 3px rgba(34,211,238,0.25)}
+</style>
+</helmet>
+<div style="width:390px;height:844px;box-sizing:border-box;background:#FFFFFF;font-family:Inter,system-ui,sans-serif;color:#0B1F3A;display:flex;flex-direction:column;overflow:hidden">
+<header style="display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid #E5E9F0">
+<a href="Mensajes.dc.html" aria-label="Volver" style="width:44px;height:44px;display:flex;align-items:center;justify-content:center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#0B1F3A" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></a>
+<span style="width:40px;height:40px;border-radius:50%;background:#33496A;color:rgba(255,255,255,0.8);display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:600">VR</span>
+<div style="flex:1"><b style="font-size:15px">Valeria Ríos</b><p style="margin:0;font-size:12px;color:#5B6B82">Consultaste: Plan Fuerza 12 semanas</p></div>
+<a href="Perfil-coach.dc.html" aria-label="Ver perfil" style="width:44px;height:44px;display:flex;align-items:center;justify-content:center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0B1F3A" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5M12 8h0"></path></svg></a>
+</header>
+<sc-if value="{{aviso}}" hint-placeholder-val="{{ true }}">
+<div style="margin:12px 16px 0;padding:12px;border-radius:12px;background:#E6FAFD;display:flex;gap:10px;align-items:flex-start;font-size:13px;line-height:1.45">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0B1F3A" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"></path><path d="M9 12l2 2 4-4"></path></svg>
+<span style="flex:1">No compartas datos bancarios ni pagues fuera de canales seguros. El pago se acuerda directamente con el coach.</span>
+<button onClick="{{hideAviso}}" style="border:0;background:none;font-size:13px;font-weight:600;color:#0B1F3A;cursor:pointer;min-height:28px">Entendido</button>
+</div>
+</sc-if>
+<div style="flex:1;overflow:hidden;padding:16px;display:flex;flex-direction:column;justify-content:flex-end;gap:8px">
+<sc-for list="{{msgs}}" as="m" hint-placeholder-count="4">
+<div style="max-width:78%;padding:10px 14px;border-radius:16px;font-size:15px;line-height:1.4;{{m.st}}">{{m.t}}<div style="font-size:11px;opacity:0.65;margin-top:4px;text-align:right">{{m.h}}</div></div>
+</sc-for>
+</div>
+<div style="display:flex;gap:8px;align-items:center;padding:10px 12px 16px;border-top:1px solid #E5E9F0">
+<button aria-label="Enviar imagen" onClick="{{sendImg}}" style="width:44px;height:44px;border-radius:12px;border:1px solid #E5E9F0;background:#FFFFFF;display:flex;align-items:center;justify-content:center;cursor:pointer;flex:none"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0B1F3A" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"></rect><circle cx="9" cy="10" r="2"></circle><path d="M21 16l-5-5-8 8"></path></svg></button>
+<label for="msg" style="position:absolute;left:-9999px">Mensaje</label>
+<input id="msg" value="{{draft}}" onChange="{{type}}" placeholder="Escribe un mensaje" style="flex:1;min-width:0;height:44px;border-radius:12px;border:1px solid #E5E9F0;padding:0 14px;font-size:15px;color:#0B1F3A">
+<button aria-label="Enviar" onClick="{{send}}" style="width:44px;height:44px;border-radius:12px;border:0;background:#B6F23A;display:flex;align-items:center;justify-content:center;cursor:pointer;flex:none"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0B1F3A" stroke-width="1.75" stroke-linejoin="round" aria-hidden="true"><path d="M4 12l16-8-6 16-2-7z"></path></svg></button>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+const ME = 'background:#0B1F3A;color:#FFFFFF;align-self:flex-end;border-bottom-right-radius:4px';
+const THEM = 'background:#E5E9F0;color:#0B1F3A;align-self:flex-start;border-bottom-left-radius:4px';
+class Component extends DCLogic {
+  constructor(p) {
+    super(p);
+    this.state = { aviso: true, draft: '', msgs: [
+      { me: true, t: 'Hola Valeria, me interesa el "Plan Fuerza 12 semanas". ¿Tienes cupos disponibles?', h: '09:40' },
+      { me: false, t: '¡Hola! Sí, me quedan 2 cupos en la mañana. ¿Has entrenado con barra antes?', h: '09:52' },
+      { me: true, t: 'Un poco, hace un año. Quiero retomar con buena técnica.', h: '09:55' },
+      { me: false, t: 'Perfecto. Empezamos con una evaluación. ¿Te va el lunes a las 7?', h: '10:01' }
+    ] };
+  }
+  renderVals() {
+    const s = this.state;
+    const now = () => new Date().toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' });
+    return {
+      aviso: s.aviso, draft: s.draft,
+      msgs: s.msgs.slice(-6).map(m => ({ t: m.t, h: m.h, st: m.me ? ME : THEM })),
+      hideAviso: () => this.setState({ aviso: false }),
+      type: (e) => this.setState({ draft: e.target.value }),
+      send: () => { if (!s.draft.trim()) return; this.setState({ draft: '', msgs: s.msgs.concat([{ me: true, t: s.draft.trim(), h: now() }]) }); },
+      sendImg: () => this.setState({ msgs: s.msgs.concat([{ me: true, t: '[Imagen enviada]', h: now() }]) })
+    };
+  }
+}
+</script>
+</body>
+</html>

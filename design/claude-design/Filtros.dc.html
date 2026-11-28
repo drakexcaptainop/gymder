@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Filtros</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#0B1F3A;text-decoration:none}a:hover{color:#22D3EE}
+button{font-family:inherit}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid #22D3EE;outline-offset:2px}
+input[type=range]{accent-color:#0B1F3A;width:100%}
+</style>
+</helmet>
+<div style="width:390px;height:844px;box-sizing:border-box;background:#FFFFFF;font-family:Inter,system-ui,sans-serif;color:#0B1F3A;display:flex;flex-direction:column;overflow:hidden;position:relative">
+<div aria-hidden="true" style="padding:20px;display:flex;justify-content:space-between;align-items:center"><span style="font-size:19px;font-weight:700;letter-spacing:-0.02em">Its Gymtastic</span><span style="width:44px;height:44px;border-radius:12px;border:1px solid #E5E9F0"></span></div>
+<div aria-hidden="true" style="margin:0 16px;height:420px;border-radius:28px;background:#33496A"></div>
+<a href="Main.dc.html" aria-label="Cerrar filtros" style="position:absolute;inset:0;background:rgba(11,31,58,0.5)"></a>
+
+<section role="dialog" aria-label="Filtros" style="position:absolute;left:0;right:0;bottom:0;height:720px;background:#FFFFFF;border-radius:24px 24px 0 0;display:flex;flex-direction:column">
+<div style="width:40px;height:4px;border-radius:2px;background:#E5E9F0;margin:10px auto 0"></div>
+<div style="display:flex;justify-content:space-between;align-items:center;padding:12px 20px 4px">
+<h1 style="margin:0;font-size:26px;font-weight:600;letter-spacing:-0.02em">Filtros</h1>
+<a href="Main.dc.html" aria-label="Cerrar" style="width:44px;height:44px;border-radius:12px;background:#E5E9F0;display:flex;align-items:center;justify-content:center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0B1F3A" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></a>
+</div>
+<div style="flex:1;overflow:hidden;padding:8px 20px;display:flex;flex-direction:column;gap:18px">
+<div style="display:flex;flex-direction:column;gap:8px"><span style="font-size:13px;font-weight:600">Modalidad</span>
+<div style="display:flex;background:#E5E9F0;border-radius:12px;padding:4px;gap:4px">
+<sc-for list="{{mods}}" as="m" hint-placeholder-count="3"><button onClick="{{m.pick}}" style="flex:1;height:40px;border:0;border-radius:9px;font-size:15px;font-weight:600;cursor:pointer;{{m.st}}">{{m.l}}</button></sc-for>
+</div></div>
+<div style="display:flex;flex-direction:column;gap:6px"><label for="dist" style="font-size:13px;font-weight:600">Distancia máxima: 25 km</label><input id="dist" type="range" min="1" max="100" value="25"><div style="display:flex;justify-content:space-between;font-size:12px;color:#5B6B82"><span>1 km</span><span>100 km</span></div></div>
+<div style="display:flex;flex-direction:column;gap:8px"><span style="font-size:13px;font-weight:600">Especialidad</span>
+<div style="display:flex;flex-wrap:wrap;gap:8px">
+<sc-for list="{{esp}}" as="e" hint-placeholder-count="8"><button onClick="{{e.pick}}" aria-pressed="{{e.on}}" style="height:36px;padding:0 14px;border-radius:999px;font-size:14px;font-weight:500;cursor:pointer;{{e.st}}">{{e.l}}</button></sc-for>
+</div></div>
+<div style="display:flex;flex-direction:column;gap:6px"><label for="precio" style="font-size:13px;font-weight:600">Precio: $20 – $60 / mes</label><input id="precio" type="range" min="15" max="80" value="60"></div>
+<div style="display:flex;flex-direction:column;gap:8px"><span style="font-size:13px;font-weight:600">Calificación mínima</span>
+<div style="display:flex;gap:8px"><button style="height:36px;padding:0 14px;border-radius:999px;border:1px solid #E5E9F0;background:#FFFFFF;font-size:14px">Todas</button><button style="height:36px;padding:0 14px;border-radius:999px;border:1px solid #E5E9F0;background:#FFFFFF;font-size:14px">3+</button><button style="height:36px;padding:0 14px;border-radius:999px;border:1px solid #0B1F3A;background:#0B1F3A;color:#FFFFFF;font-size:14px">4+</button><button style="height:36px;padding:0 14px;border-radius:999px;border:1px solid #E5E9F0;background:#FFFFFF;font-size:14px">4.5+</button></div></div>
+<div style="display:flex;gap:16px">
+<div style="flex:1;display:flex;flex-direction:column;gap:8px"><span style="font-size:13px;font-weight:600">Género del coach</span><span style="height:44px;border-radius:12px;border:1px solid #E5E9F0;display:flex;align-items:center;padding:0 12px;font-size:14px">Indistinto</span></div>
+<div style="flex:1;display:flex;flex-direction:column;gap:8px"><span style="font-size:13px;font-weight:600">Idioma</span><span style="height:44px;border-radius:12px;border:1px solid #E5E9F0;display:flex;align-items:center;padding:0 12px;font-size:14px">Español</span></div>
+</div>
+</div>
+<div style="display:flex;gap:12px;padding:14px 20px 20px;border-top:1px solid #E5E9F0">
+<button onClick="{{clear}}" style="flex:1;height:52px;border-radius:12px;border:1px solid #E5E9F0;background:#FFFFFF;font-size:15px;font-weight:600;color:#0B1F3A;cursor:pointer">Limpiar</button>
+<a href="Main.dc.html" style="flex:2;height:52px;border-radius:12px;background:#0B1F3A;color:#FFFFFF;font-size:15px;font-weight:600;display:flex;align-items:center;justify-content:center">Aplicar ({{n}} resultados)</a>
+</div>
+</section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+const ESP = ['Fuerza','Hipertrofia','Pérdida de grasa','Funcional','Crossfit','Running','Yoga','Pilates','Movilidad','Rehabilitación'];
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { mod: 'Todas', esp: ['Fuerza', 'Movilidad'] }; }
+  renderVals() {
+    const s = this.state;
+    const on = 'border:1px solid #0B1F3A;background:#0B1F3A;color:#FFFFFF';
+    const off = 'border:1px solid #E5E9F0;background:#FFFFFF;color:#0B1F3A';
+    return {
+      mods: ['Todas', 'Presencial', 'Online'].map(l => ({ l, st: s.mod === l ? 'background:#FFFFFF;color:#0B1F3A;box-shadow:0 1px 3px rgba(11,31,58,0.12)' : 'background:transparent;color:#5B6B82', pick: () => this.setState({ mod: l }) })),
+      esp: ESP.map(l => ({ l, on: s.esp.includes(l), st: s.esp.includes(l) ? on : off, pick: () => this.setState({ esp: s.esp.includes(l) ? s.esp.filter(x => x !== l) : s.esp.concat([l]) }) })),
+      n: Math.max(0, 20 - s.esp.length * 3 - (s.mod === 'Todas' ? 0 : 6)),
+      clear: () => this.setState({ mod: 'Todas', esp: [] })
+    };
+  }
+}
+</script>
+</body>
+</html>

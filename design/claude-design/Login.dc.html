@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Iniciar sesión</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#0B1F3A;text-decoration:none}a:hover{color:#22D3EE}
+button,input{font-family:inherit}
+button:focus-visible,a:focus-visible{outline:2px solid #22D3EE;outline-offset:2px}
+input:focus{outline:none;border-color:#22D3EE !important;box-shadow:0 0 0 3px rgba(34,211,238,0.25)}
+</style>
+</helmet>
+<div style="width:390px;height:844px;box-sizing:border-box;background:#FFFFFF;font-family:Inter,system-ui,sans-serif;color:#0B1F3A;display:flex;flex-direction:column">
+<header style="display:flex;align-items:center;gap:8px;padding:14px 16px;border-bottom:1px solid #E5E9F0">
+<a href="Bienvenida.dc.html" aria-label="Volver" style="width:44px;height:44px;display:flex;align-items:center;justify-content:center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#0B1F3A" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></a>
+<h1 style="margin:0;font-size:20px;font-weight:600;letter-spacing:-0.02em">Iniciar sesión</h1>
+</header>
+<div style="padding:24px 20px;display:flex;flex-direction:column;gap:16px">
+<div style="display:flex;flex-direction:column;gap:6px"><label for="em" style="font-size:13px;font-weight:600">Correo</label>
+<input id="em" type="email" value="{{email}}" onChange="{{setEmail}}" placeholder="tu@correo.com" style="height:48px;border-radius:12px;padding:0 14px;font-size:15px;color:#0B1F3A;{{emailBorder}}">
+<sc-if value="{{emailErr}}" hint-placeholder-val="{{ false }}"><span style="font-size:13px;color:#D64545">Escribe un correo con formato válido</span></sc-if></div>
+<div style="display:flex;flex-direction:column;gap:6px"><label for="pw" style="font-size:13px;font-weight:600">Contraseña</label>
+<div style="position:relative"><input id="pw" type="{{pwType}}" value="{{pass}}" onChange="{{setPass}}" placeholder="Tu contraseña" style="width:100%;box-sizing:border-box;height:48px;border-radius:12px;padding:0 56px 0 14px;font-size:15px;color:#0B1F3A;{{passBorder}}">
+<button onClick="{{toggleShow}}" aria-label="{{showLabel}}" style="position:absolute;right:2px;top:2px;width:44px;height:44px;border:0;background:none;cursor:pointer"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#5B6B82" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"></path><circle cx="12" cy="12" r="3"></circle></svg></button></div>
+<sc-if value="{{passErr}}" hint-placeholder-val="{{ false }}"><span style="font-size:13px;color:#D64545">La contraseña es obligatoria</span></sc-if></div>
+<a href="#recuperar" style="align-self:flex-start;font-size:15px;font-weight:600;min-height:32px;display:flex;align-items:center">¿Olvidaste tu contraseña?</a>
+<sc-if value="{{valid}}" hint-placeholder-val="{{ false }}"><a href="Main.dc.html" style="height:52px;border-radius:12px;background:#B6F23A;font-size:15px;font-weight:600;display:flex;align-items:center;justify-content:center">Entrar</a></sc-if>
+<sc-if value="{{invalid}}" hint-placeholder-val="{{ true }}"><button onClick="{{submit}}" style="height:52px;border-radius:12px;border:0;background:#B6F23A;font-size:15px;font-weight:600;color:#0B1F3A;cursor:pointer">Entrar</button></sc-if>
+<div style="display:flex;align-items:center;gap:12px;font-size:13px;color:#5B6B82"><span style="flex:1;height:1px;background:#E5E9F0"></span>o<span style="flex:1;height:1px;background:#E5E9F0"></span></div>
+<button style="height:52px;border-radius:12px;border:1px solid #E5E9F0;background:#FFFFFF;font-size:15px;font-weight:600;color:#0B1F3A;cursor:pointer">Continuar con Google</button>
+<button style="height:52px;border-radius:12px;border:1px solid #E5E9F0;background:#FFFFFF;font-size:15px;font-weight:600;color:#0B1F3A;cursor:pointer">Continuar con Apple</button>
+</div>
+<div style="margin:auto 20px 24px;border:1px dashed #E5E9F0;border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:8px">
+<span style="font-size:12px;font-weight:600;color:#5B6B82;letter-spacing:0.06em">RECUPERAR CONTRASEÑA · CONFIRMACIÓN</span>
+<div style="display:flex;align-items:center;gap:10px"><span style="width:36px;height:36px;border-radius:50%;background:#B6F23A;display:flex;align-items:center;justify-content:center;flex:none"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0B1F3A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"></path></svg></span><div><b style="font-size:15px">Te enviamos un enlace</b><p style="margin:0;font-size:13px;color:#5B6B82">Revisa tu correo para crear una nueva contraseña.</p></div></div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { email: '', pass: '', show: false, tried: false }; }
+  renderVals() {
+    const s = this.state;
+    const okEmail = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(s.email);
+    const okPass = s.pass.length > 0;
+    const eErr = s.tried && !okEmail, pErr = s.tried && !okPass;
+    const b = (err) => err ? 'border:1px solid #D64545' : 'border:1px solid #E5E9F0';
+    return {
+      email: s.email, pass: s.pass, pwType: s.show ? 'text' : 'password', showLabel: s.show ? 'Ocultar contraseña' : 'Mostrar contraseña',
+      emailErr: eErr, passErr: pErr, emailBorder: b(eErr), passBorder: b(pErr),
+      valid: okEmail && okPass, invalid: !(okEmail && okPass),
+      setEmail: (e) => this.setState({ email: e.target.value }),
+      setPass: (e) => this.setState({ pass: e.target.value }),
+      toggleShow: () => this.setState({ show: !s.show }),
+      submit: () => this.setState({ tried: true })
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Onboarding del coach</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#0B1F3A;text-decoration:none}a:hover{color:#22D3EE}
+button,input,textarea{font-family:inherit}
+button:focus-visible,a:focus-visible{outline:2px solid #22D3EE;outline-offset:2px}
+</style>
+</helmet>
+<div style="width:390px;height:844px;box-sizing:border-box;background:#FFFFFF;font-family:Inter,system-ui,sans-serif;color:#0B1F3A;display:flex;flex-direction:column">
+<header style="display:flex;align-items:center;justify-content:space-between;padding:14px 16px 6px">
+<button onClick="{{back}}" aria-label="Volver" style="width:44px;height:44px;border:0;background:none;display:flex;align-items:center;justify-content:center;cursor:pointer;opacity:{{backOp}}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#0B1F3A" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></button>
+<span style="font-size:13px;color:#5B6B82">Paso {{step}} de 5 · Borrador guardado</span><span style="width:44px"></span>
+</header>
+<div style="padding:0 20px"><div style="height:4px;border-radius:2px;background:#E5E9F0"><div style="height:4px;border-radius:2px;background:#B6F23A;width:{{pct}}"></div></div></div>
+
+<div style="flex:1;padding:24px 20px;display:flex;flex-direction:column;gap:14px">
+<sc-if value="{{s1}}" hint-placeholder-val="{{ true }}">
+<h1 style="margin:0;font-size:28px;font-weight:600;letter-spacing:-0.02em">Tu identidad</h1>
+<button style="width:104px;height:104px;border-radius:50%;border:0;background:#33496A;color:rgba(255,255,255,0.85);font-size:13px;cursor:pointer">Foto de perfil</button>
+<div style="display:flex;flex-direction:column;gap:6px"><label for="nn" style="font-size:13px;font-weight:600">Nombre público</label><input id="nn" value="Valeria Ríos" style="height:48px;border-radius:12px;border:1px solid #E5E9F0;padding:0 14px;font-size:15px;color:#0B1F3A"></div>
+<div style="display:flex;gap:12px"><div style="flex:1;display:flex;flex-direction:column;gap:6px"><label for="cc" style="font-size:13px;font-weight:600">Ciudad</label><input id="cc" value="Cochabamba" style="min-width:0;height:48px;border-radius:12px;border:1px solid #E5E9F0;padding:0 14px;font-size:15px;color:#0B1F3A"></div>
+<div style="width:120px;display:flex;flex-direction:column;gap:6px"><label for="xx" style="font-size:13px;font-weight:600">Años de exp.</label><input id="xx" value="8" inputmode="numeric" style="min-width:0;height:48px;border-radius:12px;border:1px solid #E5E9F0;padding:0 14px;font-size:15px;color:#0B1F3A"></div></div>
+</sc-if>
+<sc-if value="{{s2}}" hint-placeholder-val="{{ false }}">
+<h1 style="margin:0;font-size:28px;font-weight:600;letter-spacing:-0.02em">Especialidades</h1>
+<p style="margin:0;font-size:15px;color:#5B6B82">Elige hasta 5 · <b style="color:#0B1F3A">{{nEsp}}/5</b></p>
+<div style="display:flex;flex-wrap:wrap;gap:8px"><sc-for list="{{esp}}" as="e" hint-placeholder-count="13"><button onClick="{{e.pick}}" disabled="{{e.dis}}" aria-pressed="{{e.on}}" style="height:38px;padding:0 14px;border-radius:999px;font-size:14px;font-weight:500;cursor:pointer;{{e.st}}">{{e.l}}</button></sc-for></div>
+</sc-if>
+<sc-if value="{{s3}}" hint-placeholder-val="{{ false }}">
+<h1 style="margin:0;font-size:28px;font-weight:600;letter-spacing:-0.02em">Bio y credenciales</h1>
+<div style="display:flex;flex-direction:column;gap:6px"><label for="bio" style="font-size:13px;font-weight:600">Bio</label><textarea id="bio" maxlength="300" onChange="{{setBio}}" style="height:96px;border-radius:12px;border:1px solid #E5E9F0;padding:12px 14px;font-size:15px;color:#0B1F3A;resize:none">{{bio}}</textarea><span style="align-self:flex-end;font-size:12px;color:#5B6B82">{{bioLen}}/300</span></div>
+<span style="font-size:13px;font-weight:600">Certificaciones</span>
+<div style="border:1px solid #E5E9F0;border-radius:12px;padding:12px;font-size:14px;display:flex;justify-content:space-between"><span><b>Entrenadora Personal</b><br><span style="color:#5B6B82">Instituto del Deporte · 2016</span></span></div>
+<button style="height:44px;border-radius:12px;border:1px solid #E5E9F0;background:#FFFFFF;font-size:15px;font-weight:600;color:#0B1F3A;cursor:pointer">+ Agregar certificación</button>
+<span style="font-size:13px;font-weight:600">Idiomas</span>
+<div style="display:flex;gap:8px"><span style="padding:8px 14px;border-radius:999px;background:#0B1F3A;color:#FFFFFF;font-size:14px">Español</span><span style="padding:8px 14px;border-radius:999px;background:#0B1F3A;color:#FFFFFF;font-size:14px">Inglés</span><span style="padding:8px 14px;border-radius:999px;border:1px solid #E5E9F0;font-size:14px">Quechua</span></div>
+</sc-if>
+<sc-if value="{{s4}}" hint-placeholder-val="{{ false }}">
+<h1 style="margin:0;font-size:28px;font-weight:600;letter-spacing:-0.02em">Modalidad y tarifas</h1>
+<div style="display:flex;background:#E5E9F0;border-radius:12px;padding:4px;gap:4px"><sc-for list="{{mods}}" as="m" hint-placeholder-count="3"><button onClick="{{m.pick}}" style="flex:1;height:40px;border:0;border-radius:9px;font-size:15px;font-weight:600;cursor:pointer;{{m.st}}">{{m.l}}</button></sc-for></div>
+<div style="display:flex;flex-direction:column;gap:6px"><label for="lug" style="font-size:13px;font-weight:600">Lugar de entrenamiento</label><input id="lug" value="Gimnasio Central" style="height:48px;border-radius:12px;border:1px solid #E5E9F0;padding:0 14px;font-size:15px;color:#0B1F3A"></div>
+<div style="display:flex;gap:12px"><div style="flex:1;display:flex;flex-direction:column;gap:6px"><label for="p1" style="font-size:13px;font-weight:600">Desde ($/mes)</label><input id="p1" value="30" style="min-width:0;height:48px;border-radius:12px;border:1px solid #E5E9F0;padding:0 14px;font-size:15px;color:#0B1F3A"></div><div style="flex:1;display:flex;flex-direction:column;gap:6px"><label for="p2" style="font-size:13px;font-weight:600">Hasta ($/mes)</label><input id="p2" value="60" style="min-width:0;height:48px;border-radius:12px;border:1px solid #E5E9F0;padding:0 14px;font-size:15px;color:#0B1F3A"></div></div>
+</sc-if>
+<sc-if value="{{s5}}" hint-placeholder-val="{{ false }}">
+<h1 style="margin:0;font-size:28px;font-weight:600;letter-spacing:-0.02em">Galería</h1>
+<p style="margin:0;font-size:15px;color:#5B6B82">De 3 a 6 fotos o un video de hasta 30 s. La primera es tu portada.</p>
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px">
+<sc-for list="{{slots}}" as="f" hint-placeholder-count="6">
+<sc-if value="{{f.full}}" hint-placeholder-val="{{ true }}"><div style="aspect-ratio:4/5;border-radius:12px;background:#33496A;color:rgba(255,255,255,0.8);font-size:12px;display:flex;align-items:center;justify-content:center">{{f.l}}</div></sc-if>
+<sc-if value="{{f.empty}}" hint-placeholder-val="{{ false }}"><button onClick="{{addFoto}}" aria-label="Subir foto" style="aspect-ratio:4/5;border-radius:12px;border:1.5px dashed #5B6B82;background:#F5F7FA;font-size:24px;color:#5B6B82;cursor:pointer">+</button></sc-if>
+</sc-for>
+</div>
+<p style="margin:0;font-size:14px;color:#5B6B82">{{fotoMsg}}</p>
+</sc-if>
+</div>
+<div style="padding:0 20px 24px;display:flex;gap:12px">
+<sc-if value="{{not5}}" hint-placeholder-val="{{ true }}"><button onClick="{{next}}" style="flex:1;height:52px;border-radius:12px;border:0;background:#B6F23A;font-size:15px;font-weight:600;color:#0B1F3A;cursor:pointer">Continuar</button></sc-if>
+<sc-if value="{{s5}}" hint-placeholder-val="{{ false }}"><a href="Panel.dc.html" style="flex:1;height:52px;border-radius:12px;border:1px solid #E5E9F0;font-size:15px;font-weight:600;display:flex;align-items:center;justify-content:center">Terminar después</a><a href="Panel.dc.html" style="flex:1;height:52px;border-radius:12px;background:#B6F23A;font-size:15px;font-weight:600;display:flex;align-items:center;justify-content:center;opacity:{{pubOp}}">Publicar perfil</a></sc-if>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+const ESP = ['Fuerza','Hipertrofia','Pérdida de grasa','Funcional','Crossfit','Running','Yoga','Pilates','Calistenia','Rehabilitación','Deportes específicos','Adulto mayor','Embarazo'];
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { step: 1, esp: ['Fuerza', 'Hipertrofia'], bio: 'Acompaño a personas que empiezan o vuelven a entrenar a ganar fuerza con técnica limpia y progresión medible.', mod: 'Presencial', fotos: 2 }; }
+  renderVals() {
+    const s = this.state;
+    const on = 'border:1px solid #0B1F3A;background:#0B1F3A;color:#FFFFFF';
+    const off = 'border:1px solid #E5E9F0;background:#FFFFFF;color:#0B1F3A';
+    const seg = (b) => b ? 'background:#FFFFFF;color:#0B1F3A;box-shadow:0 1px 3px rgba(11,31,58,0.12)' : 'background:transparent;color:#5B6B82';
+    return {
+      step: s.step, pct: (s.step * 20) + '%', s1: s.step === 1, s2: s.step === 2, s3: s.step === 3, s4: s.step === 4, s5: s.step === 5, not5: s.step !== 5,
+      backOp: s.step > 1 ? 1 : 0.3, nEsp: s.esp.length,
+      esp: ESP.map(l => { const sel = s.esp.includes(l); return { l, on: sel, dis: !sel && s.esp.length >= 5, st: (sel ? on : off) + (!sel && s.esp.length >= 5 ? ';opacity:0.45' : ''), pick: () => this.setState({ esp: sel ? s.esp.filter(x => x !== l) : s.esp.concat([l]) }) }; }),
+      bio: s.bio, bioLen: s.bio.length, setBio: (e) => this.setState({ bio: e.target.value }),
+      mods: ['Presencial', 'Online', 'Ambas'].map(l => ({ l, st: seg(s.mod === l), pick: () => this.setState({ mod: l }) })),
+      slots: [0, 1, 2, 3, 4, 5].map(k => ({ full: k < s.fotos, empty: k >= s.fotos, l: k === 0 ? 'Portada' : 'Foto ' + (k + 1) })),
+      addFoto: () => this.setState({ fotos: Math.min(6, s.fotos + 1) }),
+      fotoMsg: s.fotos < 3 ? 'Falta ' + (3 - s.fotos) + ' foto para que tu perfil aparezca en el feed.' : 'Listo: tu perfil ya puede aparecer en el feed.',
+      pubOp: s.fotos < 3 ? 0.45 : 1,
+      next: () => this.setState({ step: Math.min(5, s.step + 1) }),
+      back: () => this.setState({ step: Math.max(1, s.step - 1) })
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Detalle del plan</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#0B1F3A;text-decoration:none}a:hover{color:#22D3EE}
+button{font-family:inherit}
+button:focus-visible,a:focus-visible{outline:2px solid #22D3EE;outline-offset:2px}
+</style>
+</helmet>
+<div style="width:390px;height:844px;box-sizing:border-box;background:#FFFFFF;font-family:Inter,system-ui,sans-serif;color:#0B1F3A;display:flex;flex-direction:column;overflow:hidden">
+<header style="display:flex;align-items:center;gap:8px;padding:14px 16px;border-bottom:1px solid #E5E9F0">
+<a href="Perfil-coach.dc.html" aria-label="Volver" style="width:44px;height:44px;display:flex;align-items:center;justify-content:center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#0B1F3A" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></a>
+<div><h1 style="margin:0;font-size:20px;font-weight:600;letter-spacing:-0.02em">Plan Fuerza 12 semanas</h1><p style="margin:0;font-size:13px;color:#5B6B82">con Valeria Ríos</p></div>
+</header>
+<div style="flex:1;overflow:hidden;padding:20px;display:flex;flex-direction:column;gap:18px">
+<div style="border-radius:16px;background:#0B1F3A;color:#FFFFFF;padding:18px;display:flex;flex-direction:column;gap:12px">
+<div style="display:flex;justify-content:space-between;align-items:center"><span style="padding:4px 10px;border-radius:999px;background:#B6F23A;color:#0B1F3A;font-size:12px;font-weight:600">Más popular</span><span style="font-size:13px;color:rgba(255,255,255,0.8)">12 semanas · 3 sesiones/sem</span></div>
+<div><b style="font-size:34px">$45</b><span style="color:rgba(255,255,255,0.8)"> / mes · Presencial</span></div>
+</div>
+<section style="display:flex;flex-direction:column;gap:8px"><h2 style="margin:0;font-size:16px;font-weight:600">Qué incluye</h2>
+<sc-for list="{{inc}}" as="x" hint-placeholder-count="4"><div style="display:flex;gap:8px;font-size:14px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0B1F3A" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"></path></svg>{{x}}</div></sc-for></section>
+<section style="display:flex;flex-direction:column;gap:6px"><h2 style="margin:0;font-size:16px;font-weight:600">Descripción</h2><p style="margin:0;font-size:14px;line-height:1.5">Empezamos con una evaluación de técnica y marcas. Cada semana subimos la carga de forma medible y ajustamos según cómo te sientes.</p></section>
+<section style="display:flex;flex-direction:column;gap:6px"><h2 style="margin:0;font-size:16px;font-weight:600">A quién va dirigido</h2><p style="margin:0;font-size:14px;line-height:1.5">Principiantes e intermedios que quieren ganar fuerza con buena técnica.</p></section>
+<section style="display:flex;flex-direction:column;gap:6px"><h2 style="margin:0;font-size:16px;font-weight:600">Requisitos</h2><p style="margin:0;font-size:14px">Acceso a un gimnasio con barra y discos.</p></section>
+<section style="display:flex;flex-direction:column;gap:6px"><h2 style="margin:0;font-size:16px;font-weight:600">Política de cancelación</h2><p style="margin:0;font-size:14px">Puedes cancelar avisando con 7 días de anticipación.</p></section>
+<div style="border-radius:12px;background:#E5E9F0;padding:12px 14px;font-size:13px;line-height:1.45">El pago se acuerda directamente con el coach. Its Gymtastic no cobra ni procesa pagos.</div>
+</div>
+<div style="padding:14px 20px 20px;border-top:1px solid #E5E9F0"><a href="Chat.dc.html" style="height:52px;border-radius:12px;background:#B6F23A;color:#0B1F3A;font-size:15px;font-weight:600;display:flex;align-items:center;justify-content:center">Consultar este plan</a></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return { inc: ['3 sesiones por semana', 'Seguimiento por chat', 'Ajustes de plan cada 2 semanas', 'Evaluación técnica en video'] };
+  }
+}
+</script>
+</body>
+</html>
