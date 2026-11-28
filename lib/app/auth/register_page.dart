@@ -5,8 +5,10 @@ import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/dependencies.dart';
 import '../../core/theme/app_theme.dart';
 import '../../domain/auth/auth_repository.dart';
+import '../../domain/services/analytics_service.dart';
 import '../../ui/ui.dart';
 import '../app_routes.dart';
 import 'auth_design.dart';
@@ -44,6 +46,7 @@ class _RegisterPageState extends State<RegisterPage> {
   String? _termsError;
   String? _codeError;
   String? _requestError;
+  _RegistrationAction? _failedAction;
   _RegistrationAction? _pending;
   _RegistrationDraft? _submitted;
   DateTime? _resendAt;
@@ -77,9 +80,10 @@ class _RegisterPageState extends State<RegisterPage> {
     _resendAt = DateTime.now().add(const Duration(seconds: 30));
     _resendSeconds.value = 30;
     _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
-      final seconds =
+      final wallClockSeconds =
           (_resendAt!.difference(DateTime.now()).inMilliseconds / 1000).ceil();
-      _resendSeconds.value = seconds.clamp(0, 30);
+      final seconds = wallClockSeconds.clamp(0, 30 - timer.tick.clamp(0, 30));
+      _resendSeconds.value = seconds;
       if (seconds <= 0) timer.cancel();
     });
   }
@@ -100,6 +104,7 @@ class _RegisterPageState extends State<RegisterPage> {
           : null;
       _termsError = _terms ? null : 'Debes aceptar los términos para continuar';
       _requestError = null;
+      _failedAction = null;
     });
     if ([
       _nameError,
@@ -138,6 +143,7 @@ class _RegisterPageState extends State<RegisterPage> {
           _emailError = authMessage(error);
         } else {
           _requestError = authMessage(error);
+          _failedAction = _RegistrationAction.register;
         }
       });
     } finally {
@@ -148,26 +154,39 @@ class _RegisterPageState extends State<RegisterPage> {
   Future<void> _verification(_RegistrationAction action) async {
     if (_pending != null || _submitted == null) return;
     final isResend = action == _RegistrationAction.resend;
+    if (isResend && _resendSeconds.value > 0) return;
     if (!isResend && _code.text.length != 6) {
       setState(() => _codeError = 'Escribe los 6 dígitos');
       return;
     }
     FocusScope.of(context).unfocus();
     final auth = context.read<AuthRepository>();
+    final analytics = context.read<AppDependencies>().analyticsService;
+    final draft = _submitted!;
     setState(() {
       _pending = action;
       _codeError = null;
       _requestError = null;
+      _failedAction = null;
     });
     try {
       if (isResend) {
-        await auth.resendVerificationCode(email: _submitted!.email);
+        await auth.resendVerificationCode(email: draft.email);
         if (mounted) {
           _startCooldown();
           AppSnack.show(context, 'Código reenviado');
         }
       } else {
-        await auth.verifyEmailCode(email: _submitted!.email, code: _code.text);
+        await auth.verifyEmailCode(email: draft.email, code: _code.text);
+        auth.currentUser
+            .then(
+              (user) => analytics.track(
+                name: AnalyticsEventName.signUp,
+                userId: user?.id,
+                properties: {'role': draft.role.name},
+              ),
+            )
+            .ignore();
         if (mounted) TextInput.finishAutofillContext();
       }
     } on AuthFailure catch (error) {
@@ -177,6 +196,7 @@ class _RegisterPageState extends State<RegisterPage> {
           _codeError = authMessage(error);
         } else {
           _requestError = authMessage(error);
+          _failedAction = action;
         }
       });
     } finally {
@@ -283,8 +303,14 @@ class _RegisterPageState extends State<RegisterPage> {
       enabled: _pending == null,
       autofillHints: const [AutofillHints.name],
       textInputAction: TextInputAction.next,
-      onChanged: (_) {
-        if (_nameError != null) setState(() => _nameError = null);
+      onChanged: (value) {
+        if (_nameError != null) {
+          setState(
+            () => _nameError = value.trim().length < 3
+                ? 'Escribe tu nombre completo'
+                : null,
+          );
+        }
       },
     ),
     const SizedBox(height: AppSpacing.lg),
@@ -296,8 +322,10 @@ class _RegisterPageState extends State<RegisterPage> {
       autofillHints: const [AutofillHints.email],
       keyboardType: TextInputType.emailAddress,
       textInputAction: TextInputAction.next,
-      onChanged: (_) {
-        if (_emailError != null) setState(() => _emailError = null);
+      onChanged: (value) {
+        if (_emailError != null) {
+          setState(() => _emailError = emailError(value));
+        }
       },
     ),
     const SizedBox(height: AppSpacing.lg),
@@ -310,8 +338,10 @@ class _RegisterPageState extends State<RegisterPage> {
       enabled: _pending == null,
       autofillHints: const [AutofillHints.newPassword],
       textInputAction: TextInputAction.done,
-      onChanged: (_) {
-        if (_passwordError != null) setState(() => _passwordError = null);
+      onChanged: (value) {
+        if (_passwordError != null && value.length >= 8) {
+          setState(() => _passwordError = null);
+        }
       },
     ),
     const SizedBox(height: 6),
@@ -334,6 +364,24 @@ class _RegisterPageState extends State<RegisterPage> {
             })
           : null,
     ),
+    Wrap(
+      children: [
+        AuthLink(
+          label: 'Términos',
+          small: true,
+          onPressed: _pending == null
+              ? () => context.pushNamed(AppRoutes.terms)
+              : null,
+        ),
+        AuthLink(
+          label: 'Privacidad',
+          small: true,
+          onPressed: _pending == null
+              ? () => context.pushNamed(AppRoutes.privacy)
+              : null,
+        ),
+      ],
+    ),
     if (_termsError case final error?)
       Text(
         error,
@@ -343,7 +391,9 @@ class _RegisterPageState extends State<RegisterPage> {
       Semantics(liveRegion: true, child: AppCard(errorText: error)),
     const SizedBox(height: AppSpacing.lg),
     PrimaryButton(
-      label: 'Continuar',
+      label: _failedAction == _RegistrationAction.register
+          ? 'Reintentar'
+          : 'Continuar',
       onPressed: _register,
       isLoading: _pending == _RegistrationAction.register,
     ),
@@ -381,6 +431,11 @@ class _RegisterPageState extends State<RegisterPage> {
     if (_requestError case final error?) ...[
       const SizedBox(height: AppSpacing.md),
       Semantics(liveRegion: true, child: AppCard(errorText: error)),
+      if (_failedAction == _RegistrationAction.resend)
+        AuthLink(
+          label: 'Reintentar',
+          onPressed: () => _verification(_RegistrationAction.resend),
+        ),
     ],
     const SizedBox(height: AppSpacing.md),
     ValueListenableBuilder(
@@ -396,7 +451,9 @@ class _RegisterPageState extends State<RegisterPage> {
     ),
     const SizedBox(height: AppSpacing.md),
     PrimaryButton(
-      label: 'Verificar',
+      label: _failedAction == _RegistrationAction.verify
+          ? 'Reintentar'
+          : 'Verificar',
       onPressed: () => _verification(_RegistrationAction.verify),
       enabled: _pending == null,
       isLoading: _pending == _RegistrationAction.verify,

@@ -26,6 +26,7 @@ class _LoginPageState extends State<LoginPage> {
   String? _emailError;
   String? _passwordError;
   String? _error;
+  _LoginMethod? _retry;
   _LoginMethod? _pending;
 
   @override
@@ -52,6 +53,7 @@ class _LoginPageState extends State<LoginPage> {
     setState(() {
       _pending = method;
       _error = null;
+      _retry = null;
     });
     try {
       await switch (method) {
@@ -66,7 +68,16 @@ class _LoginPageState extends State<LoginPage> {
         TextInput.finishAutofillContext();
       }
     } on AuthFailure catch (error) {
-      if (mounted) setState(() => _error = authMessage(error));
+      if (mounted) {
+        setState(() {
+          _error = authMessage(error);
+          _retry = switch (error.code) {
+            AuthFailureCode.sinConexion ||
+            AuthFailureCode.desconocido => method,
+            _ => null,
+          };
+        });
+      }
     } finally {
       if (mounted) setState(() => _pending = null);
     }
@@ -115,6 +126,8 @@ class _LoginPageState extends State<LoginPage> {
           if (_error case final error?) ...[
             const SizedBox(height: AppSpacing.lg),
             Semantics(liveRegion: true, child: AppCard(errorText: error)),
+            if (_retry case final method?)
+              AuthLink(label: 'Reintentar', onPressed: () => _signIn(method)),
           ],
           const SizedBox(height: AppSpacing.lg),
           AuthLink(

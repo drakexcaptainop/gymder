@@ -12,10 +12,6 @@ class WelcomePage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    void showLegal() => AppSnack.show(
-      context,
-      'Términos y Privacidad estarán disponibles aquí.',
-    );
     return Scaffold(
       body: SafeArea(
         child: LayoutBuilder(
@@ -100,7 +96,8 @@ class WelcomePage extends StatelessWidget {
                               ),
                               AuthLink(
                                 label: 'Términos',
-                                onPressed: showLegal,
+                                onPressed: () =>
+                                    context.pushNamed(AppRoutes.terms),
                                 small: true,
                               ),
                               Text(
@@ -111,7 +108,8 @@ class WelcomePage extends StatelessWidget {
                               ),
                               AuthLink(
                                 label: 'Privacidad',
-                                onPressed: showLegal,
+                                onPressed: () =>
+                                    context.pushNamed(AppRoutes.privacy),
                                 small: true,
                               ),
                             ],

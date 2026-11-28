@@ -21,6 +21,7 @@ class _PasswordResetPageState extends State<PasswordResetPage> {
   final _email = TextEditingController();
   bool _sent = false;
   bool _pending = false;
+  bool _retry = false;
   String? _error;
 
   @override
@@ -32,7 +33,10 @@ class _PasswordResetPageState extends State<PasswordResetPage> {
   Future<void> _send() async {
     if (_pending) return;
     final error = emailError(_email.text);
-    setState(() => _error = error);
+    setState(() {
+      _error = error;
+      _retry = false;
+    });
     if (error != null) return;
     FocusScope.of(context).unfocus();
     final auth = context.read<AuthRepository>();
@@ -41,7 +45,12 @@ class _PasswordResetPageState extends State<PasswordResetPage> {
       await auth.sendPasswordReset(email: _email.text);
       if (mounted) setState(() => _sent = true);
     } on AuthFailure catch (failure) {
-      if (mounted) setState(() => _error = authMessage(failure));
+      if (mounted) {
+        setState(() {
+          _error = authMessage(failure);
+          _retry = true;
+        });
+      }
     } finally {
       if (mounted) setState(() => _pending = false);
     }
@@ -98,12 +107,17 @@ class _PasswordResetPageState extends State<PasswordResetPage> {
                 enabled: !_pending,
                 errorText: _error,
                 onChanged: (_) {
-                  if (_error != null) setState(() => _error = null);
+                  if (_error != null) {
+                    setState(() {
+                      _error = null;
+                      _retry = false;
+                    });
+                  }
                 },
               ),
               const SizedBox(height: AppSpacing.lg),
               PrimaryButton(
-                label: 'Enviar enlace',
+                label: _retry ? 'Reintentar' : 'Enviar enlace',
                 onPressed: _send,
                 isLoading: _pending,
               ),
