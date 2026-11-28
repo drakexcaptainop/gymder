@@ -5,27 +5,59 @@
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
 	<key>CFBundleDevelopmentRegion</key>
-	<string>$(DEVELOPMENT_LANGUAGE)</string>
+	<string>es</string>
 	<key>CFBundleDisplayName</key>
-	<string>Gymder</string>
+	<string>Its Gymtastic</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
 	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
+	<key>CFBundleLocalizations</key>
+	<array>
+		<string>es</string>
+	</array>
 	<key>CFBundleName</key>
-	<string>gymder</string>
+	<string>Its Gymtastic</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
 	<string>$(FLUTTER_BUILD_NAME)</string>
 	<key>CFBundleSignature</key>
 	<string>????</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>CFBundleURLName</key>
+			<string>com.gymder.gymder</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>itsgymtastic</string>
+			</array>
+		</dict>
+	</array>
 	<key>CFBundleVersion</key>
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+	<key>LSApplicationQueriesSchemes</key>
+	<array>
+		<string>https</string>
+		<string>http</string>
+	</array>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSCameraUsageDescription</key>
+	<string>Its Gymtastic necesita acceso a tu cámara para tomar tu foto de perfil, fotos de tu galería de entrenamiento y documentos de verificación de coach.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Its Gymtastic usa tu ubicación aproximada mientras utilizas la app para mostrarte coaches cercanos y calcular la compatibilidad por distancia. Nunca compartimos tu dirección exacta.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Its Gymtastic necesita acceso a tu fototeca para que puedas subir tu foto de perfil, tu galería de coach o imágenes en el chat.</string>
+	<key>NSUserTrackingUsageDescription</key>
+	<string>Its Gymtastic solicita tu permiso para mostrar publicidad más relevante relacionada con entrenamiento y bienestar. Si eliges no permitirlo, seguirás viendo anuncios no personalizados.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>
@@ -56,8 +88,6 @@
 	<key>UISupportedInterfaceOrientations</key>
 	<array>
 		<string>UIInterfaceOrientationPortrait</string>
-		<string>UIInterfaceOrientationLandscapeLeft</string>
-		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
 	<key>UISupportedInterfaceOrientations~ipad</key>
 	<array>
