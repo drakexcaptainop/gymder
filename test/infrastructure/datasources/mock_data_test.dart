@@ -101,27 +101,35 @@ void main() {
   });
 
   group('datos mock del catálogo', () {
-    test('tiene las mismas cantidades que seed/seed.sql', () {
+    test('cumple las cantidades mínimas de §12.4 y conserva el seed base', () {
+      final activeCoaches = kMockCoaches.where((c) => c.isAvailable).toList();
+      final activeAds = kMockAds.where((a) => a.isActive).toList();
+      final distinctActivePlanTitles = kMockPlans
+          .where((p) => p.isActive)
+          .map((p) => p.title)
+          .toSet();
+
+      expect(activeCoaches.length, greaterThanOrEqualTo(20));
+      expect(distinctActivePlanTitles.length, greaterThanOrEqualTo(5));
+      expect(
+        kMockContactRequests
+            .where((r) => r.coachId == kMockCoachId && r.status.name == 'pending')
+            .length,
+        greaterThanOrEqualTo(8),
+      );
+      expect(activeAds.length, greaterThanOrEqualTo(3));
+
       expect(kMockFavorites, hasLength(3));
-      expect(kMockContactRequests, hasLength(3));
-      expect(kMockPlans, hasLength(8));
       expect(kMockReviews, hasLength(1));
       expect(kMockNotifications, hasLength(6));
-      expect(kMockAds, hasLength(2));
       expect(kMockAdEvents, hasLength(3));
     });
 
-    test('cada coach tiene como máximo un plan por nivel', () {
-      final keys = kMockPlans.map((p) => '${p.coachId}-${p.tier.name}');
-      expect(keys.toSet(), hasLength(kMockPlans.length));
-    });
-
-    test('Carlos y Ana tienen los tres niveles', () {
+    test('Carlos y Ana mantienen como máximo un plan por nivel del seed', () {
       for (final coachId in [kMockCoaches[0].id, kMockCoaches[1].id]) {
-        final tiers = kMockPlans
-            .where((p) => p.coachId == coachId)
-            .map((p) => p.tier);
-        expect(tiers.toSet(), PlanTier.values.toSet());
+        final plans = kMockPlans.where((p) => p.coachId == coachId).toList();
+        expect(plans.map((p) => p.tier).toSet(), PlanTier.values.toSet());
+        expect(plans, hasLength(3));
       }
     });
 

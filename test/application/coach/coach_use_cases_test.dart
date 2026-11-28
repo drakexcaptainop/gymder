@@ -8,9 +8,11 @@ void main() {
   setUp(() => f = Fixture());
 
   group('GetDiscoveryCoaches', () {
-    test('devuelve solo coaches activos (Carlos y Ana, no Diego)', () async {
+    test('devuelve solo coaches activos (incluye Carlos y Ana, no Diego)', () async {
       final coaches = await GetDiscoveryCoaches(f.coaches)();
-      expect(coaches.map((c) => c.id), [carlosCoach, anaCoach]);
+      expect(coaches.length, greaterThanOrEqualTo(20));
+      expect(coaches.map((c) => c.id), containsAll([carlosCoach, anaCoach]));
+      expect(coaches.map((c) => c.id), isNot(contains(diegoCoach)));
     });
   });
 
@@ -33,13 +35,15 @@ void main() {
       'filtra sin distinguir mayúsculas y con coincidencia parcial',
       () async {
         final result = await GetCoachesBySpecialty(f.coaches)('YOGA');
-        expect(result.map((c) => c.id), [anaCoach]);
+        expect(result.map((c) => c.id), contains(anaCoach));
+        expect(result.every((c) => c.isAvailable), isTrue);
       },
     );
 
     test('ignora espacios alrededor del texto', () async {
       final result = await GetCoachesBySpecialty(f.coaches)('  fuerza  ');
-      expect(result.map((c) => c.id), [carlosCoach]);
+      expect(result.map((c) => c.id), contains(carlosCoach));
+      expect(result.every((c) => c.isAvailable), isTrue);
     });
 
     test('devuelve lista vacía si nadie coincide', () async {
@@ -47,7 +51,8 @@ void main() {
     });
 
     test('no incluye coaches inactivos aunque coincidan', () async {
-      expect(await GetCoachesBySpecialty(f.coaches)('crossfit'), isEmpty);
+      final result = await GetCoachesBySpecialty(f.coaches)('crossfit');
+      expect(result.map((c) => c.id), isNot(contains(diegoCoach)));
     });
   });
 }
