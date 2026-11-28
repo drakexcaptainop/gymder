@@ -6,6 +6,8 @@ class Review {
   final String studentName; // profiles.full_name del autor (para mostrarlo)
   final int rating; // 1..5
   final String? comment;
+  final String? coachReply; // respuesta pública del coach (§8.4)
+  final DateTime? repliedAt;
   final DateTime createdAt;
 
   const Review({
@@ -15,6 +17,22 @@ class Review {
     required this.studentName,
     required this.rating,
     this.comment,
+    this.coachReply,
+    this.repliedAt,
     required this.createdAt,
   });
+
+  Review copyWith({String? coachReply, DateTime? repliedAt}) {
+    return Review(
+      id: id,
+      coachId: coachId,
+      studentId: studentId,
+      studentName: studentName,
+      rating: rating,
+      comment: comment,
+      coachReply: coachReply ?? this.coachReply,
+      repliedAt: repliedAt ?? this.repliedAt,
+      createdAt: createdAt,
+    );
+  }
 }

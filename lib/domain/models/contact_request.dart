@@ -1,7 +1,8 @@
 enum ContactRequestStatus { pending, accepted, declined, cancelled }
 
-/// Solicitud de contacto (tabla contact_requests): el "match" de Gymder.
-/// El estudiante la envía; si el coach la acepta se abre la conversación.
+/// Solicitud de contacto (tabla contact_requests): el "match" de Its Gymtastic.
+/// El estudiante la envía (vía swipe "Me interesa"/"Super interés" o consulta);
+/// si el coach la acepta se abre la conversación.
 class ContactRequest {
   final String id;
   final String studentId;
@@ -11,6 +12,10 @@ class ContactRequest {
   final String? coachName;
   final String? coachAvatarPath;
   final String? message;
+  final bool isSuperInterest;
+  final String? inquiredPlanId;
+  final String? inquiredPlanTitle;
+  final String? studentGoal;
   final ContactRequestStatus status;
   final DateTime createdAt;
   final DateTime? resolvedAt; // solo cuando status != pending
@@ -24,6 +29,10 @@ class ContactRequest {
     this.coachName,
     this.coachAvatarPath,
     this.message,
+    this.isSuperInterest = false,
+    this.inquiredPlanId,
+    this.inquiredPlanTitle,
+    this.studentGoal,
     this.status = ContactRequestStatus.pending,
     required this.createdAt,
     this.resolvedAt,
@@ -32,6 +41,10 @@ class ContactRequest {
   ContactRequest copyWith({
     ContactRequestStatus? status,
     DateTime? resolvedAt,
+    bool? isSuperInterest,
+    String? inquiredPlanId,
+    String? inquiredPlanTitle,
+    String? studentGoal,
   }) {
     return ContactRequest(
       id: id,
@@ -42,6 +55,10 @@ class ContactRequest {
       coachName: coachName,
       coachAvatarPath: coachAvatarPath,
       message: message,
+      isSuperInterest: isSuperInterest ?? this.isSuperInterest,
+      inquiredPlanId: inquiredPlanId ?? this.inquiredPlanId,
+      inquiredPlanTitle: inquiredPlanTitle ?? this.inquiredPlanTitle,
+      studentGoal: studentGoal ?? this.studentGoal,
       status: status ?? this.status,
       createdAt: createdAt,
       resolvedAt: resolvedAt ?? this.resolvedAt,
