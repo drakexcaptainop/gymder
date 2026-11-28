@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_flutter/lucide_flutter.dart';
 
 import 'app_colors.dart';
 import 'app_radii.dart';
@@ -50,6 +51,10 @@ ThemeData buildAppTheme() {
     scaffoldBackgroundColor: AppColors.white,
     splashFactory: NoSplash.splashFactory,
     dividerColor: AppColors.lightGray,
+    actionIconTheme: ActionIconThemeData(
+      backButtonIconBuilder: (_) => const Icon(LucideIcons.chevronLeft),
+      closeButtonIconBuilder: (_) => const Icon(LucideIcons.x),
+    ),
     appBarTheme: const AppBarTheme(
       backgroundColor: AppColors.white,
       foregroundColor: AppColors.navy,
