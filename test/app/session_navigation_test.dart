@@ -6,14 +6,19 @@ import 'package:gymder/app/auth/welcome_page.dart';
 import 'package:gymder/app/coach_shell.dart';
 import 'package:gymder/app/its_gymtastic_app.dart';
 import 'package:gymder/app/student_shell.dart';
+import 'package:gymder/core/preferences/app_preferences.dart';
 import 'package:gymder/domain/auth/auth_repository.dart';
 import 'package:gymder/infrastructure/auth/mock_auth_repository.dart';
 import 'package:gymder/ui/ui.dart';
 
 void main() {
   late MockAuthRepository auth;
+  late InMemoryAppPreferences preferences;
 
-  setUp(() => auth = MockAuthRepository(latency: Duration.zero));
+  setUp(() {
+    auth = MockAuthRepository(latency: Duration.zero);
+    preferences = InMemoryAppPreferences();
+  });
   tearDown(() => auth.dispose());
 
   testWidgets(
@@ -21,7 +26,10 @@ void main() {
     (tester) async {
       await tester.binding.setSurfaceSize(const Size(390, 844));
       addTearDown(() => tester.binding.setSurfaceSize(null));
-      await tester.pumpWidget(ItsGymtasticApp(authRepository: auth));
+      await preferences.setBool(PrefKeys.swipeTutorialSeen, true);
+      await tester.pumpWidget(
+        ItsGymtasticApp(authRepository: auth, preferences: preferences),
+      );
       await tester.pumpAndSettle();
       expect(find.byType(WelcomePage), findsOneWidget);
 
@@ -63,6 +71,13 @@ void main() {
       await auth.signInWithEmail(email: 'jorge@correo.com', password: 'demo');
       await tester.pumpAndSettle();
       expect(find.byType(StudentShell), findsOneWidget);
+      await tester.tap(find.text('Continuar'));
+      await tester.pumpAndSettle();
+      final explore = find.text('Seguir explorando');
+      if (explore.evaluate().isNotEmpty) {
+        await tester.tap(explore);
+        await tester.pumpAndSettle();
+      }
       expect(
         tester.widget<AppBottomNav>(find.byType(AppBottomNav)).currentIndex,
         0,
@@ -77,13 +92,17 @@ void main() {
       await tester.tap(find.text('Favoritos'));
       await tester.pumpAndSettle();
       expect(tester.element(favorites), same(tab));
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(milliseconds: 300));
     },
   );
 
   testWidgets('el registro valida el código y abre el onboarding elegido', (
     tester,
   ) async {
-    await tester.pumpWidget(ItsGymtasticApp(authRepository: auth));
+    await tester.pumpWidget(
+      ItsGymtasticApp(authRepository: auth, preferences: preferences),
+    );
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Crear cuenta'));
     await tester.tap(find.text('Crear cuenta'));
@@ -103,6 +122,10 @@ void main() {
     await tester.tap(find.text('Continuar'));
     await tester.pumpAndSettle();
     expect(find.text('Paso 3 de 3'), findsOneWidget);
+    expect(find.text('Reenviar código en 30 s'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 30));
+    await tester.tap(find.text('Reenviar código'));
+    await tester.pumpAndSettle();
     expect(find.text('Reenviar código en 30 s'), findsOneWidget);
 
     await tester.enterText(find.byType(TextField), '012345');
@@ -167,6 +190,31 @@ void main() {
         router.routeInformationProvider.value.uri.toString(),
         '/coach/panel',
       );
+    },
+  );
+
+  testWidgets(
+    'Términos y Privacidad abren documentos distintos desde bienvenida',
+    (tester) async {
+      await tester.pumpWidget(
+        ItsGymtasticApp(authRepository: auth, preferences: preferences),
+      );
+      await tester.pumpAndSettle();
+      final terms = find.text('Términos');
+      await tester.ensureVisible(terms);
+      await tester.tap(terms);
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('El pago se acuerda directamente'),
+        findsOneWidget,
+      );
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+      final privacy = find.text('Privacidad');
+      await tester.ensureVisible(privacy);
+      await tester.tap(privacy);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('ciudad aproximada'), findsOneWidget);
     },
   );
 }

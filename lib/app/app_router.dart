@@ -3,10 +3,21 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../domain/auth/auth_repository.dart';
+import '../features/student/coach/student_coach_detail.dart';
+import '../features/student/coach/student_plan_detail.dart';
+import '../features/student/discovery/discovery_page.dart';
+import '../features/student/favorites/student_favorites_page.dart';
+import '../features/student/profile/student_consent.dart';
+import '../features/student/profile/student_profile_form.dart';
+import '../features/student/profile/student_profile_page.dart';
+import '../features/student/student_actions.dart';
+import '../features/student/student_chat_placeholder.dart';
+import '../features/student/student_match_page.dart';
 import '../ui/ui.dart';
 import 'app_routes.dart';
 import 'auth/auth_messages.dart';
 import 'auth/auth_pages.dart';
+import 'auth/legal_page.dart';
 import 'auth/onboarding_placeholder_page.dart';
 import 'auth/splash_page.dart';
 import 'coach_shell.dart';
@@ -18,6 +29,9 @@ const _welcome = '/bienvenida';
 const _login = '/iniciar-sesion';
 const _register = '/crear-cuenta';
 const _reset = '/recuperar-contrasena';
+const _terms = '/terminos';
+const _privacy = '/privacidad';
+const _chat = '/chat';
 const _callback = '/auth/callback';
 const _studentOnboarding = '/incorporacion/estudiante';
 const _coachOnboarding = '/incorporacion/coach';
@@ -38,11 +52,13 @@ GoRouter buildAppRouter(SessionController session) => GoRouter(
     _page(_login, AppRoutes.login, const LoginPage()),
     _page(_register, AppRoutes.register, const RegisterPage()),
     _page(_reset, AppRoutes.passwordReset, const PasswordResetPage()),
+    _page(_terms, AppRoutes.terms, const LegalPage(LegalDocument.terms)),
+    _page(_privacy, AppRoutes.privacy, const LegalPage(LegalDocument.privacy)),
     _page(_callback, AppRoutes.oauthCallback, const SplashPage()),
     _page(
       _studentOnboarding,
       AppRoutes.studentOnboarding,
-      const OnboardingPlaceholderPage(role: UserRole.student),
+      const StudentProfileForm(onboarding: true),
     ),
     _page(
       _coachOnboarding,
@@ -52,31 +68,64 @@ GoRouter buildAppRouter(SessionController session) => GoRouter(
     StatefulShellRoute.indexedStack(
       builder: (context, state, shell) => StudentShell(navigationShell: shell),
       branches: [
-        // TODO(fase2): reemplazar con Descubrir.
-        _branch(
-          _studentHome,
-          AppRoutes.studentDiscover,
-          const _TabPlaceholder(title: 'Descubrir'),
-        ),
-        // TODO(fase2): reemplazar con Favoritos.
+        _branch(_studentHome, AppRoutes.studentDiscover, const DiscoveryPage()),
         _branch(
           '$_studentRoot/favoritos',
           AppRoutes.studentFavorites,
-          const _TabPlaceholder(title: 'Favoritos'),
+          const StudentFavoritesPage(),
         ),
-        // TODO(fase2): reemplazar con Mensajes.
+        // TODO(integracion): conectar la bandeja del estudiante.
         _branch(
           '$_studentRoot/mensajes',
           AppRoutes.studentMessages,
           const _TabPlaceholder(title: 'Mensajes'),
         ),
-        // TODO(fase2): reemplazar con Perfil.
         _branch(
           '$_studentRoot/perfil',
           AppRoutes.studentProfile,
-          const _TabPlaceholder(title: 'Perfil', showSignOut: true),
+          const StudentProfilePage(),
         ),
       ],
+    ),
+    _page(
+      '$_studentRoot/perfil/editar',
+      AppRoutes.studentProfileEdit,
+      const StudentProfileForm(),
+    ),
+    _page(
+      '$_studentRoot/perfil/consentimiento',
+      AppRoutes.studentConsent,
+      const StudentConsentPage(),
+    ),
+    _dynamicPage(
+      '$_studentRoot/coaches/:coachId',
+      AppRoutes.studentCoachDetail,
+      (state) =>
+          StudentCoachDetailPage(coachId: state.pathParameters['coachId']!),
+    ),
+    _dynamicPage(
+      '$_studentRoot/planes/:planId',
+      AppRoutes.studentPlanDetail,
+      (state) => StudentPlanDetailPage(planId: state.pathParameters['planId']!),
+    ),
+    _dynamicPage(
+      '$_studentRoot/match/:coachId',
+      AppRoutes.studentMatch,
+      (state) => StudentMatchPage(
+        coachId: state.pathParameters['coachId']!,
+        requestId: state.extra is String ? state.extra as String : null,
+      ),
+    ),
+    // TODO(integracion): conectar la pantalla de chat en AppRoutes.chat.
+    _dynamicPage(
+      '$_chat/:conversationId',
+      AppRoutes.chat,
+      (state) => StudentChatPlaceholderPage(
+        conversationId: state.pathParameters['conversationId']!,
+        intent: state.extra is StudentChatIntent
+            ? state.extra as StudentChatIntent
+            : null,
+      ),
     ),
     StatefulShellRoute.indexedStack(
       builder: (context, state, shell) => CoachShell(navigationShell: shell),
@@ -155,15 +204,22 @@ String? _redirect(SessionController session, Uri uri) {
   return _allowed(session, path) ? null : _destination(session);
 }
 
-bool _allowed(SessionController session, String path) =>
-    switch (session.status) {
-      SessionStatus.cargando => path == _splash,
-      SessionStatus.sinSesion => _publicPaths.contains(path),
-      SessionStatus.enOnboarding => path == _destination(session),
-      SessionStatus.autenticado => path.startsWith(
-        session.role == UserRole.coach ? '$_coachRoot/' : '$_studentRoot/',
-      ),
-    };
+bool _allowed(SessionController session, String path) {
+  if (session.status != SessionStatus.cargando &&
+      (path == _terms || path == _privacy)) {
+    return true;
+  }
+  return switch (session.status) {
+    SessionStatus.cargando => path == _splash,
+    SessionStatus.sinSesion => _publicPaths.contains(path),
+    SessionStatus.enOnboarding => path == _destination(session),
+    SessionStatus.autenticado =>
+      path.startsWith('$_chat/') ||
+          path.startsWith(
+            session.role == UserRole.coach ? '$_coachRoot/' : '$_studentRoot/',
+          ),
+  };
+}
 
 String _destination(SessionController session) => switch (session.status) {
   SessionStatus.cargando => _splash,
@@ -174,12 +230,22 @@ String _destination(SessionController session) => switch (session.status) {
     session.role == UserRole.coach ? _coachHome : _studentHome,
 };
 
-GoRoute _page(String path, String name, Widget child) => GoRoute(
+GoRoute _page(String path, String name, Widget child) =>
+    _dynamicPage(path, name, (_) => child);
+
+GoRoute _dynamicPage(
+  String path,
+  String name,
+  Widget Function(GoRouterState) builder,
+) => GoRoute(
   path: path,
   name: name,
-  pageBuilder: (context, state) => MediaQuery.disableAnimationsOf(context)
-      ? NoTransitionPage(key: state.pageKey, child: child)
-      : MaterialPage(key: state.pageKey, child: child),
+  pageBuilder: (context, state) {
+    final child = builder(state);
+    return MediaQuery.disableAnimationsOf(context)
+        ? NoTransitionPage(key: state.pageKey, child: child)
+        : MaterialPage(key: state.pageKey, child: child);
+  },
 );
 
 StatefulShellBranch _branch(String path, String name, Widget child) =>

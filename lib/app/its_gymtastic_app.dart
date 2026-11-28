@@ -4,18 +4,21 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../core/dependencies.dart';
+import '../core/preferences/app_preferences.dart';
 import '../core/theme/app_theme.dart';
 import '../domain/auth/auth_repository.dart';
+import '../features/student/student_support.dart';
 import '../infrastructure/auth/mock_auth_repository.dart';
 import 'app_router.dart';
 import 'session_controller.dart';
 
 /// Raíz de composición de la UI. Admite otro adaptador de autenticación.
 class ItsGymtasticApp extends StatelessWidget {
-  const ItsGymtasticApp({super.key, this.authRepository});
+  const ItsGymtasticApp({super.key, this.authRepository, this.preferences});
 
   /// Si se inyecta un puerto, su propietario conserva el ciclo de vida.
   final AuthRepository? authRepository;
+  final AppPreferences? preferences;
 
   @override
   Widget build(BuildContext context) {
@@ -23,6 +26,9 @@ class ItsGymtasticApp extends StatelessWidget {
     return MultiProvider(
       providers: [
         Provider<AppDependencies>(create: (_) => AppDependencies()),
+        Provider<AppPreferences>(
+          create: (_) => preferences ?? SharedAppPreferences(),
+        ),
         if (suppliedAuth != null)
           Provider<AuthRepository>.value(value: suppliedAuth)
         else
@@ -33,6 +39,10 @@ class ItsGymtasticApp extends StatelessWidget {
         ChangeNotifierProvider<SessionController>(
           create: (context) =>
               SessionController(context.read<AuthRepository>()),
+        ),
+        ChangeNotifierProxyProvider<SessionController, StudentActivity>(
+          create: (_) => StudentActivity(),
+          update: (_, session, activity) => activity!..bind(session),
         ),
         Provider<GoRouter>(
           create: (context) =>

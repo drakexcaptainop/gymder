@@ -1,0 +1,331 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:gymder/app/app_routes.dart';
+import 'package:gymder/app/its_gymtastic_app.dart';
+import 'package:gymder/app/session_controller.dart';
+import 'package:gymder/core/dependencies.dart';
+import 'package:gymder/core/preferences/app_preferences.dart';
+import 'package:gymder/core/theme/app_theme.dart';
+import 'package:gymder/domain/auth/auth_repository.dart';
+import 'package:gymder/domain/models/coach.dart';
+import 'package:gymder/domain/models/contact_request.dart';
+import 'package:gymder/domain/models/student_profile.dart';
+import 'package:gymder/domain/models/swipe.dart';
+import 'package:gymder/domain/services/ad_feed_inserter.dart';
+import 'package:gymder/features/student/discovery/discovery_page.dart';
+import 'package:gymder/features/student/student_actions.dart';
+import 'package:gymder/features/student/student_chat_placeholder.dart';
+import 'package:gymder/features/student/student_support.dart';
+import 'package:gymder/infrastructure/auth/mock_auth_repository.dart';
+import 'package:gymder/ui/ui.dart';
+import 'package:provider/provider.dart';
+
+void main() {
+  late MockAuthRepository auth;
+  late InMemoryAppPreferences preferences;
+
+  setUp(() {
+    auth = MockAuthRepository(latency: Duration.zero);
+    preferences = InMemoryAppPreferences();
+  });
+  tearDown(() => auth.dispose());
+
+  Future<void> tap(WidgetTester tester, String label) async {
+    final control = find.text(label);
+    await tester.ensureVisible(control);
+    await tester.tap(control);
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> surface(WidgetTester tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+  }
+
+  Future<void> closeApp(WidgetTester tester) async {
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 1));
+  }
+
+  testWidgets(
+    'login de estudiante, onboarding, consentimiento y tutorial llevan a Descubrir',
+    (tester) async {
+      await surface(tester);
+      const email = 'ana.nueva@example.org';
+      const password = 'Demostracion123!';
+      await auth.signUp(
+        role: UserRole.student,
+        name: 'Ana Nueva',
+        email: email,
+        password: password,
+      );
+      await auth.verifyEmailCode(email: email, code: '123456');
+      await auth.signOut();
+      await tester.pumpWidget(
+        ItsGymtasticApp(authRepository: auth, preferences: preferences),
+      );
+      await tester.pumpAndSettle();
+
+      await tap(tester, 'Iniciar sesión');
+      await tester.enterText(find.byType(TextField).at(0), email);
+      await tester.enterText(find.byType(TextField).at(1), password);
+      await tap(tester, 'Entrar');
+      expect(find.text('Paso 1 de 4'), findsOneWidget);
+      await tap(tester, 'Fuerza');
+      await tap(tester, 'Ganar músculo');
+      await tap(tester, 'Continuar');
+      await tap(tester, 'Intermedio');
+      await tap(tester, 'Continuar');
+      await tester.enterText(find.byType(TextField), 'La Paz');
+      await tap(tester, 'Continuar');
+      expect(find.text('Tu foto y datos'), findsOneWidget);
+      await tap(tester, 'Saltar');
+
+      expect(find.text('Tus datos y tu privacidad'), findsOneWidget);
+      expect(find.byType(DiscoveryPage), findsNothing);
+      await tap(tester, 'Continuar');
+      expect(find.text('Desliza a la derecha'), findsOneWidget);
+      await tap(tester, 'Siguiente');
+      expect(find.text('Desliza a la izquierda'), findsOneWidget);
+      await tap(tester, 'Siguiente');
+      expect(find.text('Desliza hacia arriba'), findsOneWidget);
+      await tap(tester, 'Entendido');
+      expect(find.byType(DiscoveryPage), findsOneWidget);
+      expect(find.byType(CompatPill), findsOneWidget);
+      expect(await preferences.getBool(PrefKeys.swipeTutorialSeen), isTrue);
+
+      final user = (await auth.currentUser)!;
+      expect(user.onboardingCompleted, isTrue);
+      final profile = await tester.runAsync(
+        () => AppDependencies().getStudentProfile(user.id),
+      );
+      expect(profile?.city, 'La Paz');
+      expect(profile?.goals, ['Fuerza', 'Ganar músculo']);
+      expect(profile?.level, StudentLevel.intermediate);
+      expect(profile?.modality, CoachModality.hybrid);
+      final consent = await AppDependencies().consentService.getConsent(
+        user.id,
+      );
+      expect(consent.canServePersonalizedAds, isFalse);
+
+      await tester.tap(find.byTooltip('Filtros'));
+      await tester.pumpAndSettle();
+      final apply = find.byWidgetPredicate(
+        (widget) =>
+            widget is PrimaryButton && widget.label.startsWith('Aplicar ('),
+      );
+      expect(apply, findsOneWidget);
+      await tap(tester, 'Online');
+      await tester.tap(apply);
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Filtros activos'), findsOneWidget);
+
+      await tap(tester, 'Favoritos');
+      expect(find.text('Todavía no guardas coaches'), findsOneWidget);
+      await tap(tester, 'Ir a Descubrir');
+      expect(find.byType(DiscoveryPage), findsOneWidget);
+      expect(find.text('Desliza a la derecha'), findsNothing);
+      await closeApp(tester);
+    },
+  );
+
+  testWidgets(
+    'Descubrir muestra esqueleto, error, sin conexión y vacío con reintento',
+    (tester) async {
+      await surface(tester);
+      await auth.signInWithEmail(
+        email: 'estudiante.pruebas@example.org',
+        password: 'demo',
+      );
+      final session = SessionController(auth);
+      await session.restore();
+      final activity = StudentActivity()..bind(session);
+      addTearDown(session.dispose);
+      addTearDown(activity.dispose);
+
+      final first = Completer<List<FeedItem<RankedCoach>>>();
+      var loads = 0;
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            Provider<AppDependencies>.value(value: AppDependencies()),
+            Provider<AppPreferences>.value(value: preferences),
+            ChangeNotifierProvider<SessionController>.value(value: session),
+            ChangeNotifierProvider<StudentActivity>.value(value: activity),
+          ],
+          child: MaterialApp(
+            theme: buildAppTheme(),
+            home: DiscoveryPage(
+              loadFeed:
+                  ({
+                    required String studentId,
+                    required String sessionId,
+                    DiscoveryFilter filter = const DiscoveryFilter(),
+                    int previouslySeenCoaches = 0,
+                  }) {
+                    loads++;
+                    return switch (loads) {
+                      1 => first.future,
+                      2 => Future.error(
+                        const AuthFailure(AuthFailureCode.sinConexion),
+                      ),
+                      _ => Future.value(const []),
+                    };
+                  },
+            ),
+          ),
+        ),
+      );
+      expect(find.byType(StudentSkeleton), findsOneWidget);
+      first.completeError(StateError('fallo de carga'));
+      await tester.pumpAndSettle();
+      expect(find.text('Algo salió mal'), findsOneWidget);
+      await tap(tester, 'Reintentar');
+      expect(find.text('Sin conexión'), findsOneWidget);
+      await tap(tester, 'Reintentar');
+      expect(
+        find.text('Ya viste todos los coaches de tu zona'),
+        findsOneWidget,
+      );
+      expect(find.text('Ampliar distancia'), findsOneWidget);
+      expect(find.text('Revisar los que pasaste'), findsOneWidget);
+      await closeApp(tester);
+    },
+  );
+
+  testWidgets(
+    'la consulta de un plan genera una solicitud y abre la ruta provisional',
+    (tester) async {
+      await surface(tester);
+      await auth.signUp(
+        role: UserRole.student,
+        name: 'Alba Vega',
+        email: 'alba@example.org',
+        password: 'Demo1234',
+      );
+      await auth.verifyEmailCode(email: 'alba@example.org', code: '123456');
+      await auth.markOnboardingCompleted();
+      await preferences.setBool(PrefKeys.swipeTutorialSeen, true);
+      await tester.pumpWidget(
+        ItsGymtasticApp(authRepository: auth, preferences: preferences),
+      );
+      await tester.pumpAndSettle();
+      await tap(tester, 'Continuar');
+
+      final router = GoRouter.of(tester.element(find.byType(DiscoveryPage)));
+      final plans = await tester.runAsync(() async {
+        final dependencies = AppDependencies();
+        final coaches = await dependencies.getDiscoveryCoaches();
+        return dependencies.getCoachPlans(coaches.first.id);
+      });
+      final plan = plans!.first;
+      unawaited(
+        router.pushNamed<void>(
+          AppRoutes.studentCoachDetail,
+          pathParameters: {'coachId': plan.coachId},
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+      expect(find.byType(StudentSkeleton), findsOneWidget);
+      await tester.pumpAndSettle();
+      expect(find.text('Sobre mí'), findsOneWidget);
+      final viewPlan = find.byKey(ValueKey(plan.id)).hitTestable();
+      await tester.scrollUntilVisible(
+        viewPlan,
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(viewPlan);
+      await tester.pumpAndSettle();
+      expect(
+        find.text('El pago se acuerda directamente con el coach.'),
+        findsOneWidget,
+      );
+      await tap(tester, 'Consultar este plan');
+
+      final chat = tester.widget<StudentChatPlaceholderPage>(
+        find.byType(StudentChatPlaceholderPage),
+      );
+      final intent = chat.intent as StudentChatIntent;
+      expect(intent.planId, plan.id);
+      expect(intent.draft, contains(plan.title));
+      expect(intent.pendingRequestId, isNotNull);
+      final user = (await auth.currentUser)!;
+      final requests = await tester.runAsync(
+        () => AppDependencies().getMyContactRequests(user.id),
+      );
+      expect(requests!.single.inquiredPlanId, plan.id);
+      await tester.runAsync(
+        () => AppDependencies().resolveContactRequest(
+          requestId: intent.pendingRequestId!,
+          coachId: plan.coachId,
+          status: ContactRequestStatus.accepted,
+        ),
+      );
+      router.pop();
+      await tester.pumpAndSettle();
+      router.pop();
+      await tester.pumpAndSettle();
+      router.pop();
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 30));
+      await tester.pumpAndSettle();
+      expect(find.text('¡Es un match!'), findsOneWidget);
+      await tap(tester, 'Enviar mensaje');
+      final accepted = tester.widget<StudentChatPlaceholderPage>(
+        find.byType(StudentChatPlaceholderPage),
+      );
+      expect(accepted.conversationId, startsWith('conv_'));
+      expect(accepted.intent?.pendingRequestId, isNull);
+      await closeApp(tester);
+    },
+  );
+
+  testWidgets(
+    'eliminar cuenta permite cancelar y pide confirmación antes de borrar',
+    (tester) async {
+      await surface(tester);
+      await auth.signUp(
+        role: UserRole.student,
+        name: 'Lía Arce',
+        email: 'lia@example.org',
+        password: 'Demo1234',
+      );
+      await auth.verifyEmailCode(email: 'lia@example.org', code: '123456');
+      await auth.markOnboardingCompleted();
+      await preferences.setBool(PrefKeys.swipeTutorialSeen, true);
+      await tester.pumpWidget(
+        ItsGymtasticApp(authRepository: auth, preferences: preferences),
+      );
+      await tester.pumpAndSettle();
+      await tap(tester, 'Continuar');
+      await tap(tester, 'Perfil');
+      final remove = find.text('Eliminar cuenta');
+      await tester.scrollUntilVisible(
+        remove,
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(remove);
+      await tester.pumpAndSettle();
+      await tap(tester, 'Cancelar');
+      expect(await auth.currentUser, isNotNull);
+      await tester.tap(remove);
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.widgetWithText(TextButton, 'Eliminar cuenta'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(await auth.currentUser, isNull);
+      expect(find.text('Encuentra al coach que va contigo'), findsOneWidget);
+      await closeApp(tester);
+    },
+  );
+}
