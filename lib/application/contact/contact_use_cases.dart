@@ -11,10 +11,18 @@ class RequestContact {
     required String studentId,
     required String coachId,
     String? message,
+    bool isSuperInterest = false,
+    String? inquiredPlanId,
+    String? inquiredPlanTitle,
+    String? studentGoal,
   }) => _repository.createRequest(
     studentId: studentId,
     coachId: coachId,
     message: message,
+    isSuperInterest: isSuperInterest,
+    inquiredPlanId: inquiredPlanId,
+    inquiredPlanTitle: inquiredPlanTitle,
+    studentGoal: studentGoal,
   );
 }
 

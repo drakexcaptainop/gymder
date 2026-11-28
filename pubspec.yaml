@@ -16,6 +16,7 @@ dependencies:
   lucide_flutter: ^1.78.0
   provider: ^6.1.5
   shared_preferences: ^2.5.4
+  sign_in_with_apple: ^8.1.0
 
 dev_dependencies:
   flutter_test:

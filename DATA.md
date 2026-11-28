@@ -1,27 +1,27 @@
-# DATA.md — Contrato de datos de Gymder
+# DATA.md — Contrato de datos de Its Gymtastic (Gymder)
 
-Este documento describe el contrato vigente entre dominio, repositorios, mocks, migraciones y la futura UI. La aplicación tiene dos roles: **estudiante** y **coach**.
+Este documento describe el contrato vigente entre dominio, repositorios, servicios transversales, mocks, migraciones y la futura UI. La aplicación tiene dos roles: **estudiante** y **coach**.
 
 ## 1. Estado actual y fuentes de verdad
 
 - `gymder.dbml`: modelo relacional de referencia.
 - `migrations/0001_init_schema.sql`: esquema SQLite usado por el backend local/mock.
 - `migrations/0002_triggers.sql`: reglas de integridad y efectos automáticos.
-- `seed/seed.sql`: dataset reproducible.
-- `lib/domain/`: modelos y puertos consumidos por la UI.
+- `seed/seed.sql`: dataset reproducible base.
+- `lib/domain/`: modelos, servicios puros (`computeCompatibility`, `AdFeedInserter`) y puertos (agnósticos del proveedor, sin dependencias de Flutter, Supabase ni SQLite).
 - `lib/application/`: casos de uso que debe invocar la UI.
-- `lib/infrastructure/repositories/mock_*`: implementación en memoria, conectada en `AppDependencies`.
+- `lib/infrastructure/`: implementaciones mock en memoria, conectadas en `AppDependencies`.
 
-Todavía no existe servidor REST ni autenticación real. La UI debe desarrollarse contra los casos de uso de `AppDependencies`, nunca leyendo las listas mock directamente. Un backend remoto futuro debe implementar los mismos puertos.
+Todavía no existe servidor REST ni conexión real a Supabase. La UI debe desarrollarse contra los casos de uso y servicios de `AppDependencies`, nunca leyendo las listas mock directamente. Un backend remoto futuro (Supabase) debe implementar los mismos puertos.
 
 ## 2. Identidades
 
-`profiles.id` identifica a la persona y es el valor usado como `senderId`, `recipientId` y `readerId`.
+`profiles.id` identifica a la persona y es el valor usado como `senderId`, `recipientId`, `readerId`, `blockerId` y `userId` en perfiles de estudiante.
 
 Un coach tiene dos identificadores distintos:
 
-- `coaches.id`: identifica la ficha profesional y se usa en planes, favoritos, solicitudes y reseñas.
-- `coaches.profile_id`: identifica a la persona y se usa en chat y notificaciones.
+- `coaches.id`: identifica la ficha profesional y se usa en planes, favoritos, swipes, solicitudes, métricas del panel y reseñas.
+- `coaches.profile_id`: identifica a la persona y se usa en chat, notificaciones y bloqueos.
 
 Identidades disponibles para desarrollar UI:
 
@@ -36,15 +36,58 @@ Identidades disponibles para desarrollar UI:
 
 ### Coach
 
-Combina `coaches`, `profiles`, `coach_media` y estadísticas derivadas de `reviews`.
+Combina `coaches`, `profiles`, `coach_media`, `coach_certifications` y estadísticas derivadas de `reviews`.
 
 - `id`, `profileId`, `name`
-- `specialty`, `bio`, `city`, `modality`
-- `startingPrice`, `currencyCode`
-- `trialClassAvailable`, `trialClassPrice`
-- `isVerified`, `isAvailable`
-- `photos`
+- `specialty` (compatibilidad) y `specialties` (lista hasta 5), `bio` (máx. 300), `experienceYears`
+- `certifications` (`CoachCertification`: `name`, `institution`, `year`), `languages`
+- `city`, `zone` (ubicación aproximada, nunca dirección exacta), `schedule`, `modality`, `distanceKm`
+- `startingPrice`, `currencyCode`, `trialClassAvailable`, `trialClassPrice`
+- `isVerified`, `verificationStatus` (`notSubmitted | inReview | verified | rejected`)
+- `isAvailable`, `isPaused`, `openMessages`
+- `photos` (ordenada; `photos.first` es `coverPhoto`), `shortVideoUrl`
 - `rating`, `reviewsCount` derivados; nunca editables directamente
+- `recentActivityScore` (`0.0..1.0` para compatibilidad), `gender` (opcional)
+
+### StudentProfile
+
+Perfil editable del estudiante (§6.1, §7.7):
+
+- `userId`, `name`, `goals[]`, `level` (`beginner | intermediate | advanced`)
+- `modality` (`online | inPerson | hybrid`), `radiusKm`, `budgetMin`, `budgetMax`, `currencyCode`
+- `age`, `gender` (opcional), `city`, `photoUrl`
+- `adFree` (flag reservado para futuro plan "Sin anuncios"), `onboardingCompleted`
+
+### CoachProfile y CoachProfileCompletion
+
+Ficha editable del coach (§6.2, §8.1, §8.4):
+
+- `coachId`, `profileId`, `publicName`, `avatarUrl`, `bio` (máx. 300), `experienceYears`
+- `specialties[]` (máx. 5), `certifications[]`, `languages[]`
+- `modality`, `city`, `zone`, `schedule`, `startingPrice`, `currencyCode`
+- `gallery[]` (ordenable; índice 0 = portada, máx. 6), `shortVideoUrl`
+- `visible`, `isPaused`, `openMessages`, `verificationStatus`
+- `computeCompletion()` calcula `percentage` (0–100), `pendingItems[]` y `isEligibleForFeed`.
+- **Regla de publicación en el feed**: un coach solo aparece en discovery cuando `visible == true`, `isPaused == false`, completó pasos 1–3 (identidad, especialidades, bio e idiomas) y tiene al menos **3 fotos** en `gallery`.
+
+### Swipe, SwipeLimits, SwipeResult y RankedCoach
+
+- `Swipe`: `id`, `studentId`, `coachId`, `type` (`like | pass | superInterest`), `sessionId`, `createdAt`.
+- `SwipeLimits`: cuenta gratuita con límite de **1 super interés por día** (día UTC con reloj inyectable) y **1 deshacer por sesión**.
+- `DiscoveryFilter`: `modality`, `maxDistanceKm`, `specialties`, `minPrice`, `maxPrice`, `minRating`, `gender`, `language`.
+- `RankedCoach`: combina `Coach` + `CompatibilityScore` (`score` 0–100 y 2–3 `reasons` legibles).
+
+### Compatibilidad (`computeCompatibility`)
+
+Función pura en `lib/domain/services/compatibility_scorer.dart`:
+
+- **40%** objetivos del estudiante vs. especialidades del coach
+- **25%** distancia y modalidad
+- **20%** presupuesto vs. tarifa del coach
+- **10%** calificación (`rating / 5`)
+- **5%** actividad reciente del coach (`recentActivityScore`)
+
+Devuelve puntaje `0..100` y entre 2 y 3 razones legibles (por ejemplo: *"Entrena fuerza como buscas"*, *"A 3 km de ti"*, *"Dentro de tu presupuesto"*).
 
 ### Favorite
 
@@ -54,11 +97,11 @@ Clave compuesta `(studentId, coachId)`. No tiene ID propio. Sólo perfiles con r
 
 Solicitud de un estudiante a un coach. Estados: `pending`, `accepted`, `declined`, `cancelled`.
 
-Incluye `studentName`, `studentAvatarPath`, `coachName` y `coachAvatarPath` como datos de presentación derivados para que las listas de ambos roles no necesiten consultas adicionales.
+Incluye `studentName`, `studentAvatarPath`, `coachName`, `coachAvatarPath`, `isSuperInterest`, `inquiredPlanId`, `inquiredPlanTitle` y `studentGoal` como datos de presentación y filtrado para ambos roles.
 
 - El estudiante crea y puede cancelar una solicitud pendiente.
 - El coach lista las solicitudes que recibió y puede aceptar o rechazar una pendiente.
-- Aceptar crea o reutiliza la conversación.
+- Aceptar crea o reutiliza la conversación (es el **match**).
 - Aceptar o rechazar notifica al estudiante.
 - Sólo puede existir una solicitud pendiente por pareja estudiante/coach.
 
@@ -84,11 +127,23 @@ Incluye `studentName`, `studentAvatarPath`, `coachName` y `coachAvatarPath` como
 
 ### Plan
 
-Niveles `start`, `plus`, `pro`. Un coach tiene como máximo un plan por nivel. La consulta para UI devuelve sólo planes activos, ordenados por nivel.
+Planes de entrenamiento creados por cada coach (§7.4, §8.4):
+
+- Campos base: `id`, `coachId`, `tier` (`start | plus | pro`), `title`, `description`, `price`, `currencyCode`, `isActive`.
+- Campos extendidos: `durationWeeks`, `billingPeriod` (`monthly | total`), `modality`, `sessionsPerWeek`, `includes[]`, `targetAudience`, `requirements`, `cancellationPolicy`, `isPopular`, `sortOrder`.
+- Reglas de negocio CRUD:
+  - **Máximo 5 planes activos por coach**.
+  - **Solo un plan "Más popular" por coach** (marcar uno desmarca el anterior automáticamente).
+  - No existe pago in-app; el pago se acuerda directamente con el coach.
+
+### CoachDashboardMetrics e InterestedStudent
+
+- `CoachDashboardMetrics`: métricas para rangos `days7 | days30 | days90` (`profileViews`, `interestsReceived`, `matches`, `planInquiries`), cada una con `currentValue`, `previousValue`, `delta` y `deltaPercentage`, más la serie diaria `dailyInterest[]`.
+- `InterestedStudent`: proyección enriquecida para la pestaña "Interesados" del coach, ordenada con **super interés primero** y luego por compatibilidad descendente, filtrable por objetivo y por plan consultado.
 
 ### Review
 
-Una reseña por pareja `(studentId, coachId)`, calificación de 1 a 5 y comentario opcional. El estudiante sólo puede reseñar a un coach con quien tenga conversación. Crear una reseña notifica al coach y actualiza las estadísticas derivadas que devuelven discovery, detalle y favoritos.
+Una reseña por pareja `(studentId, coachId)`, calificación de 1 a 5, comentario opcional y respuesta pública opcional del coach (`coachReply`, `repliedAt`). El estudiante sólo puede reseñar a un coach con quien tenga conversación. Crear una reseña notifica al coach y actualiza las estadísticas derivadas que devuelven discovery, detalle y favoritos.
 
 ### AppNotification
 
@@ -100,9 +155,20 @@ Tipos:
 
 Se ordenan de más reciente a más antigua y pueden marcarse como leídas.
 
-### Ad y AdEvent
+### Ad, AdEvent y AdFeedInserter
 
-Los anuncios se muestran sólo si están activos y dentro de su ventana de fechas. Impresiones y clics son eventos append-only y pueden ser anónimos.
+- Los anuncios se muestran sólo si están activos y dentro de su ventana de fechas.
+- `Ad` incluye `advertiserName`, `title`, `body`, `ctaLabel`, `imageUrl`, `mediaType` (`image | video`), `videoDurationSeconds`, `destinationUrl`, `isHouseAd`.
+- `AdEvent`: eventos append-only `impression | click | skipped`, con `viewedSeconds` y `feedPosition` opcionales.
+- `AdFeedInserter` (servicio puro en `lib/domain/services/ad_feed_inserter.dart`): intercala **1 anuncio cada 7 tarjetas de coach vistas**, nunca en la primera posición, nunca dos seguidos, contando solo coaches, con anuncio de relleno (`defaultHouseAd`) si no hay inventario activo y sin anuncios si `adFree == true`.
+
+### Servicios transversales
+
+- `AnalyticsService`: registra eventos de §11 (`signUp`, `onboardingCompleted`, `swipe`, `matchCreated`, `planViewed`, `planInquired`, `adImpression`, `adClick`, `adSkipped`, `profileViewed`, `accountDeleted`).
+- `MediaStorage`: sube archivos (`image | video | document`) y devuelve URL/ruta de almacenamiento (el mock devuelve `local://media/...`).
+- `ModerationService`: reportar perfiles/anuncios/mensajes (`reportContent`) y bloquear/desbloquear usuarios (`blockUser`/`unblockUser`). Los coaches o estudiantes bloqueados desaparecen inmediatamente del feed y de "Interesados".
+- `PushNotificationService`: registro y revocación de tokens APNs/FCM (mock en memoria sin efectos externos).
+- `ConsentService`: almacena consentimiento de datos y publicidad personalizada junto con el estado de ATT (`TrackingAuthorizationStatus`). `canShowPersonalizedAds` solo devuelve `true` si ambos están autorizados.
 
 ## 4. Casos de uso para la UI
 
@@ -111,122 +177,123 @@ Todos están disponibles desde `AppDependencies()`.
 ### Compartidos
 
 - `getCoachDetail`
-- `getCoachPlans`
+- `getCoachPlans`, `getPlanDetail`
 - `getCoachReviews`
-- `getConversationSummaries`
-- `getChatMessages`
-- `sendChatMessage`
-- `markChatMessagesRead`
-- `watchChatMessages`
-- `getNotifications`
-- `getUnreadNotificationCount`
-- `markNotificationRead`
+- `getConversationSummaries`, `getChatMessages`, `sendChatMessage`, `markChatMessagesRead`, `watchChatMessages`
+- `getNotifications`, `getUnreadNotificationCount`, `markNotificationRead`
+- `reportContent`, `blockUser`, `unblockUser`, `getBlockedUsers`
+- Servicios directos: `adFeedInserter`, `analyticsService`, `mediaStorage`, `moderationService`, `pushNotificationService`, `consentService`
 
 ### Estudiante
 
-- `getDiscoveryCoaches`
-- `getCoachesBySpecialty`
-- `toggleFavorite`
-- `getFavoriteCoaches`
-- `requestContact`
-- `getMyContactRequests`
-- `cancelContactRequest`
+- `getDiscoveryCoaches`, `getCoachesBySpecialty`
+- `getDiscoveryFeed` (`call` para lista ordenada por compatibilidad; `.withAds` para pila con anuncios cada 7 coaches)
+- `recordSwipe`, `undoLastSwipe`, `getPassedCoaches`, `resetPassedCoaches`, `getSwipeLimits`
+- `getStudentProfile`, `updateStudentProfile`
+- `toggleFavorite`, `getFavoriteCoaches`
+- `requestContact`, `getMyContactRequests`, `cancelContactRequest`
 - `createReview`
-- `getActiveAds`
-- `trackAdEvent`
+- `getActiveAds`, `trackAdEvent`
 
 ### Coach
 
-- `getCoachContactRequests`
-- `resolveContactRequest` con estado `accepted` o `declined`
+- `getCoachProfile`, `updateCoachProfile`, `reorderCoachGallery`, `setCoachVisibility`, `setCoachPaused`, `getCoachProfileCompletion`, `submitCoachVerification`
+- `getAllCoachPlans`, `createCoachPlan`, `updateCoachPlan`, `setPlanActive`, `setPopularPlan`, `reorderCoachPlans`, `deleteCoachPlan`
+- `getCoachDashboardMetrics`, `recordCoachProfileView`, `getInterestedStudents`
+- `getCoachContactRequests`, `resolveContactRequest` con estado `accepted` o `declined`
 - Casos compartidos de chat y notificaciones usando `currentCoachProfileId`
 
 ## 5. Flujos esperados
 
-### Solicitud aceptada
+### Mapeo Swipe → Favorito → Solicitud → Match
 
-1. Estudiante ejecuta `requestContact`.
-2. Coach recibe `contactRequestCreated`.
-3. Coach consulta `getCoachContactRequests`.
-4. Coach ejecuta `resolveContactRequest(..., accepted)`.
-5. Se crea la conversación y el estudiante recibe `contactRequestResolved`.
-6. Ambos roles usan `getConversationSummaries`, `sendChatMessage` y `watchChatMessages`.
-
-### Solicitud rechazada
-
-El flujo es igual, pero `declined` no crea conversación. El estudiante recibe la notificación de resolución y consulta el estado actualizado en `getMyContactRequests`.
+1. El estudiante consume `getDiscoveryFeed.withAds(studentId, sessionId, filter)` para obtener la pila ordenada por compatibilidad, excluyendo coaches ya vistos en la sesión y coaches bloqueados, con 1 anuncio cada 7 coaches.
+2. Si el estudiante desliza **"Pasar"** (`SwipeType.pass`), el coach sale del feed de la sesión y pasa a `getPassedCoaches(studentId)` para la acción "Revisar los que pasaste" (`resetPassedCoaches`).
+3. Si el estudiante desliza **"Me interesa"** (`SwipeType.like`) o **"Super interés"** (`SwipeType.superInterest`, limitado a 1/día en cuenta gratis), `recordSwipe`:
+   - Agrega el coach a `FavoriteRepository` (aparece en Favoritos).
+   - Crea una `ContactRequest` en estado `pending` (con `isSuperInterest: true` si aplica), lo que notifica al coach con `contactRequestCreated`.
+4. Si el estudiante usa **"Deshacer"** (`undoLastSwipe`, limitado a 1/sesión en cuenta gratis), revierte el último swipe, quita el favorito creado, cancela la solicitud pendiente generada y libera la cuota diaria si fue un super interés.
+5. El coach ve al estudiante en `getInterestedStudents` (super interés primero) y ejecuta `resolveContactRequest(..., accepted)` para crear el **match**, abrir la conversación y notificar al estudiante con `contactRequestResolved` (o `declined` para rechazar sin abrir chat).
+6. Ambos roles usan `getConversationSummaries`, `sendChatMessage`, `markChatMessagesRead` y `watchChatMessages`.
 
 ### Lectura del chat
 
 Al abrir una conversación, la UI ejecuta `markChatMessagesRead` con el profile ID de la sesión y luego consume el historial/stream. El método sólo marca mensajes entrantes pendientes.
 
-## 6. Correspondencia con SQLite
+## 6. Correspondencia con SQLite y Supabase futuro
 
-| Dominio | Tabla/vista |
+| Dominio / Puerto | Tabla / operación en Supabase |
 |---|---|
-| Coach | `coaches` + `profiles` + `coach_media` + `coach_stats` |
-| Favorite | `favorites` |
-| ContactRequest | `contact_requests` |
-| Conversation | `conversations` |
-| ChatMessage | `messages` |
-| Plan | `plans` |
-| Review | `reviews` + join a `profiles` para `studentName` |
-| AppNotification | `notifications` |
-| Ad / AdEvent | `ads` / `ad_events` |
+| `CoachRepository` | `coaches` + `profiles` + `coach_media` + `coach_stats` |
+| `CoachProfileRepository` | `coaches`, `profiles`, `coach_media`, `coach_certifications`, `coach_verifications` |
+| `StudentProfileRepository` | `profiles` + `student_profiles` |
+| `SwipeRepository` | `swipes` + coordinación con `favorites` y `contact_requests` |
+| `FavoriteRepository` | `favorites` |
+| `ContactRequestRepository` | `contact_requests` |
+| `ChatRepository` | `conversations` + `messages` (Realtime) |
+| `PlanRepository` | `plans` |
+| `ReviewRepository` | `reviews` + join a `profiles` |
+| `NotificationRepository` | `notifications` |
+| `AdRepository` | `ads` + `ad_events` |
+| `CoachAnalyticsRepository` | `coach_profile_views` + RPC `get_coach_dashboard_metrics` |
+| `AnalyticsService` | `analytics_events` (o SDK externo) |
+| `MediaStorage` | Supabase Storage (`avatars`, `coach-gallery`, `verification-docs`, `chat-media`) |
+| `ModerationService` | `moderation_reports` + `blocked_users` |
+| `PushNotificationService` | `device_push_tokens` + APNs/FCM |
+| `ConsentService` | `user_consents` + estado ATT iOS |
 
 Reglas que deben conservar futuros adaptadores:
 
-- Coaches inactivos no aparecen en discovery ni reciben solicitudes nuevas.
+- Coaches inactivos, pausados o sin completar pasos 1–3 + >=3 fotos no aparecen en discovery ni reciben solicitudes nuevas.
 - Favoritos sólo para estudiantes y de forma idempotente.
 - Resolver una solicitud ya resuelta falla.
-- Sólo aceptar abre conversación.
+- Sólo aceptar abre conversación (match).
 - Sólo participantes escriben o leen una conversación.
 - Una reseña requiere conversación y es única por estudiante/coach.
 - Rating y cantidad de reseñas se derivan de los datos actuales.
+- Máximo 5 planes activos por coach y un único plan marcado "Más popular".
+- Límite gratuito de 1 super interés/día y 1 deshacer/sesión.
+- Usuarios bloqueados desaparecen inmediatamente del feed y de la bandeja de interesados.
 
 ## 7. Seed y mocks
 
-El seed y los mocks contienen el mismo catálogo funcional:
+`seed/seed.sql` conserva el catálogo mínimo reproducible de migraciones. Los mocks en Dart (`lib/infrastructure/datasources/mock/`) conservan todas las identidades del seed y amplían el catálogo para cumplir §12.4:
 
-- 3 coaches, 3 estudiantes y 1 perfil administrativo.
-- 8 planes.
-- 3 favoritos.
-- 3 solicitudes: aceptada, pendiente y rechazada.
-- 1 conversación con 3 mensajes.
-- 1 reseña.
-- 6 notificaciones resultantes.
-- 2 anuncios y 3 eventos publicitarios.
-
-Los IDs generados por triggers para notificaciones pueden diferir; destinatario, tipo, referencia, fecha y estado de lectura deben coincidir.
+- **21 coaches** (20 activos elegibles en discovery + 1 inactivo sin verificar: Diego Vargas).
+- **13 planes** (incluyendo los 3 niveles de Carlos y Ana más 5 formatos variados: *Plan Fuerza 12 semanas*, *Online Mensual*, *Inicio Express 4 semanas*, *Transformación 16 semanas* y *Sesión suelta*).
+- **11 perfiles de estudiantes** (3 del seed + **8 estudiantes interesados** pendientes para Carlos, 2 con super interés y consultas a planes variados).
+- **4 anuncios** (**3 activos** + 1 inactivo para validar filtrado), más el anuncio de relleno (*house ad*) en `AdFeedInserter`.
+- 3 favoritos base, 1 conversación con 3 mensajes, 1 reseña, 6 notificaciones y 3 eventos publicitarios iniciales.
 
 ## 8. Manejo de errores en UI
 
 Los mocks usan:
 
-- `ArgumentError` para parámetros inválidos, como rating o estado de resolución.
-- `StateError` para recurso inexistente, participante incorrecto, duplicado o transición no permitida.
+- `ArgumentError` para parámetros inválidos (rating fuera de 1..5, bio > 300, > 5 especialidades, presupuesto inválido, precio negativo, auto-bloqueo).
+- `StateError` para recurso inexistente, participante incorrecto, duplicado, transición no permitida, límite gratuito agotado (super interés diario / deshacer en sesión) o tope de 5 planes activos.
 - `SendChatMessage` devuelve `null` para texto vacío o mayor a 2000 caracteres.
 
 La UI debe convertirlos en mensajes para el usuario y no mostrar excepciones crudas.
 
-## 9. Backend remoto futuro
+## 9. Backend remoto futuro (Supabase)
 
-Para producción faltan autenticación, servidor/API, almacenamiento persistente y adaptadores remotos. La implementación debe:
+Para producción faltan autenticación real, conexión a Supabase, almacenamiento remoto y push reales. La implementación debe:
 
 1. Mantener intactos los modelos y puertos de `lib/domain` salvo cambio de producto explícito.
-2. Colocar DTO/mappers fuera del dominio.
-3. Tomar identidad y rol de la sesión, nunca de IDs confiados al cuerpo de una petición.
-4. Implementar autorización para estudiante y coach.
+2. Colocar DTO/mappers fuera del dominio (en `lib/infrastructure/`).
+3. Tomar identidad y rol de la sesión autenticada (RLS en Supabase), nunca de IDs confiados al cuerpo de una petición.
+4. Implementar autorización por rol (estudiante y coach) mediante Row Level Security.
 5. Mantener los mocks seleccionables para desarrollo y pruebas de UI.
 6. Replicar las reglas de las migraciones y los efectos de sus triggers.
 
 ## 10. Definition of done de la capa mock
 
-- [x] Flujos de estudiante disponibles.
-- [x] Flujo de solicitudes para coach disponible.
+- [x] Flujos de estudiante disponibles (discovery con compatibilidad, filtros, swipes, límites diarios/sesión, pasados, favoritos, solicitudes, perfil).
+- [x] Flujo de coach disponible (panel con métricas 7/30/90d, interesados con super interés primero, editor de perfil con completitud y regla de >=3 fotos, CRUD de planes con tope de 5 y único popular).
+- [x] Inserción de publicidad pura cada 7 tarjetas de coach (`AdFeedInserter`) con house ad y tracking extendido.
+- [x] Servicios transversales: analítica, storage, moderación/bloqueos, push y consentimiento/ATT.
 - [x] Chat bidireccional, resumen y lectura disponibles.
-- [x] Planes, reseñas, notificaciones y anuncios disponibles.
-- [x] Seed y mocks sincronizados funcionalmente.
+- [x] Catálogo mock ampliado a §12.4 sin romper identidades del seed.
 - [x] Migraciones ejecutables sin `bookings`.
-- [x] Análisis estático y pruebas automatizadas requeridos antes de cada entrega.
-- [ ] Autenticación y backend remoto de producción; fuera del alcance de la capa mock.
+- [x] Análisis estático y pruebas automatizadas en verde.
+- [ ] Autenticación real y adaptadores Supabase de producción; fuera del alcance de la capa mock.

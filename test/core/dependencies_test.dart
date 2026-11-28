@@ -65,6 +65,29 @@ void main() {
           deps.currentCoachProfileId,
         );
         expect(coachChats, isNotEmpty);
+
+        // Nuevos puertos y casos de uso de Fase 1
+        final rankedFeed = await deps.getDiscoveryFeed(
+          studentId: deps.currentStudentId,
+          sessionId: 'deps-smoke-session',
+        );
+        expect(rankedFeed.length, greaterThanOrEqualTo(20));
+
+        final studentProfile = await deps.getStudentProfile(
+          deps.currentStudentId,
+        );
+        expect(studentProfile, isNotNull);
+
+        final coachProfile = await deps.getCoachProfile(deps.currentCoachId);
+        expect(coachProfile, isNotNull);
+
+        final interested = await deps.getInterestedStudents(
+          coachId: deps.currentCoachId,
+        );
+        expect(interested.length, greaterThanOrEqualTo(8));
+
+        final activeAds = await deps.getActiveAds();
+        expect(activeAds.length, greaterThanOrEqualTo(3));
       },
     );
 

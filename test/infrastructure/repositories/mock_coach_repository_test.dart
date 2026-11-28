@@ -44,7 +44,8 @@ void main() {
       'getCoachesBySpecialty busca por coincidencia parcial sin mayúsculas',
       () async {
         final result = await f.coaches.getCoachesBySpecialty('hiper');
-        expect(result.map((c) => c.id), [carlosCoach]);
+        expect(result.map((c) => c.id), contains(carlosCoach));
+        expect(result.every((c) => c.isAvailable), isTrue);
       },
     );
   });

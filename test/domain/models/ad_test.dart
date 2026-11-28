@@ -68,8 +68,12 @@ void main() {
       expect(event.profileId, isNull);
     });
 
-    test('los tipos son impression y click', () {
-      expect(AdEventType.values.map((t) => t.name), ['impression', 'click']);
+    test('los tipos son impression, click y skipped', () {
+      expect(AdEventType.values.map((t) => t.name), [
+        'impression',
+        'click',
+        'skipped',
+      ]);
     });
   });
 }
