@@ -1,0 +1,455 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:go_router/go_router.dart';
+import 'package:provider/provider.dart';
+
+import '../../core/theme/app_theme.dart';
+import '../../domain/auth/auth_repository.dart';
+import '../../ui/ui.dart';
+import '../app_routes.dart';
+import 'auth_design.dart';
+import 'auth_messages.dart';
+
+enum _RegistrationAction { register, verify, resend }
+
+typedef _RegistrationDraft = ({
+  UserRole role,
+  String name,
+  String email,
+  String password,
+});
+
+/// Registro en tres pasos con selección de rol y verificación de correo.
+class RegisterPage extends StatefulWidget {
+  const RegisterPage({super.key});
+
+  @override
+  State<RegisterPage> createState() => _RegisterPageState();
+}
+
+class _RegisterPageState extends State<RegisterPage> {
+  final _name = TextEditingController();
+  final _email = TextEditingController();
+  final _password = TextEditingController();
+  final _code = TextEditingController();
+  final _resendSeconds = ValueNotifier(0);
+  int _step = 1;
+  UserRole? _role;
+  bool _terms = false;
+  String? _nameError;
+  String? _emailError;
+  String? _passwordError;
+  String? _termsError;
+  String? _codeError;
+  String? _requestError;
+  _RegistrationAction? _pending;
+  _RegistrationDraft? _submitted;
+  DateTime? _resendAt;
+  Timer? _timer;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _email.dispose();
+    _password.dispose();
+    _code.dispose();
+    _timer?.cancel();
+    _resendSeconds.dispose();
+    super.dispose();
+  }
+
+  void _back() {
+    if (_pending != null) return;
+    if (_step > 1) {
+      FocusScope.of(context).unfocus();
+      setState(() => _step--);
+    } else if (context.canPop()) {
+      context.pop();
+    } else {
+      context.goNamed(AppRoutes.welcome);
+    }
+  }
+
+  void _startCooldown() {
+    _timer?.cancel();
+    _resendAt = DateTime.now().add(const Duration(seconds: 30));
+    _resendSeconds.value = 30;
+    _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      final seconds =
+          (_resendAt!.difference(DateTime.now()).inMilliseconds / 1000).ceil();
+      _resendSeconds.value = seconds.clamp(0, 30);
+      if (seconds <= 0) timer.cancel();
+    });
+  }
+
+  Future<void> _register() async {
+    if (_pending != null || _role == null) return;
+    final draft = (
+      role: _role!,
+      name: _name.text.trim(),
+      email: _email.text.trim().toLowerCase(),
+      password: _password.text,
+    );
+    setState(() {
+      _nameError = draft.name.length < 3 ? 'Escribe tu nombre completo' : null;
+      _emailError = emailError(draft.email);
+      _passwordError = draft.password.length < 8
+          ? 'Usa al menos 8 caracteres'
+          : null;
+      _termsError = _terms ? null : 'Debes aceptar los términos para continuar';
+      _requestError = null;
+    });
+    if ([
+      _nameError,
+      _emailError,
+      _passwordError,
+      _termsError,
+    ].any((error) => error != null)) {
+      return;
+    }
+    if (draft == _submitted) {
+      setState(() => _step = 3);
+      return;
+    }
+    FocusScope.of(context).unfocus();
+    final auth = context.read<AuthRepository>();
+    setState(() => _pending = _RegistrationAction.register);
+    try {
+      await auth.signUp(
+        role: draft.role,
+        name: draft.name,
+        email: draft.email,
+        password: draft.password,
+      );
+      if (!mounted) return;
+      _code.clear();
+      _startCooldown();
+      setState(() {
+        _submitted = draft;
+        _codeError = null;
+        _step = 3;
+      });
+    } on AuthFailure catch (error) {
+      if (!mounted) return;
+      setState(() {
+        if (error.code == AuthFailureCode.correoEnUso) {
+          _emailError = authMessage(error);
+        } else {
+          _requestError = authMessage(error);
+        }
+      });
+    } finally {
+      if (mounted) setState(() => _pending = null);
+    }
+  }
+
+  Future<void> _verification(_RegistrationAction action) async {
+    if (_pending != null || _submitted == null) return;
+    final isResend = action == _RegistrationAction.resend;
+    if (!isResend && _code.text.length != 6) {
+      setState(() => _codeError = 'Escribe los 6 dígitos');
+      return;
+    }
+    FocusScope.of(context).unfocus();
+    final auth = context.read<AuthRepository>();
+    setState(() {
+      _pending = action;
+      _codeError = null;
+      _requestError = null;
+    });
+    try {
+      if (isResend) {
+        await auth.resendVerificationCode(email: _submitted!.email);
+        if (mounted) {
+          _startCooldown();
+          AppSnack.show(context, 'Código reenviado');
+        }
+      } else {
+        await auth.verifyEmailCode(email: _submitted!.email, code: _code.text);
+        if (mounted) TextInput.finishAutofillContext();
+      }
+    } on AuthFailure catch (error) {
+      if (!mounted) return;
+      setState(() {
+        if (error.code == AuthFailureCode.codigoInvalido && !isResend) {
+          _codeError = authMessage(error);
+        } else {
+          _requestError = authMessage(error);
+        }
+      });
+    } finally {
+      if (mounted) setState(() => _pending = null);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => PopScope(
+    canPop: _pending == null && _step == 1,
+    onPopInvokedWithResult: (didPop, result) {
+      if (!didPop && _step > 1) _back();
+    },
+    child: AuthScaffold(
+      title: 'Crear cuenta',
+      onBack: _back,
+      subtitle: 'Paso $_step de 3',
+      topPadding: AppSpacing.md,
+      child: AutofillGroup(
+        onDisposeAction: AutofillContextAction.cancel,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            StepProgress(step: _step, totalSteps: 3, showLabel: false),
+            const SizedBox(height: AppSpacing.page),
+            ...switch (_step) {
+              1 => _roleFields(),
+              2 => _accountFields(),
+              _ => _verificationFields(),
+            },
+          ],
+        ),
+      ),
+    ),
+  );
+
+  List<Widget> _roleFields() => [
+    const Text('¿Cómo vas a usar la app?', style: AppTypography.title),
+    const SizedBox(height: AppSpacing.lg),
+    _roleCard(
+      UserRole.student,
+      'Soy estudiante, busco coach',
+      'Desliza perfiles, compara planes y contacta.',
+    ),
+    const SizedBox(height: AppSpacing.md),
+    _roleCard(
+      UserRole.coach,
+      'Soy coach, quiero conseguir estudiantes',
+      'Arma tu perfil, publica planes y recibe interesados.',
+    ),
+    const SizedBox(height: AppSpacing.xl),
+    PrimaryButton(
+      label: 'Continuar',
+      onPressed: () => setState(() => _step = 2),
+      enabled: _role != null,
+    ),
+  ];
+
+  Widget _roleCard(UserRole role, String title, String description) {
+    final selected = _role == role;
+    return SizedBox(
+      width: double.infinity,
+      child: AppCard(
+        selected: selected,
+        padding: const EdgeInsets.all(AppSpacing.page),
+        onTap: () => setState(() => _role = role),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    title,
+                    style: AppTypography.button.copyWith(fontSize: 17),
+                  ),
+                ),
+                if (selected) ...[
+                  const SizedBox(width: AppSpacing.sm),
+                  const CircleAvatar(
+                    radius: 12,
+                    backgroundColor: AppColors.lime,
+                    foregroundColor: AppColors.navy,
+                    child: Icon(LucideIcons.check, size: 16),
+                  ),
+                ],
+              ],
+            ),
+            const SizedBox(height: 6),
+            Text(description, style: AppTypography.secondary),
+          ],
+        ),
+      ),
+    );
+  }
+
+  List<Widget> _accountFields() => [
+    const Text('Tus datos', style: AppTypography.title),
+    const SizedBox(height: AppSpacing.lg),
+    AppTextField(
+      label: 'Nombre completo',
+      controller: _name,
+      errorText: _nameError,
+      enabled: _pending == null,
+      autofillHints: const [AutofillHints.name],
+      textInputAction: TextInputAction.next,
+      onChanged: (_) {
+        if (_nameError != null) setState(() => _nameError = null);
+      },
+    ),
+    const SizedBox(height: AppSpacing.lg),
+    AppTextField(
+      label: 'Correo',
+      controller: _email,
+      errorText: _emailError,
+      enabled: _pending == null,
+      autofillHints: const [AutofillHints.email],
+      keyboardType: TextInputType.emailAddress,
+      textInputAction: TextInputAction.next,
+      onChanged: (_) {
+        if (_emailError != null) setState(() => _emailError = null);
+      },
+    ),
+    const SizedBox(height: AppSpacing.lg),
+    AppTextField(
+      label: 'Contraseña',
+      controller: _password,
+      errorText: _passwordError,
+      hint: 'Mínimo 8 caracteres',
+      isPassword: true,
+      enabled: _pending == null,
+      autofillHints: const [AutofillHints.newPassword],
+      textInputAction: TextInputAction.done,
+      onChanged: (_) {
+        if (_passwordError != null) setState(() => _passwordError = null);
+      },
+    ),
+    const SizedBox(height: 6),
+    ValueListenableBuilder(
+      valueListenable: _password,
+      builder: (context, value, _) => _PasswordStrength(password: value.text),
+    ),
+    const SizedBox(height: AppSpacing.md),
+    CheckboxListTile(
+      value: _terms,
+      controlAffinity: ListTileControlAffinity.leading,
+      contentPadding: EdgeInsets.zero,
+      title: const Text('Acepto los Términos y la Política de privacidad'),
+      checkboxScaleFactor: 1.1,
+      side: const BorderSide(color: AppColors.blueGray),
+      onChanged: _pending == null
+          ? (value) => setState(() {
+              _terms = value ?? false;
+              if (_terms) _termsError = null;
+            })
+          : null,
+    ),
+    if (_termsError case final error?)
+      Text(
+        error,
+        style: AppTypography.secondary.copyWith(color: AppColors.errorText),
+      ),
+    if (_requestError case final error?)
+      Semantics(liveRegion: true, child: AppCard(errorText: error)),
+    const SizedBox(height: AppSpacing.lg),
+    PrimaryButton(
+      label: 'Continuar',
+      onPressed: _register,
+      isLoading: _pending == _RegistrationAction.register,
+    ),
+  ];
+
+  List<Widget> _verificationFields() => [
+    const Text('Verifica tu correo', style: AppTypography.title),
+    const SizedBox(height: AppSpacing.lg),
+    Text.rich(
+      TextSpan(
+        text: 'Enviamos un código de 6 dígitos a ',
+        children: [
+          TextSpan(
+            text: _submitted!.email,
+            style: AppTypography.body.copyWith(fontWeight: FontWeight.w700),
+          ),
+          const TextSpan(text: '.'),
+        ],
+      ),
+      style: AppTypography.body.copyWith(color: AppColors.blueGray),
+    ),
+    const SizedBox(height: AppSpacing.lg),
+    SegmentedCodeField(
+      controller: _code,
+      errorText: _codeError,
+      enabled: _pending == null,
+      onChanged: (_) {
+        if (_codeError != null) setState(() => _codeError = null);
+      },
+    ),
+    if (_codeError == null) ...[
+      const SizedBox(height: AppSpacing.md),
+      const Text('Demo: usa el código 123456.', style: AppTypography.secondary),
+    ],
+    if (_requestError case final error?) ...[
+      const SizedBox(height: AppSpacing.md),
+      Semantics(liveRegion: true, child: AppCard(errorText: error)),
+    ],
+    const SizedBox(height: AppSpacing.md),
+    ValueListenableBuilder(
+      valueListenable: _resendSeconds,
+      builder: (context, seconds, _) => AuthLink(
+        label: seconds > 0
+            ? 'Reenviar código en $seconds s'
+            : 'Reenviar código',
+        onPressed: seconds == 0 && _pending == null
+            ? () => _verification(_RegistrationAction.resend)
+            : null,
+      ),
+    ),
+    const SizedBox(height: AppSpacing.md),
+    PrimaryButton(
+      label: 'Verificar',
+      onPressed: () => _verification(_RegistrationAction.verify),
+      enabled: _pending == null,
+      isLoading: _pending == _RegistrationAction.verify,
+    ),
+  ];
+}
+
+class _PasswordStrength extends StatelessWidget {
+  const _PasswordStrength({required this.password});
+  final String password;
+
+  @override
+  Widget build(BuildContext context) {
+    final strength = [
+      password.length >= 8,
+      RegExp(r'[A-Z]').hasMatch(password),
+      RegExp(r'\d').hasMatch(password),
+      RegExp(r'[^A-Za-z0-9]').hasMatch(password),
+    ].where((rule) => rule).length;
+    final color = switch (strength) {
+      1 => AppColors.error,
+      2 => AppColors.cyan,
+      _ => AppColors.lime,
+    };
+    const labels = [
+      'Escribe una contraseña',
+      'Débil',
+      'Aceptable',
+      'Buena',
+      'Muy buena',
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            for (var index = 0; index < 4; index++) ...[
+              if (index > 0) const SizedBox(width: 4),
+              Expanded(
+                child: Container(
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: index < strength ? color : AppColors.lightGray,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+        const SizedBox(height: 6),
+        Text(labels[strength], style: AppTypography.secondary),
+      ],
+    );
+  }
+}

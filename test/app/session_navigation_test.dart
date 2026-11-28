@@ -1,0 +1,172 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:gymder/app/app_routes.dart';
+import 'package:gymder/app/auth/welcome_page.dart';
+import 'package:gymder/app/coach_shell.dart';
+import 'package:gymder/app/its_gymtastic_app.dart';
+import 'package:gymder/app/student_shell.dart';
+import 'package:gymder/domain/auth/auth_repository.dart';
+import 'package:gymder/infrastructure/auth/mock_auth_repository.dart';
+import 'package:gymder/ui/ui.dart';
+
+void main() {
+  late MockAuthRepository auth;
+
+  setUp(() => auth = MockAuthRepository(latency: Duration.zero));
+  tearDown(() => auth.dispose());
+
+  testWidgets(
+    'sin sesión muestra bienvenida, coach abre Panel y estudiante Descubrir',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(ItsGymtasticApp(authRepository: auth));
+      await tester.pumpAndSettle();
+      expect(find.byType(WelcomePage), findsOneWidget);
+
+      final login = find.widgetWithText(SecondaryButton, 'Iniciar sesión');
+      await tester.ensureVisible(login);
+      await tester.tap(login);
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byType(TextField).at(0),
+        'coach.carlos@correo.com',
+      );
+      await tester.enterText(find.byType(TextField).at(1), 'error');
+      await tester.tap(find.text('Entrar'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Correo o contraseña incorrectos. Inténtalo de nuevo.'),
+        findsOneWidget,
+      );
+      await tester.enterText(find.byType(TextField).at(1), 'demo');
+      await tester.tap(find.text('Entrar'));
+      await tester.pumpAndSettle();
+      expect(find.byType(CoachShell), findsOneWidget);
+      expect(
+        tester.widget<AppBottomNav>(find.byType(AppBottomNav)).currentIndex,
+        0,
+      );
+
+      final router = GoRouter.of(tester.element(find.byType(CoachShell)));
+      router.goNamed(AppRoutes.studentFavorites);
+      await tester.pumpAndSettle();
+      expect(find.byType(CoachShell), findsOneWidget);
+      expect(find.byType(StudentShell), findsNothing);
+
+      await tester.tap(find.text('Mi perfil'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Cerrar sesión'));
+      await tester.pumpAndSettle();
+      expect(find.byType(WelcomePage), findsOneWidget);
+      await auth.signInWithEmail(email: 'jorge@correo.com', password: 'demo');
+      await tester.pumpAndSettle();
+      expect(find.byType(StudentShell), findsOneWidget);
+      expect(
+        tester.widget<AppBottomNav>(find.byType(AppBottomNav)).currentIndex,
+        0,
+      );
+
+      await tester.tap(find.text('Favoritos'));
+      await tester.pumpAndSettle();
+      final favorites = find.widgetWithText(AppBar, 'Favoritos');
+      final tab = tester.element(favorites);
+      await tester.tap(find.text('Mensajes'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Favoritos'));
+      await tester.pumpAndSettle();
+      expect(tester.element(favorites), same(tab));
+    },
+  );
+
+  testWidgets('el registro valida el código y abre el onboarding elegido', (
+    tester,
+  ) async {
+    await tester.pumpWidget(ItsGymtasticApp(authRepository: auth));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Crear cuenta'));
+    await tester.tap(find.text('Crear cuenta'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Soy estudiante, busco coach'));
+    await tester.pump();
+    await tester.tap(find.text('Continuar'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).at(0), 'Ana Pérez');
+    await tester.enterText(find.byType(TextField).at(1), 'ana@correo.com');
+    await tester.enterText(find.byType(TextField).at(2), 'Prueba123!');
+    final terms = find.byType(CheckboxListTile);
+    await tester.ensureVisible(terms);
+    await tester.tap(terms);
+    await tester.pump();
+    await tester.ensureVisible(find.text('Continuar'));
+    await tester.tap(find.text('Continuar'));
+    await tester.pumpAndSettle();
+    expect(find.text('Paso 3 de 3'), findsOneWidget);
+    expect(find.text('Reenviar código en 30 s'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), '012345');
+    await tester.tap(find.text('Verificar'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('El código no es válido. Inténtalo de nuevo.'),
+      findsOneWidget,
+    );
+    await tester.enterText(find.byType(TextField), '123456');
+    await tester.tap(find.text('Verificar'));
+    await tester.pumpAndSettle();
+    expect(find.text('Paso 1 de 4'), findsOneWidget);
+    expect((await auth.currentUser)?.role, UserRole.student);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets(
+    'una cuenta en incorporación solo puede acceder a la ruta de su rol',
+    (tester) async {
+      const email = 'nuevo@correo.com';
+      await auth.signUp(
+        role: UserRole.coach,
+        name: 'Coach nuevo',
+        email: email,
+        password: 'demo1234',
+      );
+      await auth.verifyEmailCode(email: email, code: '123456');
+      await tester.pumpWidget(ItsGymtasticApp(authRepository: auth));
+      await tester.pumpAndSettle();
+      expect(find.text('Paso 1 de 5'), findsOneWidget);
+      final router = GoRouter.of(tester.element(find.byType(StepProgress)));
+      router.goNamed(AppRoutes.studentOnboarding);
+      await tester.pumpAndSettle();
+      expect(find.text('Paso 1 de 5'), findsOneWidget);
+      expect(find.byType(CoachShell), findsNothing);
+      await tester.tap(find.text('Continuar en modo demo'));
+      await tester.pumpAndSettle();
+      expect(find.byType(CoachShell), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'el callback de OAuth de arranque y en caliente pasan por el guard',
+    (tester) async {
+      tester.binding.platformDispatcher.defaultRouteNameTestValue =
+          '${AppRoutes.oauthCallbackUri}?code=demo';
+      addTearDown(
+        tester.binding.platformDispatcher.clearDefaultRouteNameTestValue,
+      );
+      await tester.pumpWidget(ItsGymtasticApp(authRepository: auth));
+      await tester.pumpAndSettle();
+      expect(find.byType(WelcomePage), findsOneWidget);
+
+      await auth.signInWithEmail(email: 'coach@correo.com', password: 'demo');
+      await tester.pumpAndSettle();
+      final router = GoRouter.of(tester.element(find.byType(CoachShell)));
+      router.go('${AppRoutes.oauthCallbackUri}?code=demo');
+      await tester.pumpAndSettle();
+      expect(find.byType(CoachShell), findsOneWidget);
+      expect(
+        router.routeInformationProvider.value.uri.toString(),
+        '/coach/panel',
+      );
+    },
+  );
+}
