@@ -446,7 +446,7 @@ class _CoachStudentPreviewPageState extends State<CoachStudentPreviewPage> {
                 )
               else
                 SizedBox(
-                  height: 248,
+                  height: 280,
                   child: ListView.separated(
                     scrollDirection: Axis.horizontal,
                     itemCount: activePlans.length,
@@ -542,7 +542,7 @@ class _StudentPlanPreviewCard extends StatelessWidget {
         : 'total';
 
     return Container(
-      width: 256,
+      width: 268,
       padding: const EdgeInsets.all(AppSpacing.lg),
       decoration: BoxDecoration(
         color: isPopular ? AppColors.navy : AppColors.white,
@@ -555,24 +555,29 @@ class _StudentPlanPreviewCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              if (isPopular)
-                const AppBadge(label: 'Más popular')
-              else
-                AppBadge(
-                  label: plan.modality != null
-                      ? CoachCatalog.modalityLabel(plan.modality!)
-                      : 'Plan',
-                  background: AppColors.lightGray,
+              Expanded(
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: isPopular
+                      ? const AppBadge(label: 'Más popular')
+                      : AppBadge(
+                          label: plan.modality != null
+                              ? CoachCatalog.modalityLabel(plan.modality!)
+                              : 'Plan',
+                          background: AppColors.lightGray,
+                        ),
                 ),
-              if (plan.durationWeeks != null)
+              ),
+              if (plan.durationWeeks != null) ...[
+                const SizedBox(width: AppSpacing.xs),
                 Text(
                   '${plan.durationWeeks} sem',
                   style: AppTypography.secondary.copyWith(
                     color: foreground.withValues(alpha: 0.75),
                   ),
                 ),
+              ],
             ],
           ),
           const SizedBox(height: AppSpacing.sm),
@@ -593,34 +598,37 @@ class _StudentPlanPreviewCard extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.sm),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                for (final item in plan.includes.take(3))
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 4),
-                    child: Row(
-                      children: [
-                        Icon(
-                          LucideIcons.check,
-                          size: 14,
-                          color: isPopular ? AppColors.lime : AppColors.navy,
-                        ),
-                        const SizedBox(width: 6),
-                        Expanded(
-                          child: Text(
-                            item,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: AppTypography.secondary.copyWith(
-                              color: foreground.withValues(alpha: 0.9),
+            child: SingleChildScrollView(
+              physics: const NeverScrollableScrollPhysics(),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (final item in plan.includes.take(3))
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 4),
+                      child: Row(
+                        children: [
+                          Icon(
+                            LucideIcons.check,
+                            size: 14,
+                            color: isPopular ? AppColors.lime : AppColors.navy,
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              item,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTypography.secondary.copyWith(
+                                color: foreground.withValues(alpha: 0.9),
+                              ),
                             ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
-                  ),
-              ],
+                ],
+              ),
             ),
           ),
           if (isPopular)

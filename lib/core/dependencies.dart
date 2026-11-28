@@ -58,10 +58,27 @@ class AppDependencies {
   static final AppDependencies _instance = AppDependencies._internal();
   factory AppDependencies() => _instance;
 
-  /// Crea una instancia aislada para tests con mocks frescos y preferencias
-  /// en memoria por defecto.
-  AppDependencies.forTesting({AppPreferences? preferences})
-    : this._internal(preferences: preferences ?? InMemoryAppPreferences());
+  /// Crea una instancia aislada para tests con mocks frescos, preferencias
+  /// en memoria y puertos sobreescribibles para simular estados de carga/vacío/error.
+  AppDependencies.forTesting({
+    AppPreferences? preferences,
+    ChatRepository? chatRepository,
+    CoachProfileRepository? coachProfileRepository,
+    CoachAnalyticsRepository? coachAnalyticsRepository,
+    ContactRequestRepository? contactRequestRepository,
+    PlanRepository? planRepository,
+    ReviewRepository? reviewRepository,
+    QuickReplyRepository? quickReplyRepository,
+  }) : this._internal(
+         preferences: preferences ?? InMemoryAppPreferences(),
+         chatRepositoryOverride: chatRepository,
+         coachProfileRepositoryOverride: coachProfileRepository,
+         coachAnalyticsRepositoryOverride: coachAnalyticsRepository,
+         contactRequestRepositoryOverride: contactRequestRepository,
+         planRepositoryOverride: planRepository,
+         reviewRepositoryOverride: reviewRepository,
+         quickReplyRepositoryOverride: quickReplyRepository,
+       );
 
   // Repositorios (puertos)
   late final CoachRepository coachRepository;
@@ -192,7 +209,16 @@ class AppDependencies {
   final String currentCoachId = kMockCoachId;
   final String currentCoachProfileId = kMockCoachProfileId;
 
-  AppDependencies._internal({AppPreferences? preferences}) {
+  AppDependencies._internal({
+    AppPreferences? preferences,
+    ChatRepository? chatRepositoryOverride,
+    CoachProfileRepository? coachProfileRepositoryOverride,
+    CoachAnalyticsRepository? coachAnalyticsRepositoryOverride,
+    ContactRequestRepository? contactRequestRepositoryOverride,
+    PlanRepository? planRepositoryOverride,
+    ReviewRepository? reviewRepositoryOverride,
+    QuickReplyRepository? quickReplyRepositoryOverride,
+  }) {
     _preferences = preferences;
     // Los mocks comparten estado entre sí para imitar los triggers de la base.
     final chat = MockChatRepository();
@@ -221,17 +247,18 @@ class AppDependencies {
 
     coachRepository = coaches;
     favoriteRepository = favorites;
-    chatRepository = chat;
-    contactRequestRepository = contacts;
-    planRepository = plans;
-    quickReplyRepository = quickReplies;
-    reviewRepository = reviews;
+    chatRepository = chatRepositoryOverride ?? chat;
+    contactRequestRepository = contactRequestRepositoryOverride ?? contacts;
+    planRepository = planRepositoryOverride ?? plans;
+    quickReplyRepository = quickReplyRepositoryOverride ?? quickReplies;
+    reviewRepository = reviewRepositoryOverride ?? reviews;
     notificationRepository = notifications;
     adRepository = ads;
     swipeRepository = swipes;
     studentProfileRepository = studentProfiles;
-    coachProfileRepository = coachProfiles;
-    coachAnalyticsRepository = coachAnalytics;
+    coachProfileRepository = coachProfileRepositoryOverride ?? coachProfiles;
+    coachAnalyticsRepository =
+        coachAnalyticsRepositoryOverride ?? coachAnalytics;
 
     adFeedInserter = const AdFeedInserter();
     analyticsService = MockAnalyticsService();
