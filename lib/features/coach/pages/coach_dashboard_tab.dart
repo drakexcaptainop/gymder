@@ -1,0 +1,633 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../../../core/dependencies.dart';
+import '../../../core/preferences/app_preferences.dart';
+import '../../../core/theme/app_theme.dart';
+import '../../../domain/auth/app_user.dart';
+import '../../../domain/models/coach_dashboard.dart';
+import '../../../ui/ui.dart';
+import '../../messages/pages/chat_page.dart';
+import '../controllers/coach_dashboard_controller.dart';
+import '../widgets/coach_catalog_constants.dart';
+import '../widgets/coach_toggle_row.dart';
+import '../widgets/daily_interest_bar_chart.dart';
+import '../widgets/interested_student_sheet.dart';
+import '../widgets/segmented_selector.dart';
+import 'coach_interested_tab.dart';
+import 'coach_profile_review_page.dart';
+
+/// Pestaña Panel del coach (§8.1).
+class CoachDashboardTab extends StatefulWidget {
+  const CoachDashboardTab({
+    super.key,
+    this.coachId,
+    this.preferences,
+    this.onViewAllInterested,
+    this.onOpenProfileEditor,
+  });
+
+  final String? coachId;
+  final AppPreferences? preferences;
+  final VoidCallback? onViewAllInterested;
+  final VoidCallback? onOpenProfileEditor;
+
+  @override
+  State<CoachDashboardTab> createState() => _CoachDashboardTabState();
+}
+
+class _CoachDashboardTabState extends State<CoachDashboardTab> {
+  late final CoachDashboardController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    final deps = context.read<AppDependencies>();
+    _controller = CoachDashboardController(
+      coachId: widget.coachId ?? deps.currentCoachId,
+      getCoachProfile: deps.getCoachProfile,
+      setCoachVisibility: deps.setCoachVisibility,
+      setCoachPaused: deps.setCoachPaused,
+      getMetrics: deps.getCoachDashboardMetrics,
+      getInterestedStudents: deps.getInterestedStudents,
+      resolveContactRequest: deps.resolveContactRequest,
+      findConversation: deps.findConversationBetween,
+      analytics: deps.analyticsService,
+    );
+    _controller.load();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _openAllInterested() {
+    if (widget.onViewAllInterested != null) {
+      widget.onViewAllInterested!();
+      return;
+    }
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => Scaffold(
+          appBar: AppBar(
+            leading: IconButton(
+              tooltip: 'Volver',
+              onPressed: () => Navigator.of(context).maybePop(),
+              icon: const Icon(LucideIcons.chevronLeft, size: 24),
+            ),
+            title: const Text('Interesados'),
+          ),
+          body: CoachInterestedTab(
+            coachId: _controller.coachId,
+            preferences: widget.preferences,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openReviewScreen() async {
+    final profile = _controller.profile;
+    if (profile == null) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute<bool>(
+        builder: (_) => CoachProfileReviewPage(
+          profile: profile,
+          onResumeOrShow: () async {
+            await _controller.toggleVisibility(true);
+          },
+          onEditProfile: widget.onOpenProfileEditor,
+        ),
+      ),
+    );
+    if (mounted) await _controller.load();
+  }
+
+  Future<void> _openRecentStudent(InterestedStudent student) async {
+    await showInterestedStudentSheet(
+      context,
+      student: student,
+      onAccept: () async {
+        final convId = await _controller.acceptStudent(student);
+        if (!mounted) return;
+        AppSnack.show(context, 'Match creado con ${student.studentName}');
+        if (convId != null) {
+          await Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => ChatPage(
+                conversationId: convId,
+                role: UserRole.coach,
+                inquiredPlanTitle: student.inquiredPlanTitle,
+                otherDisplayName: student.studentName,
+                otherAvatarPath: student.studentAvatarPath,
+                otherProfileId: student.studentId,
+                coachId: _controller.coachId,
+                preferences: widget.preferences,
+              ),
+            ),
+          );
+        }
+      },
+      onDecline: () async {
+        await _controller.declineStudent(student);
+        if (mounted) {
+          AppSnack.show(context, 'Lo ocultamos de tu lista');
+        }
+      },
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ChangeNotifierProvider<CoachDashboardController>.value(
+      value: _controller,
+      child: Scaffold(
+        body: SafeArea(
+          child: Consumer<CoachDashboardController>(
+            builder: (context, controller, _) {
+              if (controller.isLoading && controller.metrics == null) {
+                return const _DashboardLoadingSkeleton();
+              }
+              if (controller.errorMessage != null &&
+                  controller.metrics == null) {
+                return Center(
+                  child: ErrorState(
+                    message: controller.errorMessage!,
+                    onRetry: controller.load,
+                  ),
+                );
+              }
+
+              final profile = controller.profile;
+              final completion = controller.completion;
+              final metrics = controller.metrics;
+              final isHidden = profile != null && !profile.isLiveInFeed;
+
+              return RefreshIndicator(
+                color: AppColors.navy,
+                onRefresh: controller.load,
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.page,
+                    AppSpacing.lg,
+                    AppSpacing.page,
+                    AppSpacing.xl,
+                  ),
+                  children: [
+                    Text(
+                      'Hola, ${controller.firstName}',
+                      style: AppTypography.secondary,
+                    ),
+                    const SizedBox(height: AppSpacing.xs),
+                    const Text('Panel', style: AppTypography.title),
+                    const SizedBox(height: AppSpacing.lg),
+                    if (isHidden) ...[
+                      _HiddenProfileBanner(
+                        profile: profile,
+                        isEligible: completion?.isEligibleForFeed ?? false,
+                        onTap: _openReviewScreen,
+                      ),
+                      const SizedBox(height: AppSpacing.lg),
+                    ],
+                    if (profile != null && completion != null) ...[
+                      AppCard(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    'Perfil completo al ${completion.percentage}%',
+                                    style: AppTypography.body.copyWith(
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                                AppBadge(
+                                  label: completion.percentage >= 100
+                                      ? 'Completo'
+                                      : 'Pendiente',
+                                  background: completion.percentage >= 100
+                                      ? AppColors.lime
+                                      : AppColors.lightGray,
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: AppSpacing.sm),
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(3),
+                              child: LinearProgressIndicator(
+                                value: completion.percentage / 100,
+                                minHeight: 5,
+                                backgroundColor: AppColors.lightGray,
+                                color: AppColors.lime,
+                              ),
+                            ),
+                            if (completion.pendingItems.isNotEmpty) ...[
+                              const SizedBox(height: AppSpacing.md),
+                              for (final item in completion.pendingItems)
+                                InkWell(
+                                  onTap:
+                                      widget.onOpenProfileEditor ??
+                                      _openReviewScreen,
+                                  borderRadius: BorderRadius.circular(8),
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      vertical: 6,
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        const Icon(
+                                          LucideIcons.plus,
+                                          size: 16,
+                                          color: AppColors.navy,
+                                        ),
+                                        const SizedBox(width: AppSpacing.sm),
+                                        Expanded(
+                                          child: Text(
+                                            item,
+                                            style: AppTypography.secondary
+                                                .copyWith(
+                                                  color: AppColors.navy,
+                                                ),
+                                          ),
+                                        ),
+                                        const Icon(
+                                          LucideIcons.chevronRight,
+                                          size: 16,
+                                          color: AppColors.blueGray,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                            ],
+                            const Divider(
+                              height: 22,
+                              color: AppColors.lightGray,
+                            ),
+                            CoachToggleRow(
+                              title: 'Perfil visible en el feed',
+                              subtitle: completion.isEligibleForFeed
+                                  ? null
+                                  : 'Completa pasos 1–3 y 3 fotos para aparecer',
+                              value: profile.visible && !profile.isPaused,
+                              enabled: !controller.isTogglingVisibility,
+                              onChanged: (value) async {
+                                final ok = await controller.toggleVisibility(
+                                  value,
+                                );
+                                if (!context.mounted) return;
+                                if (!ok) {
+                                  AppSnack.show(
+                                    context,
+                                    'No pudimos cambiar la visibilidad.',
+                                    isError: true,
+                                  );
+                                } else if (value &&
+                                    !completion.isEligibleForFeed) {
+                                  AppSnack.show(
+                                    context,
+                                    'Completa pasos 1–3 y sube 3 fotos para entrar al feed.',
+                                  );
+                                }
+                              },
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.lg),
+                    ],
+                    CoachSegmentedSelector<DashboardRange>(
+                      options: const [
+                        (value: DashboardRange.days7, label: '7 días'),
+                        (value: DashboardRange.days30, label: '30 días'),
+                        (value: DashboardRange.days90, label: '90 días'),
+                      ],
+                      selected: controller.range,
+                      enabled: !controller.isLoadingMetrics,
+                      onSelected: controller.setRange,
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    if (controller.isLoadingMetrics)
+                      const Column(
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(child: SkeletonBox(height: 100)),
+                              SizedBox(width: AppSpacing.md),
+                              Expanded(child: SkeletonBox(height: 100)),
+                            ],
+                          ),
+                          SizedBox(height: AppSpacing.md),
+                          Row(
+                            children: [
+                              Expanded(child: SkeletonBox(height: 100)),
+                              SizedBox(width: AppSpacing.md),
+                              Expanded(child: SkeletonBox(height: 100)),
+                            ],
+                          ),
+                        ],
+                      )
+                    else if (metrics != null) ...[
+                      GridView.count(
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
+                        crossAxisCount: 2,
+                        crossAxisSpacing: AppSpacing.md,
+                        mainAxisSpacing: AppSpacing.md,
+                        childAspectRatio: 1.48,
+                        children: [
+                          _MetricCard(
+                            label: 'Visitas al perfil',
+                            metric: metrics.profileViews,
+                          ),
+                          _MetricCard(
+                            label: '"Me interesa"',
+                            metric: metrics.interestsReceived,
+                          ),
+                          _MetricCard(
+                            label: 'Matches',
+                            metric: metrics.matches,
+                          ),
+                          _MetricCard(
+                            label: 'Consultas de planes',
+                            metric: metrics.planInquiries,
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: AppSpacing.lg),
+                      AppCard(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Interés por día',
+                              style: AppTypography.body.copyWith(
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            const SizedBox(height: AppSpacing.md),
+                            DailyInterestBarChart(
+                              points: metrics.dailyInterest,
+                              range: metrics.range,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: AppSpacing.xl),
+                    SectionHeader(
+                      title: 'Interés reciente',
+                      actionLabel: 'Ver todos',
+                      onAction: _openAllInterested,
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    if (controller.recentInterested.isEmpty)
+                      const AppCard(
+                        child: Text(
+                          'Todavía no tienes nuevos interesados pendientes.',
+                          style: AppTypography.secondary,
+                        ),
+                      )
+                    else
+                      AppCard(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.lg,
+                          vertical: AppSpacing.xs,
+                        ),
+                        child: Column(
+                          children: [
+                            for (
+                              var i = 0;
+                              i < controller.recentInterested.length;
+                              i++
+                            ) ...[
+                              if (i > 0)
+                                const Divider(
+                                  height: 1,
+                                  color: AppColors.lightGray,
+                                ),
+                              _RecentInterestRow(
+                                student: controller.recentInterested[i],
+                                onTap: () => _openRecentStudent(
+                                  controller.recentInterested[i],
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                  ],
+                ),
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _HiddenProfileBanner extends StatelessWidget {
+  const _HiddenProfileBanner({
+    required this.profile,
+    required this.isEligible,
+    required this.onTap,
+  });
+
+  final dynamic profile;
+  final bool isEligible;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = !isEligible
+        ? 'Tu perfil está oculto porque aún faltan requisitos para aparecer en el feed.'
+        : (profile.isPaused as bool)
+        ? 'Tu perfil está pausado y no aparece en el feed.'
+        : 'Tu perfil está oculto y no aparece en el feed.';
+
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(AppRadii.card),
+      child: Container(
+        padding: const EdgeInsets.all(AppSpacing.md),
+        decoration: BoxDecoration(
+          color: AppColors.error.withValues(alpha: 0.08),
+          borderRadius: BorderRadius.circular(AppRadii.card),
+          border: Border.all(color: AppColors.error.withValues(alpha: 0.35)),
+        ),
+        child: Row(
+          children: [
+            const Icon(
+              LucideIcons.eyeOff,
+              size: 20,
+              color: AppColors.errorText,
+            ),
+            const SizedBox(width: AppSpacing.sm),
+            Expanded(
+              child: Text(
+                text,
+                style: AppTypography.secondary.copyWith(color: AppColors.navy),
+              ),
+            ),
+            const SizedBox(width: AppSpacing.xs),
+            Text(
+              'Revisar',
+              style: AppTypography.label.copyWith(color: AppColors.navy),
+            ),
+            const Icon(
+              LucideIcons.chevronRight,
+              size: 16,
+              color: AppColors.navy,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _MetricCard extends StatelessWidget {
+  const _MetricCard({required this.label, required this.metric});
+
+  final String label;
+  final MetricWithDelta metric;
+
+  @override
+  Widget build(BuildContext context) {
+    final pct = metric.deltaPercentage.round();
+    final isNegative = metric.delta < 0;
+    final sign = pct > 0 ? '+' : '';
+    final deltaText = '$sign$pct% vs. periodo anterior';
+
+    return AppCard(
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(
+            label,
+            style: AppTypography.secondary.copyWith(fontSize: 12),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          Text(
+            '${metric.currentValue}',
+            style: AppTypography.title.copyWith(fontSize: 24),
+          ),
+          Row(
+            children: [
+              Icon(
+                isNegative ? LucideIcons.trendingDown : LucideIcons.trendingUp,
+                size: 13,
+                color: isNegative ? AppColors.errorText : AppColors.navy,
+              ),
+              const SizedBox(width: 4),
+              Expanded(
+                child: Text(
+                  deltaText,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTypography.label.copyWith(
+                    fontSize: 11,
+                    color: isNegative ? AppColors.errorText : AppColors.navy,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _RecentInterestRow extends StatelessWidget {
+  const _RecentInterestRow({required this.student, required this.onTap});
+
+  final InterestedStudent student;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
+        child: Row(
+          children: [
+            AppAvatar(
+              name: student.studentName,
+              imageUrl: student.studentAvatarPath,
+              size: 44,
+            ),
+            const SizedBox(width: AppSpacing.md),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    student.studentName,
+                    style: AppTypography.body.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    '${student.goal} · ${CoachCatalog.studentLevelLabel(student.level)}',
+                    style: AppTypography.secondary,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
+              ),
+            ),
+            if (student.isSuperInterest) ...[
+              const SizedBox(width: AppSpacing.sm),
+              const AppBadge(label: 'Super', background: AppColors.cyan),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _DashboardLoadingSkeleton extends StatelessWidget {
+  const _DashboardLoadingSkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView(
+      padding: const EdgeInsets.all(AppSpacing.page),
+      children: const [
+        SkeletonBox(width: 110, height: 14, radius: 6),
+        SizedBox(height: AppSpacing.sm),
+        SkeletonBox(width: 140, height: 28, radius: 8),
+        SizedBox(height: AppSpacing.lg),
+        SkeletonBox(height: 150),
+        SizedBox(height: AppSpacing.lg),
+        SkeletonBox(height: 48, radius: 12),
+        SizedBox(height: AppSpacing.md),
+        Row(
+          children: [
+            Expanded(child: SkeletonBox(height: 100)),
+            SizedBox(width: AppSpacing.md),
+            Expanded(child: SkeletonBox(height: 100)),
+          ],
+        ),
+        SizedBox(height: AppSpacing.md),
+        SkeletonBox(height: 180),
+      ],
+    );
+  }
+}
