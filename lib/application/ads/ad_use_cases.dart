@@ -10,7 +10,8 @@ class GetActiveAds {
   Future<List<Ad>> call() => _repository.getActiveAds();
 }
 
-/// Registra que un anuncio se mostró (impression) o se tocó (click).
+/// Registra un evento publicitario: impresión, clic u omitido, con segundos
+/// vistos y posición en el feed opcionales (§7.1, §10).
 class TrackAdEvent {
   final AdRepository _repository;
 
@@ -20,5 +21,13 @@ class TrackAdEvent {
     required String adId,
     String? profileId,
     required AdEventType type,
-  }) => _repository.trackEvent(adId: adId, profileId: profileId, type: type);
+    int? viewedSeconds,
+    int? feedPosition,
+  }) => _repository.trackEvent(
+    adId: adId,
+    profileId: profileId,
+    type: type,
+    viewedSeconds: viewedSeconds,
+    feedPosition: feedPosition,
+  );
 }

@@ -15,15 +15,18 @@ class MockCoachRepository implements CoachRepository {
     return coach.copyWith(rating: stats.rating, reviewsCount: stats.count);
   }
 
-  @override
-  Future<List<Coach>> getDiscoveryCoaches() async {
-    await Future.delayed(const Duration(milliseconds: 400));
-    return _coaches.where((c) => c.isAvailable).map(_withStats).toList();
+  /// Sincroniza cambios hechos desde [MockCoachProfileRepository].
+  void upsertCoach(Coach updated) {
+    final index = _coaches.indexWhere((c) => c.id == updated.id);
+    if (index == -1) {
+      _coaches.add(updated);
+    } else {
+      _coaches[index] = updated;
+    }
   }
 
-  @override
-  Future<Coach?> getCoachById(String id) async {
-    await Future.delayed(const Duration(milliseconds: 200));
+  /// Acceso interno para otros repositorios mock.
+  Coach? findRawById(String id) {
     for (final coach in _coaches) {
       if (coach.id == id) return _withStats(coach);
     }
@@ -31,15 +34,33 @@ class MockCoachRepository implements CoachRepository {
   }
 
   @override
+  Future<List<Coach>> getDiscoveryCoaches() async {
+    await Future.delayed(const Duration(milliseconds: 50));
+    return _coaches
+        .where((c) => c.isAvailable && !c.isPaused)
+        .map(_withStats)
+        .toList();
+  }
+
+  @override
+  Future<Coach?> getCoachById(String id) async {
+    await Future.delayed(const Duration(milliseconds: 50));
+    return findRawById(id);
+  }
+
+  @override
   Future<List<Coach>> getCoachesBySpecialty(String specialty) async {
-    await Future.delayed(const Duration(milliseconds: 300));
+    await Future.delayed(const Duration(milliseconds: 50));
     final query = specialty.toLowerCase();
     return _coaches
-        .where(
-          (c) =>
-              c.isAvailable &&
-              (c.specialty ?? '').toLowerCase().contains(query),
-        )
+        .where((c) {
+          if (!c.isAvailable || c.isPaused) return false;
+          final inLegacy = (c.specialty ?? '').toLowerCase().contains(query);
+          final inList = c.specialties.any(
+            (s) => s.toLowerCase().contains(query),
+          );
+          return inLegacy || inList;
+        })
         .map(_withStats)
         .toList();
   }
