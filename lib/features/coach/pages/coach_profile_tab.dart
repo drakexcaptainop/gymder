@@ -28,6 +28,7 @@ class CoachProfileTab extends StatefulWidget {
     super.key,
     this.coachId,
     this.coachProfileId,
+    this.displayName,
     this.preferences,
     this.pickImage,
     this.onSignedOut,
@@ -36,6 +37,7 @@ class CoachProfileTab extends StatefulWidget {
 
   final String? coachId;
   final String? coachProfileId;
+  final String? displayName;
   final AppPreferences? preferences;
   final PickImageCallback? pickImage;
   final VoidCallback? onSignedOut;
@@ -46,7 +48,7 @@ class CoachProfileTab extends StatefulWidget {
 }
 
 class _CoachProfileTabState extends State<CoachProfileTab> {
-  late final CoachProfileController _controller;
+  late CoachProfileController _controller;
 
   final _nameCtrl = TextEditingController();
   final _bioCtrl = TextEditingController();
@@ -65,11 +67,20 @@ class _CoachProfileTabState extends State<CoachProfileTab> {
   @override
   void initState() {
     super.initState();
+    _initController();
+  }
+
+  void _initController() {
     final deps = context.read<AppDependencies>();
     final auth = context.read<AuthRepository>();
+    final hasExplicitIdentity =
+        widget.coachId != null || widget.coachProfileId != null;
+    _hydrated = false;
     _controller = CoachProfileController(
-      coachId: widget.coachId ?? deps.currentCoachId,
+      coachId: hasExplicitIdentity ? widget.coachId : deps.currentCoachId,
       coachProfileId: widget.coachProfileId ?? deps.currentCoachProfileId,
+      displayName: widget.displayName,
+      ensureCoachProfile: deps.ensureCoachProfile,
       getCoachProfile: deps.getCoachProfile,
       updateCoachProfile: deps.updateCoachProfile,
       reorderCoachGallery: deps.reorderCoachGallery,
@@ -94,6 +105,17 @@ class _CoachProfileTabState extends State<CoachProfileTab> {
     );
     _controller.addListener(_hydrateFromProfile);
     _controller.load();
+  }
+
+  @override
+  void didUpdateWidget(covariant CoachProfileTab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.coachId != widget.coachId ||
+        oldWidget.coachProfileId != widget.coachProfileId) {
+      _controller.removeListener(_hydrateFromProfile);
+      _controller.dispose();
+      _initController();
+    }
   }
 
   void _hydrateFromProfile() {

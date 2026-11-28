@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../../application/chat/chat_use_cases.dart';
 import '../../../application/coach_dashboard/coach_dashboard_use_cases.dart';
+import '../../../application/coach_profile/coach_profile_use_cases.dart';
 import '../../../application/contact/contact_use_cases.dart';
 import '../../../application/moderation/moderation_use_cases.dart';
 import '../../../application/plans/plan_use_cases.dart';
@@ -13,8 +14,10 @@ import '../../../domain/services/moderation_service.dart';
 
 /// Controlador de la bandeja de Interesados del coach (§8.2).
 class CoachInterestedController extends ChangeNotifier {
-  final String coachId;
+  String _coachId;
   final String coachProfileId;
+  final String? _displayName;
+  final EnsureCoachProfile? _ensureCoachProfile;
   final GetInterestedStudents _getInterestedStudents;
   final GetAllCoachPlans _getAllCoachPlans;
   final ResolveContactRequest _resolveContactRequest;
@@ -24,8 +27,10 @@ class CoachInterestedController extends ChangeNotifier {
   final AnalyticsService _analytics;
 
   CoachInterestedController({
-    required this.coachId,
+    String? coachId,
     required this.coachProfileId,
+    String? displayName,
+    EnsureCoachProfile? ensureCoachProfile,
     required GetInterestedStudents getInterestedStudents,
     required GetAllCoachPlans getAllCoachPlans,
     required ResolveContactRequest resolveContactRequest,
@@ -33,13 +38,18 @@ class CoachInterestedController extends ChangeNotifier {
     required ReportContent reportContent,
     required BlockUser blockUser,
     required AnalyticsService analytics,
-  }) : _getInterestedStudents = getInterestedStudents,
+  }) : _coachId = coachId ?? '',
+       _displayName = displayName,
+       _ensureCoachProfile = ensureCoachProfile,
+       _getInterestedStudents = getInterestedStudents,
        _getAllCoachPlans = getAllCoachPlans,
        _resolveContactRequest = resolveContactRequest,
        _findConversation = findConversation,
        _reportContent = reportContent,
        _blockUser = blockUser,
        _analytics = analytics;
+
+  String get coachId => _coachId;
 
   List<InterestedStudent> _students = const [];
   List<Plan> _coachPlans = const [];
@@ -62,18 +72,30 @@ class CoachInterestedController extends ChangeNotifier {
   bool get hasActiveFilters =>
       _selectedGoal != null || _selectedPlanId != null || _onlyWithInquiredPlan;
 
+  Future<String> _resolveCoachId() async {
+    if (_coachId.isNotEmpty) return _coachId;
+    if (_ensureCoachProfile != null) {
+      _coachId = await _ensureCoachProfile(
+        profileId: coachProfileId,
+        displayName: _displayName ?? 'Coach',
+      );
+    }
+    return _coachId;
+  }
+
   Future<void> load() async {
     _isLoading = true;
     _errorMessage = null;
     _safeNotify();
     try {
+      final resolvedCoachId = await _resolveCoachId();
       final results = await Future.wait([
         _getInterestedStudents(
-          coachId: coachId,
+          coachId: resolvedCoachId,
           goalFilter: _selectedGoal,
           planIdFilter: _selectedPlanId,
         ),
-        _getAllCoachPlans(coachId),
+        _getAllCoachPlans(resolvedCoachId),
       ]);
       var list = results[0] as List<InterestedStudent>;
       if (_onlyWithInquiredPlan && _selectedPlanId == null) {

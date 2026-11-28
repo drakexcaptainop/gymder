@@ -1,6 +1,34 @@
 import '../../domain/models/coach_profile.dart';
 import '../../domain/repositories/coach_profile_repository.dart';
 
+/// Resuelve el `coachId` asociado a un `profileId` autenticado, o `null` si no existe.
+class GetCoachIdForProfile {
+  final CoachProfileRepository _repository;
+
+  const GetCoachIdForProfile(this._repository);
+
+  Future<String?> call(String profileId) =>
+      _repository.getCoachIdForProfile(profileId);
+}
+
+/// Provisiona de forma idempotente la ficha profesional de un perfil de coach
+/// y devuelve su `coachId`.
+class EnsureCoachProfile {
+  final CoachProfileRepository _repository;
+
+  const EnsureCoachProfile(this._repository);
+
+  Future<String> call({
+    required String profileId,
+    required String displayName,
+    String? city,
+  }) => _repository.ensureCoachProfile(
+    profileId: profileId,
+    displayName: displayName,
+    city: city,
+  );
+}
+
 /// Obtiene el perfil editable del coach (§8.4).
 class GetCoachProfile {
   final CoachProfileRepository _repository;

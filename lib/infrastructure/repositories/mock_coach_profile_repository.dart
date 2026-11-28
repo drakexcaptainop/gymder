@@ -78,6 +78,47 @@ class MockCoachProfileRepository implements CoachProfileRepository {
   }
 
   @override
+  Future<String?> getCoachIdForProfile(String profileId) async {
+    await Future.delayed(const Duration(milliseconds: 20));
+    final trimmed = profileId.trim();
+    if (trimmed.isEmpty) return null;
+    for (final profile in _profiles.values) {
+      if (profile.profileId == trimmed) return profile.coachId;
+    }
+    return null;
+  }
+
+  @override
+  Future<String> ensureCoachProfile({
+    required String profileId,
+    required String displayName,
+    String? city,
+  }) async {
+    await Future.delayed(const Duration(milliseconds: 20));
+    final trimmedProfileId = profileId.trim();
+    if (trimmedProfileId.isEmpty) {
+      throw ArgumentError('profileId es obligatorio');
+    }
+    for (final profile in _profiles.values) {
+      if (profile.profileId == trimmedProfileId) return profile.coachId;
+    }
+
+    final coachId = 'coach_$trimmedProfileId';
+    final cleanName = displayName.trim().isEmpty ? 'Coach' : displayName.trim();
+    final cleanCity = city?.trim();
+    final created = CoachProfile(
+      coachId: coachId,
+      profileId: trimmedProfileId,
+      publicName: cleanName,
+      city: (cleanCity == null || cleanCity.isEmpty) ? null : cleanCity,
+      visible: false,
+    );
+    _profiles[coachId] = created;
+    _syncToCoachRepository(created);
+    return coachId;
+  }
+
+  @override
   Future<CoachProfile?> getCoachProfile(String coachId) async {
     await Future.delayed(const Duration(milliseconds: 40));
     return _profiles[coachId];

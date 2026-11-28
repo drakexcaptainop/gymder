@@ -171,8 +171,10 @@ class CoachOnboardingDraft {
 class CoachOnboardingController extends ChangeNotifier {
   static const int totalSteps = 5;
 
-  final String coachId;
+  String _coachId;
   final String profileId;
+  final String? _initialDisplayName;
+  final EnsureCoachProfile? _ensureCoachProfile;
   final GetCoachProfile _getCoachProfile;
   final UpdateCoachProfile _updateCoachProfile;
   final MediaStorage _mediaStorage;
@@ -181,20 +183,27 @@ class CoachOnboardingController extends ChangeNotifier {
   final AppPreferences _preferences;
 
   CoachOnboardingController({
-    required this.coachId,
+    String? coachId,
     required this.profileId,
+    String? displayName,
+    EnsureCoachProfile? ensureCoachProfile,
     required GetCoachProfile getCoachProfile,
     required UpdateCoachProfile updateCoachProfile,
     required MediaStorage mediaStorage,
     required AnalyticsService analyticsService,
     required AuthRepository authRepository,
     required AppPreferences preferences,
-  }) : _getCoachProfile = getCoachProfile,
+  }) : _coachId = coachId ?? '',
+       _initialDisplayName = displayName,
+       _ensureCoachProfile = ensureCoachProfile,
+       _getCoachProfile = getCoachProfile,
        _updateCoachProfile = updateCoachProfile,
        _mediaStorage = mediaStorage,
        _analyticsService = analyticsService,
        _authRepository = authRepository,
        _preferences = preferences;
+
+  String get coachId => _coachId;
 
   CoachOnboardingDraft _draft = CoachOnboardingDraft(
     certifications: [DraftCertification()],
@@ -275,6 +284,21 @@ class CoachOnboardingController extends ChangeNotifier {
     _errorMessage = null;
     _safeNotify();
     try {
+      final currentUser = await _authRepository.currentUser;
+      if (_coachId.isEmpty && _ensureCoachProfile != null) {
+        final name =
+            (_initialDisplayName != null &&
+                _initialDisplayName.trim().isNotEmpty)
+            ? _initialDisplayName.trim()
+            : (currentUser?.name.trim().isNotEmpty == true
+                  ? currentUser!.name.trim()
+                  : 'Coach');
+        _coachId = await _ensureCoachProfile(
+          profileId: profileId,
+          displayName: name,
+          city: currentUser?.city,
+        );
+      }
       final raw = await _preferences.getString(PrefKeys.coachOnboardingDraft);
       if (raw != null && raw.trim().isNotEmpty) {
         try {
@@ -289,12 +313,20 @@ class CoachOnboardingController extends ChangeNotifier {
         }
       }
       if (!_draftRestored) {
-        final existing = await _getCoachProfile(coachId);
-        final currentUser = await _authRepository.currentUser;
-        if (currentUser != null && currentUser.name.trim().isNotEmpty) {
+        final existing = _coachId.isNotEmpty
+            ? await _getCoachProfile(_coachId)
+            : null;
+        final resolvedName =
+            (_initialDisplayName != null &&
+                _initialDisplayName.trim().isNotEmpty)
+            ? _initialDisplayName.trim()
+            : (currentUser?.name.trim().isNotEmpty == true
+                  ? currentUser!.name.trim()
+                  : existing?.publicName ?? '');
+        if (resolvedName.isNotEmpty) {
           _draft = _draft.copyWith(
-            publicName: currentUser.name.trim(),
-            city: currentUser.city ?? existing?.city ?? '',
+            publicName: resolvedName,
+            city: currentUser?.city ?? existing?.city ?? '',
           );
         }
       }

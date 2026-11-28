@@ -72,6 +72,16 @@ class _StubProfileRepo implements CoachProfileRepository {
   _StubProfileRepo(this.onGet);
 
   @override
+  Future<String?> getCoachIdForProfile(String profileId) async => null;
+
+  @override
+  Future<String> ensureCoachProfile({
+    required String profileId,
+    required String displayName,
+    String? city,
+  }) async => 'coach_$profileId';
+
+  @override
   Future<CoachProfile?> getCoachProfile(String coachId) => onGet();
 
   @override

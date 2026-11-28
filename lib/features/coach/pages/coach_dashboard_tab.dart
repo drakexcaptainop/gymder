@@ -22,12 +22,16 @@ class CoachDashboardTab extends StatefulWidget {
   const CoachDashboardTab({
     super.key,
     this.coachId,
+    this.coachProfileId,
+    this.displayName,
     this.preferences,
     this.onViewAllInterested,
     this.onOpenProfileEditor,
   });
 
   final String? coachId;
+  final String? coachProfileId;
+  final String? displayName;
   final AppPreferences? preferences;
   final VoidCallback? onViewAllInterested;
   final VoidCallback? onOpenProfileEditor;
@@ -37,14 +41,25 @@ class CoachDashboardTab extends StatefulWidget {
 }
 
 class _CoachDashboardTabState extends State<CoachDashboardTab> {
-  late final CoachDashboardController _controller;
+  late CoachDashboardController _controller;
 
   @override
   void initState() {
     super.initState();
+    _initController();
+  }
+
+  void _initController() {
     final deps = context.read<AppDependencies>();
+    final hasExplicitIdentity =
+        widget.coachId != null || widget.coachProfileId != null;
     _controller = CoachDashboardController(
-      coachId: widget.coachId ?? deps.currentCoachId,
+      coachId: hasExplicitIdentity ? widget.coachId : deps.currentCoachId,
+      coachProfileId: hasExplicitIdentity
+          ? widget.coachProfileId
+          : deps.currentCoachProfileId,
+      displayName: widget.displayName,
+      ensureCoachProfile: deps.ensureCoachProfile,
       getCoachProfile: deps.getCoachProfile,
       setCoachVisibility: deps.setCoachVisibility,
       setCoachPaused: deps.setCoachPaused,
@@ -55,6 +70,16 @@ class _CoachDashboardTabState extends State<CoachDashboardTab> {
       analytics: deps.analyticsService,
     );
     _controller.load();
+  }
+
+  @override
+  void didUpdateWidget(covariant CoachDashboardTab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.coachId != widget.coachId ||
+        oldWidget.coachProfileId != widget.coachProfileId) {
+      _controller.dispose();
+      _initController();
+    }
   }
 
   @override
@@ -81,6 +106,7 @@ class _CoachDashboardTabState extends State<CoachDashboardTab> {
           ),
           body: CoachInterestedTab(
             coachId: _controller.coachId,
+            coachProfileId: _controller.effectiveProfileId,
             preferences: widget.preferences,
           ),
         ),
@@ -123,6 +149,7 @@ class _CoachDashboardTabState extends State<CoachDashboardTab> {
                 otherDisplayName: student.studentName,
                 otherAvatarPath: student.studentAvatarPath,
                 otherProfileId: student.studentId,
+                profileId: _controller.effectiveProfileId,
                 coachId: _controller.coachId,
                 preferences: widget.preferences,
               ),

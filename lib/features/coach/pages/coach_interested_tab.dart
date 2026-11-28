@@ -19,11 +19,13 @@ class CoachInterestedTab extends StatefulWidget {
     super.key,
     this.coachId,
     this.coachProfileId,
+    this.displayName,
     this.preferences,
   });
 
   final String? coachId;
   final String? coachProfileId;
+  final String? displayName;
   final AppPreferences? preferences;
 
   @override
@@ -31,15 +33,23 @@ class CoachInterestedTab extends StatefulWidget {
 }
 
 class _CoachInterestedTabState extends State<CoachInterestedTab> {
-  late final CoachInterestedController _controller;
+  late CoachInterestedController _controller;
 
   @override
   void initState() {
     super.initState();
+    _initController();
+  }
+
+  void _initController() {
     final deps = context.read<AppDependencies>();
+    final hasExplicitIdentity =
+        widget.coachId != null || widget.coachProfileId != null;
     _controller = CoachInterestedController(
-      coachId: widget.coachId ?? deps.currentCoachId,
+      coachId: hasExplicitIdentity ? widget.coachId : deps.currentCoachId,
       coachProfileId: widget.coachProfileId ?? deps.currentCoachProfileId,
+      displayName: widget.displayName,
+      ensureCoachProfile: deps.ensureCoachProfile,
       getInterestedStudents: deps.getInterestedStudents,
       getAllCoachPlans: deps.getAllCoachPlans,
       resolveContactRequest: deps.resolveContactRequest,
@@ -49,6 +59,16 @@ class _CoachInterestedTabState extends State<CoachInterestedTab> {
       analytics: deps.analyticsService,
     );
     _controller.load();
+  }
+
+  @override
+  void didUpdateWidget(covariant CoachInterestedTab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.coachId != widget.coachId ||
+        oldWidget.coachProfileId != widget.coachProfileId) {
+      _controller.dispose();
+      _initController();
+    }
   }
 
   @override

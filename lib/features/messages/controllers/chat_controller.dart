@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../../application/chat/chat_use_cases.dart';
 import '../../../application/coach/coach_use_cases.dart';
+import '../../../application/coach_profile/coach_profile_use_cases.dart';
 import '../../../application/moderation/moderation_use_cases.dart';
 import '../../../application/quick_replies/quick_reply_use_cases.dart';
 import '../../../core/preferences/app_preferences.dart';
@@ -19,7 +20,8 @@ class ChatController extends ChangeNotifier {
   final String conversationId;
   final UserRole role;
   final String currentProfileId;
-  final String? coachId;
+  String? _coachId;
+  final GetCoachIdForProfile? _getCoachIdForProfile;
   final String? _explicitPlanTitle;
   final GetConversation _getConversation;
   final GetConversationSummaries _getSummaries;
@@ -41,7 +43,8 @@ class ChatController extends ChangeNotifier {
     required this.conversationId,
     required this.role,
     required this.currentProfileId,
-    this.coachId,
+    String? coachId,
+    GetCoachIdForProfile? getCoachIdForProfile,
     String? inquiredPlanTitle,
     String? initialOtherDisplayName,
     String? initialOtherAvatarPath,
@@ -61,7 +64,9 @@ class ChatController extends ChangeNotifier {
     required BlockUser blockUser,
     required GetBlockedUsers getBlockedUsers,
     required AppPreferences preferences,
-  }) : _explicitPlanTitle = inquiredPlanTitle,
+  }) : _coachId = coachId,
+       _getCoachIdForProfile = getCoachIdForProfile,
+       _explicitPlanTitle = inquiredPlanTitle,
        _otherDisplayName = initialOtherDisplayName,
        _otherAvatarPath = initialOtherAvatarPath,
        _otherProfileId = initialOtherProfileId,
@@ -101,6 +106,7 @@ class ChatController extends ChangeNotifier {
   List<QuickReplyTemplate> _quickReplies = const [];
   bool _isBlocked = false;
 
+  String? get coachId => _coachId;
   bool get isLoading => _isLoading;
   String? get errorMessage => _errorMessage;
   List<ChatMessage> get messages => _messages;
@@ -140,6 +146,12 @@ class ChatController extends ChangeNotifier {
 
       final conv = await _getConversation(conversationId);
       _conversation = conv;
+
+      if (role == UserRole.coach &&
+          (_coachId == null || _coachId!.isEmpty) &&
+          _getCoachIdForProfile != null) {
+        _coachId = await _getCoachIdForProfile(currentProfileId);
+      }
 
       final summaries = await _getSummaries(currentProfileId);
       for (final s in summaries) {

@@ -18,8 +18,10 @@ import '../../messages/utils/media_picker_helper.dart';
 
 /// Controlador del editor "Mi perfil" del coach (§8.4).
 class CoachProfileController extends ChangeNotifier {
-  final String coachId;
+  String _coachId;
   final String coachProfileId;
+  final String? _displayName;
+  final EnsureCoachProfile? _ensureCoachProfile;
   final GetCoachProfile _getCoachProfile;
   final UpdateCoachProfile _updateCoachProfile;
   final ReorderCoachGallery _reorderCoachGallery;
@@ -43,8 +45,10 @@ class CoachProfileController extends ChangeNotifier {
   final AppPreferences _preferences;
 
   CoachProfileController({
-    required this.coachId,
+    String? coachId,
     required this.coachProfileId,
+    String? displayName,
+    EnsureCoachProfile? ensureCoachProfile,
     required GetCoachProfile getCoachProfile,
     required UpdateCoachProfile updateCoachProfile,
     required ReorderCoachGallery reorderCoachGallery,
@@ -66,7 +70,10 @@ class CoachProfileController extends ChangeNotifier {
     required AnalyticsService analyticsService,
     required AuthRepository authRepository,
     required AppPreferences preferences,
-  }) : _getCoachProfile = getCoachProfile,
+  }) : _coachId = coachId ?? '',
+       _displayName = displayName,
+       _ensureCoachProfile = ensureCoachProfile,
+       _getCoachProfile = getCoachProfile,
        _updateCoachProfile = updateCoachProfile,
        _reorderCoachGallery = reorderCoachGallery,
        _setCoachPaused = setCoachPaused,
@@ -87,6 +94,8 @@ class CoachProfileController extends ChangeNotifier {
        _analyticsService = analyticsService,
        _authRepository = authRepository,
        _preferences = preferences;
+
+  String get coachId => _coachId;
 
   CoachProfile? _profile;
   Coach? _coachDetail;
@@ -115,28 +124,46 @@ class CoachProfileController extends ChangeNotifier {
   double get rating => _coachDetail?.rating ?? 0;
   int get reviewsCount => _coachDetail?.reviewsCount ?? _reviews.length;
 
+  Future<String> _resolveCoachId(AppUser? currentUser) async {
+    if (_coachId.isNotEmpty) return _coachId;
+    if (_ensureCoachProfile != null) {
+      final name = (_displayName != null && _displayName.trim().isNotEmpty)
+          ? _displayName.trim()
+          : (currentUser?.name.trim().isNotEmpty == true
+                ? currentUser!.name.trim()
+                : 'Coach');
+      _coachId = await _ensureCoachProfile(
+        profileId: coachProfileId,
+        displayName: name,
+        city: currentUser?.city,
+      );
+    }
+    return _coachId;
+  }
+
   Future<void> load() async {
     _isLoading = true;
     _errorMessage = null;
     _safeNotify();
     try {
+      final currentUser = await _authRepository.currentUser;
+      final resolvedCoachId = await _resolveCoachId(currentUser);
       final results = await Future.wait([
-        _getCoachProfile(coachId),
-        _getCoachDetail(coachId),
-        _getAllCoachPlans(coachId),
-        _getCoachReviews(coachId),
+        _getCoachProfile(resolvedCoachId),
+        _getCoachDetail(resolvedCoachId),
+        _getAllCoachPlans(resolvedCoachId),
+        _getCoachReviews(resolvedCoachId),
         _preferences.getBool(
           PrefKeys.notificationsEnabled,
           defaultValue: true,
         ),
-        _authRepository.currentUser,
       ]);
       _profile = results[0] as CoachProfile?;
       _coachDetail = results[1] as Coach?;
       _plans = results[2] as List<Plan>;
       _reviews = results[3] as List<Review>;
       _notificationsEnabled = results[4] as bool;
-      _authUser = results[5] as AppUser?;
+      _authUser = currentUser;
       if (_profile == null) {
         _errorMessage = 'No encontramos la ficha de tu perfil.';
       }

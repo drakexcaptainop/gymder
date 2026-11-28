@@ -11,7 +11,10 @@ import '../../../domain/services/analytics_service.dart';
 
 /// Controlador del Panel del coach (§8.1).
 class CoachDashboardController extends ChangeNotifier {
-  final String coachId;
+  String _coachId;
+  final String? coachProfileId;
+  final String? _displayName;
+  final EnsureCoachProfile? _ensureCoachProfile;
   final GetCoachProfile _getCoachProfile;
   final SetCoachVisibility _setCoachVisibility;
   final SetCoachPaused _setCoachPaused;
@@ -22,7 +25,10 @@ class CoachDashboardController extends ChangeNotifier {
   final AnalyticsService _analytics;
 
   CoachDashboardController({
-    required this.coachId,
+    String? coachId,
+    this.coachProfileId,
+    String? displayName,
+    EnsureCoachProfile? ensureCoachProfile,
     required GetCoachProfile getCoachProfile,
     required SetCoachVisibility setCoachVisibility,
     required SetCoachPaused setCoachPaused,
@@ -31,7 +37,10 @@ class CoachDashboardController extends ChangeNotifier {
     required ResolveContactRequest resolveContactRequest,
     required FindConversationBetween findConversation,
     required AnalyticsService analytics,
-  }) : _getCoachProfile = getCoachProfile,
+  }) : _coachId = coachId ?? '',
+       _displayName = displayName,
+       _ensureCoachProfile = ensureCoachProfile,
+       _getCoachProfile = getCoachProfile,
        _setCoachVisibility = setCoachVisibility,
        _setCoachPaused = setCoachPaused,
        _getMetrics = getMetrics,
@@ -39,6 +48,9 @@ class CoachDashboardController extends ChangeNotifier {
        _resolveContactRequest = resolveContactRequest,
        _findConversation = findConversation,
        _analytics = analytics;
+
+  String get coachId => _coachId;
+  String? get effectiveProfileId => _profile?.profileId ?? coachProfileId;
 
   DashboardRange _range = DashboardRange.days7;
   CoachProfile? _profile;
@@ -66,15 +78,27 @@ class CoachDashboardController extends ChangeNotifier {
     return full.split(RegExp(r'\s+')).first;
   }
 
+  Future<String> _resolveCoachId() async {
+    if (_coachId.isNotEmpty) return _coachId;
+    if (coachProfileId != null && _ensureCoachProfile != null) {
+      _coachId = await _ensureCoachProfile(
+        profileId: coachProfileId!,
+        displayName: _displayName ?? 'Coach',
+      );
+    }
+    return _coachId;
+  }
+
   Future<void> load() async {
     _isLoading = true;
     _errorMessage = null;
     _safeNotify();
     try {
+      final resolvedCoachId = await _resolveCoachId();
       final results = await Future.wait([
-        _getCoachProfile(coachId),
-        _getMetrics(coachId: coachId, range: _range),
-        _getInterestedStudents(coachId: coachId),
+        _getCoachProfile(resolvedCoachId),
+        _getMetrics(coachId: resolvedCoachId, range: _range),
+        _getInterestedStudents(coachId: resolvedCoachId),
       ]);
       _profile = results[0] as CoachProfile?;
       _metrics = results[1] as CoachDashboardMetrics;

@@ -46,27 +46,38 @@ class ChatPage extends StatefulWidget {
 }
 
 class _ChatPageState extends State<ChatPage> {
-  late final ChatController _controller;
+  late ChatController _controller;
   late final TextEditingController _inputController;
   final _scrollController = ScrollController();
 
   @override
   void initState() {
     super.initState();
+    _inputController = TextEditingController(text: widget.initialDraft ?? '');
+    _initController();
+  }
+
+  void _initController() {
     final deps = context.read<AppDependencies>();
     final effectiveProfileId =
         widget.profileId ??
         (widget.role == UserRole.coach
             ? deps.currentCoachProfileId
             : deps.currentStudentId);
-    final effectiveCoachId = widget.coachId ?? deps.currentCoachId;
+    // Solo usa el coachId del seed en demos/tests cuando no se pasó identidad de sesión.
+    final effectiveCoachId = widget.coachId ??
+        (widget.role == UserRole.coach && widget.profileId == null
+            ? deps.currentCoachId
+            : null);
 
-    _inputController = TextEditingController(text: widget.initialDraft ?? '');
     _controller = ChatController(
       conversationId: widget.conversationId,
       role: widget.role,
       currentProfileId: effectiveProfileId,
       coachId: effectiveCoachId,
+      getCoachIdForProfile: widget.role == UserRole.coach
+          ? deps.getCoachIdForProfile
+          : null,
       inquiredPlanTitle: widget.inquiredPlanTitle,
       initialOtherDisplayName: widget.otherDisplayName,
       initialOtherAvatarPath: widget.otherAvatarPath,
@@ -97,6 +108,19 @@ class _ChatPageState extends State<ChatPage> {
     );
     _controller.addListener(_onControllerUpdate);
     _controller.init();
+  }
+
+  @override
+  void didUpdateWidget(covariant ChatPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.conversationId != widget.conversationId ||
+        oldWidget.profileId != widget.profileId ||
+        oldWidget.coachId != widget.coachId ||
+        oldWidget.role != widget.role) {
+      _controller.removeListener(_onControllerUpdate);
+      _controller.dispose();
+      _initController();
+    }
   }
 
   void _onControllerUpdate() {

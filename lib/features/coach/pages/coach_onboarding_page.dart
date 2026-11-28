@@ -22,6 +22,7 @@ class CoachOnboardingPage extends StatefulWidget {
     this.onCompleted,
     this.coachId,
     this.profileId,
+    this.displayName,
     this.preferences,
     this.pickImage,
     this.pickVideo,
@@ -32,6 +33,7 @@ class CoachOnboardingPage extends StatefulWidget {
 
   final String? coachId;
   final String? profileId;
+  final String? displayName;
   final AppPreferences? preferences;
   final PickImageCallback? pickImage;
   final PickVideoCallback? pickVideo;
@@ -41,7 +43,7 @@ class CoachOnboardingPage extends StatefulWidget {
 }
 
 class _CoachOnboardingPageState extends State<CoachOnboardingPage> {
-  late final CoachOnboardingController _controller;
+  late CoachOnboardingController _controller;
 
   final _nameCtrl = TextEditingController();
   final _cityCtrl = TextEditingController();
@@ -55,11 +57,25 @@ class _CoachOnboardingPageState extends State<CoachOnboardingPage> {
   @override
   void initState() {
     super.initState();
+    _initController();
+  }
+
+  void _initController() {
     final deps = context.read<AppDependencies>();
     final auth = context.read<AuthRepository>();
+    final hasExplicitIdentity =
+        widget.coachId != null || widget.profileId != null;
+    final effectiveProfileId =
+        widget.profileId ?? deps.currentCoachProfileId;
+    final effectiveCoachId = hasExplicitIdentity
+        ? widget.coachId
+        : deps.currentCoachId;
+    _fieldsHydrated = false;
     _controller = CoachOnboardingController(
-      coachId: widget.coachId ?? deps.currentCoachId,
-      profileId: widget.profileId ?? deps.currentCoachProfileId,
+      coachId: effectiveCoachId,
+      profileId: effectiveProfileId,
+      displayName: widget.displayName,
+      ensureCoachProfile: deps.ensureCoachProfile,
       getCoachProfile: deps.getCoachProfile,
       updateCoachProfile: deps.updateCoachProfile,
       mediaStorage: deps.mediaStorage,
@@ -69,6 +85,17 @@ class _CoachOnboardingPageState extends State<CoachOnboardingPage> {
     );
     _controller.addListener(_hydrateFieldsOnce);
     _controller.init();
+  }
+
+  @override
+  void didUpdateWidget(covariant CoachOnboardingPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.coachId != widget.coachId ||
+        oldWidget.profileId != widget.profileId) {
+      _controller.removeListener(_hydrateFieldsOnce);
+      _controller.dispose();
+      _initController();
+    }
   }
 
   void _hydrateFieldsOnce() {

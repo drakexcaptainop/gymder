@@ -131,6 +131,8 @@ class AppDependencies {
   // Casos de uso — Perfiles
   late final GetStudentProfile getStudentProfile;
   late final UpdateStudentProfile updateStudentProfile;
+  late final GetCoachIdForProfile getCoachIdForProfile;
+  late final EnsureCoachProfile ensureCoachProfile;
   late final GetCoachProfile getCoachProfile;
   late final UpdateCoachProfile updateCoachProfile;
   late final ReorderCoachGallery reorderCoachGallery;
@@ -235,6 +237,7 @@ class AppDependencies {
     final quickReplies = MockQuickReplyRepository();
     final ads = MockAdRepository();
     final studentProfiles = MockStudentProfileRepository();
+    chat.attachRepositories(coaches: coaches, studentProfiles: studentProfiles);
     final coachProfiles = MockCoachProfileRepository(coaches);
     final swipes = MockSwipeRepository(
       coaches: coaches,
@@ -288,6 +291,8 @@ class AppDependencies {
     getStudentProfile = GetStudentProfile(studentProfileRepository);
     updateStudentProfile = UpdateStudentProfile(studentProfileRepository);
 
+    getCoachIdForProfile = GetCoachIdForProfile(coachProfileRepository);
+    ensureCoachProfile = EnsureCoachProfile(coachProfileRepository);
     getCoachProfile = GetCoachProfile(coachProfileRepository);
     updateCoachProfile = UpdateCoachProfile(coachProfileRepository);
     reorderCoachGallery = ReorderCoachGallery(coachProfileRepository);

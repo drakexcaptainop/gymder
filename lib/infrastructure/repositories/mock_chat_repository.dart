@@ -1,18 +1,42 @@
 import 'dart:async';
 
 import '../../domain/models/chat_message.dart';
+import '../../domain/models/coach.dart';
 import '../../domain/models/conversation.dart';
 import '../../domain/repositories/chat_repository.dart';
 import '../datasources/mock/mock_catalog_data.dart';
 import '../datasources/mock/mock_coaches_data.dart';
+import 'mock_coach_repository.dart';
+import 'mock_student_profile_repository.dart';
 
 class MockChatRepository implements ChatRepository {
   final List<Conversation> _conversations = List.of(kMockConversations);
   final List<ChatMessage> _messages = List.of(kMockMessages);
+  MockCoachRepository? _coaches;
+  MockStudentProfileRepository? _studentProfiles;
 
   // Emite el id de la conversación que cambió.
   final StreamController<String> _changes =
       StreamController<String>.broadcast();
+
+  /// Conecta repositorios vivos para resolver coaches recién provisionados
+  /// y reflejar nombres/avatares actualizados en los resúmenes.
+  void attachRepositories({
+    MockCoachRepository? coaches,
+    MockStudentProfileRepository? studentProfiles,
+  }) {
+    _coaches = coaches;
+    _studentProfiles = studentProfiles;
+  }
+
+  Coach? _findCoach(String coachId) {
+    final live = _coaches?.findRawById(coachId);
+    if (live != null) return live;
+    for (final c in kMockCoaches) {
+      if (c.id == coachId) return c;
+    }
+    return null;
+  }
 
   /// Lo usa MockContactRequestRepository cuando el coach "acepta" (como el trigger
   /// contact_requests_open_conversation de la migración). Reutiliza si ya existe.
@@ -83,9 +107,8 @@ class MockChatRepository implements ChatRepository {
     await Future.delayed(const Duration(milliseconds: 50));
     final summaries = <ConversationSummary>[];
     for (final conversation in _conversations) {
-      final coach = kMockCoaches.firstWhere(
-        (c) => c.id == conversation.coachId,
-      );
+      final coach = _findCoach(conversation.coachId);
+      if (coach == null) continue;
       final isStudent = conversation.studentId == profileId;
       final isCoach = coach.profileId == profileId;
       if (!isStudent && !isCoach) continue;
@@ -93,14 +116,25 @@ class MockChatRepository implements ChatRepository {
       final otherProfileId = isStudent
           ? coach.profileId
           : conversation.studentId;
+      final studentProfile = isStudent
+          ? null
+          : await _studentProfiles?.getStudentProfile(conversation.studentId);
+      final otherDisplayName = isStudent
+          ? coach.name
+          : (studentProfile?.name ??
+                kMockProfileNames[otherProfileId] ??
+                'Usuario');
+      final otherAvatarPath = isStudent
+          ? (coach.coverPhoto ?? kMockProfileAvatars[otherProfileId])
+          : (studentProfile?.photoUrl ?? kMockProfileAvatars[otherProfileId]);
       final messages = _forConversation(conversation.id);
       final lastMessage = messages.isEmpty ? null : messages.last;
       summaries.add(
         ConversationSummary(
           conversationId: conversation.id,
           otherProfileId: otherProfileId,
-          otherDisplayName: kMockProfileNames[otherProfileId] ?? 'Usuario',
-          otherAvatarPath: kMockProfileAvatars[otherProfileId],
+          otherDisplayName: otherDisplayName,
+          otherAvatarPath: otherAvatarPath,
           inquiredPlanId: conversation.inquiredPlanId,
           inquiredPlanTitle: conversation.inquiredPlanTitle,
           lastMessage: lastMessage,
@@ -206,9 +240,8 @@ class MockChatRepository implements ChatRepository {
     for (final c in _conversations) {
       if (c.id != conversationId) continue;
       if (c.studentId == senderId) return true;
-      for (final coach in kMockCoaches) {
-        if (coach.id == c.coachId && coach.profileId == senderId) return true;
-      }
+      final coach = _findCoach(c.coachId);
+      if (coach != null && coach.profileId == senderId) return true;
     }
     return false;
   }
