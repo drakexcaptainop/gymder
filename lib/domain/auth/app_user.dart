@@ -25,6 +25,18 @@ class AppUser {
   final bool onboardingCompleted;
   final DateTime createdAt;
 
+  AppUser withEmail(String value) => AppUser(
+    id: id,
+    role: role,
+    name: name,
+    email: value,
+    createdAt: createdAt,
+    photoUrl: photoUrl,
+    city: city,
+    adFree: adFree,
+    onboardingCompleted: onboardingCompleted,
+  );
+
   /// Actualiza el estado de incorporación conservando la identidad.
   AppUser completeOnboarding() => AppUser(
     id: id,

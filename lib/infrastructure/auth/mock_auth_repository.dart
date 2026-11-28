@@ -153,6 +153,51 @@ class MockAuthRepository implements AuthRepository {
   }
 
   @override
+  Future<void> changeEmail({
+    required String email,
+    required String currentPassword,
+  }) async {
+    await _wait();
+    final user = _reauthenticate(currentPassword);
+    final normalized = _normalize(email);
+    if (!_emailPattern.hasMatch(normalized)) throw _invalidCredentials;
+    if (normalized == user.email) return;
+    if (_accounts.containsKey(normalized)) {
+      throw const AuthFailure(AuthFailureCode.correoEnUso);
+    }
+    final updated = user.withEmail(normalized);
+    _accounts.remove(user.email);
+    _deletedDemoEmails.add(user.email);
+    _deletedDemoEmails.remove(normalized);
+    _accounts[normalized] = _MockAccount(updated, currentPassword)
+      ..verified = true;
+    await _setUser(updated);
+  }
+
+  @override
+  Future<void> changePassword({
+    required String password,
+    required String currentPassword,
+  }) async {
+    await _wait();
+    final user = _reauthenticate(currentPassword);
+    if (password.length < 8) throw _invalidCredentials;
+    _accounts[user.email] = _MockAccount(user, password)..verified = true;
+  }
+
+  AppUser _reauthenticate(String password) {
+    final user = _user;
+    if (user == null || password.isEmpty || password == 'error') {
+      throw _invalidCredentials;
+    }
+    final account = _accounts[user.email];
+    if (account != null && password != account.password) {
+      throw _invalidCredentials;
+    }
+    return user;
+  }
+
+  @override
   Future<void> signOut() async {
     await _wait();
     await _setUser(null);

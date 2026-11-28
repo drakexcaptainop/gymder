@@ -44,6 +44,17 @@ abstract interface class AuthRepository {
 
   Future<void> sendPasswordReset({required String email});
 
+  /// Actualiza el correo con reautenticación o solicita su verificación.
+  Future<void> changeEmail({
+    required String email,
+    required String currentPassword,
+  });
+
+  Future<void> changePassword({
+    required String password,
+    required String currentPassword,
+  });
+
   Future<void> signOut();
 
   Future<void> deleteAccount();

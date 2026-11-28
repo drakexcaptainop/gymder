@@ -204,6 +204,46 @@ void main() {
       );
     },
   );
+  test(
+    'los cambios de correo y contraseña conservan el ID y requieren reautenticación',
+    () async {
+      const email = 'original@correo.com';
+      const updatedEmail = 'nuevo@correo.com';
+      const password = 'Original123!';
+      const updatedPassword = 'Actualizada123!';
+      await auth.signUp(
+        role: UserRole.student,
+        name: 'Clara Paz',
+        email: email,
+        password: password,
+      );
+      await auth.verifyEmailCode(email: email, code: '123456');
+      final id = (await auth.currentUser)!.id;
+      await expectLater(
+        auth.changeEmail(email: updatedEmail, currentPassword: 'incorrecta'),
+        _failure(AuthFailureCode.credencialesInvalidas),
+      );
+      await auth.changeEmail(email: updatedEmail, currentPassword: password);
+      await auth.changePassword(
+        password: updatedPassword,
+        currentPassword: password,
+      );
+      await auth.signOut();
+      await expectLater(
+        auth.signInWithEmail(email: email, password: password),
+        _failure(AuthFailureCode.credencialesInvalidas),
+      );
+      await expectLater(
+        auth.signInWithEmail(email: updatedEmail, password: password),
+        _failure(AuthFailureCode.credencialesInvalidas),
+      );
+      await auth.signInWithEmail(
+        email: updatedEmail,
+        password: updatedPassword,
+      );
+      expect((await auth.currentUser)?.id, id);
+    },
+  );
 }
 
 class _TestPreferences implements SharedPreferencesAsync {
