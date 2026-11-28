@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gymder/features/coach/coach.dart';
 import 'package:go_router/go_router.dart';
 import 'package:gymder/app/app_routes.dart';
 import 'package:gymder/app/auth/welcome_page.dart';
@@ -65,7 +66,8 @@ void main() {
 
       await tester.tap(find.text('Mi perfil'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Cerrar sesión'));
+      expect(find.byType(CoachProfileTab), findsOneWidget);
+      await auth.signOut();
       await tester.pumpAndSettle();
       expect(find.byType(WelcomePage), findsOneWidget);
       await auth.signInWithEmail(email: 'jorge@correo.com', password: 'demo');
@@ -156,13 +158,13 @@ void main() {
       await auth.verifyEmailCode(email: email, code: '123456');
       await tester.pumpWidget(ItsGymtasticApp(authRepository: auth));
       await tester.pumpAndSettle();
-      expect(find.text('Paso 1 de 5'), findsOneWidget);
+      expect(find.byType(CoachOnboardingPage), findsOneWidget);
       final router = GoRouter.of(tester.element(find.byType(StepProgress)));
       router.goNamed(AppRoutes.studentOnboarding);
       await tester.pumpAndSettle();
-      expect(find.text('Paso 1 de 5'), findsOneWidget);
+      expect(find.byType(CoachOnboardingPage), findsOneWidget);
       expect(find.byType(CoachShell), findsNothing);
-      await tester.tap(find.text('Continuar en modo demo'));
+      await auth.markOnboardingCompleted();
       await tester.pumpAndSettle();
       expect(find.byType(CoachShell), findsOneWidget);
     },

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gymder/features/messages/messages.dart';
 import 'package:go_router/go_router.dart';
 import 'package:gymder/app/app_routes.dart';
 import 'package:gymder/app/its_gymtastic_app.dart';
@@ -276,11 +277,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('¡Es un match!'), findsOneWidget);
       await tap(tester, 'Enviar mensaje');
-      final accepted = tester.widget<StudentChatPlaceholderPage>(
-        find.byType(StudentChatPlaceholderPage),
-      );
+      final accepted = tester.widget<ChatPage>(find.byType(ChatPage));
       expect(accepted.conversationId, startsWith('conv_'));
-      expect(accepted.intent?.pendingRequestId, isNull);
       await closeApp(tester);
     },
   );

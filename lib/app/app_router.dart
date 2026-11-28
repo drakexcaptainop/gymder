@@ -3,6 +3,8 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../domain/auth/auth_repository.dart';
+import '../features/coach/coach.dart';
+import '../features/messages/messages.dart';
 import '../features/student/coach/student_coach_detail.dart';
 import '../features/student/coach/student_plan_detail.dart';
 import '../features/student/discovery/discovery_page.dart';
@@ -15,10 +17,8 @@ import '../features/student/student_chat_placeholder.dart';
 import '../features/student/student_match_page.dart';
 import '../ui/ui.dart';
 import 'app_routes.dart';
-import 'auth/auth_messages.dart';
 import 'auth/auth_pages.dart';
 import 'auth/legal_page.dart';
-import 'auth/onboarding_placeholder_page.dart';
 import 'auth/splash_page.dart';
 import 'coach_shell.dart';
 import 'session_controller.dart';
@@ -63,7 +63,7 @@ GoRouter buildAppRouter(SessionController session) => GoRouter(
     _page(
       _coachOnboarding,
       AppRoutes.coachOnboarding,
-      const OnboardingPlaceholderPage(role: UserRole.coach),
+      const CoachOnboardingPage(),
     ),
     StatefulShellRoute.indexedStack(
       builder: (context, state, shell) => StudentShell(navigationShell: shell),
@@ -74,11 +74,10 @@ GoRouter buildAppRouter(SessionController session) => GoRouter(
           AppRoutes.studentFavorites,
           const StudentFavoritesPage(),
         ),
-        // TODO(integracion): conectar la bandeja del estudiante.
         _branch(
           '$_studentRoot/mensajes',
           AppRoutes.studentMessages,
-          const _TabPlaceholder(title: 'Mensajes'),
+          const MessagesTab(role: UserRole.student),
         ),
         _branch(
           '$_studentRoot/perfil',
@@ -116,43 +115,52 @@ GoRouter buildAppRouter(SessionController session) => GoRouter(
         requestId: state.extra is String ? state.extra as String : null,
       ),
     ),
-    // TODO(integracion): conectar la pantalla de chat en AppRoutes.chat.
-    _dynamicPage(
-      '$_chat/:conversationId',
-      AppRoutes.chat,
-      (state) => StudentChatPlaceholderPage(
-        conversationId: state.pathParameters['conversationId']!,
-        intent: state.extra is StudentChatIntent
-            ? state.extra as StudentChatIntent
-            : null,
-      ),
-    ),
+    _dynamicPage('$_chat/:conversationId', AppRoutes.chat, (state) {
+      final id = state.pathParameters['conversationId']!;
+      final intent = state.extra is StudentChatIntent
+          ? state.extra as StudentChatIntent
+          : null;
+      // Una solicitud pendiente todavía no tiene conversación real.
+      if (id.startsWith('solicitud-') || intent?.pendingRequestId != null) {
+        return StudentChatPlaceholderPage(conversationId: id, intent: intent);
+      }
+      return Builder(
+        builder: (context) => ChatPage(
+          conversationId: id,
+          role: context.read<SessionController>().role ?? UserRole.student,
+          initialDraft: intent?.draft,
+        ),
+      );
+    }),
     StatefulShellRoute.indexedStack(
       builder: (context, state, shell) => CoachShell(navigationShell: shell),
       branches: [
-        // TODO(fase2): reemplazar con Panel.
         _branch(
           _coachHome,
           AppRoutes.coachDashboard,
-          const _TabPlaceholder(title: 'Panel'),
+          Builder(
+            builder: (context) => CoachDashboardTab(
+              onViewAllInterested: () =>
+                  context.goNamed(AppRoutes.coachInterested),
+              onOpenProfileEditor: () =>
+                  context.goNamed(AppRoutes.coachProfile),
+            ),
+          ),
         ),
-        // TODO(fase2): reemplazar con Interesados.
         _branch(
           '$_coachRoot/interesados',
           AppRoutes.coachInterested,
-          const _TabPlaceholder(title: 'Interesados'),
+          const CoachInterestedTab(),
         ),
-        // TODO(fase2): reemplazar con Mensajes.
         _branch(
           '$_coachRoot/mensajes',
           AppRoutes.coachMessages,
-          const _TabPlaceholder(title: 'Mensajes'),
+          const MessagesTab(role: UserRole.coach),
         ),
-        // TODO(fase2): reemplazar con Mi perfil.
         _branch(
           '$_coachRoot/mi-perfil',
           AppRoutes.coachProfile,
-          const _TabPlaceholder(title: 'Mi perfil', showSignOut: true),
+          const CoachProfileTab(),
         ),
       ],
     ),
@@ -250,62 +258,3 @@ GoRoute _dynamicPage(
 
 StatefulShellBranch _branch(String path, String name, Widget child) =>
     StatefulShellBranch(routes: [_page(path, name, child)]);
-
-class _TabPlaceholder extends StatelessWidget {
-  const _TabPlaceholder({required this.title, this.showSignOut = false});
-  final String title;
-  final bool showSignOut;
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(title)),
-    body: SafeArea(
-      child: Center(
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const SizedBox(width: 120, height: 72, child: Placeholder()),
-              if (showSignOut)
-                const Padding(
-                  padding: EdgeInsets.only(top: 24),
-                  child: _SignOutButton(),
-                ),
-            ],
-          ),
-        ),
-      ),
-    ),
-  );
-}
-
-class _SignOutButton extends StatefulWidget {
-  const _SignOutButton();
-
-  @override
-  State<_SignOutButton> createState() => _SignOutButtonState();
-}
-
-class _SignOutButtonState extends State<_SignOutButton> {
-  bool _isLoading = false;
-
-  Future<void> _signOut() async {
-    setState(() => _isLoading = true);
-    try {
-      await context.read<AuthRepository>().signOut();
-    } on AuthFailure catch (error) {
-      if (mounted) AppSnack.show(context, authMessage(error), isError: true);
-    } finally {
-      if (mounted) setState(() => _isLoading = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) => SecondaryButton(
-    label: 'Cerrar sesión',
-    icon: LucideIcons.logOut,
-    onPressed: _signOut,
-    isLoading: _isLoading,
-    expand: false,
-  );
-}
