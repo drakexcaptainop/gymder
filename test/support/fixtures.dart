@@ -9,6 +9,7 @@ import 'package:gymder/infrastructure/repositories/mock_contact_request_reposito
 import 'package:gymder/infrastructure/repositories/mock_favorite_repository.dart';
 import 'package:gymder/infrastructure/repositories/mock_notification_repository.dart';
 import 'package:gymder/infrastructure/repositories/mock_plan_repository.dart';
+import 'package:gymder/infrastructure/repositories/mock_quick_reply_repository.dart';
 import 'package:gymder/infrastructure/repositories/mock_review_repository.dart';
 import 'package:gymder/infrastructure/repositories/mock_student_profile_repository.dart';
 import 'package:gymder/infrastructure/repositories/mock_swipe_repository.dart';
@@ -44,10 +45,14 @@ class Fixture {
   late final MockReviewRepository reviews = MockReviewRepository(
     chat,
     notifications,
+    clock: () => now,
   );
   late final MockCoachRepository coaches = MockCoachRepository(reviews);
   late final MockFavoriteRepository favorites = MockFavoriteRepository(reviews);
   final MockPlanRepository plans = MockPlanRepository();
+  late final MockQuickReplyRepository quickReplies = MockQuickReplyRepository(
+    clock: () => now,
+  );
   late final MockAdRepository ads = MockAdRepository(clock: () => now);
   late final MockContactRequestRepository contacts =
       MockContactRequestRepository(

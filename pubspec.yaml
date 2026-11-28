@@ -13,6 +13,7 @@ dependencies:
   flutter_localizations:
     sdk: flutter
   go_router: ^17.0.0
+  image_picker: ^1.2.4
   lucide_flutter: ^1.78.0
   provider: ^6.1.5
   shared_preferences: ^2.5.4

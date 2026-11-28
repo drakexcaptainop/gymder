@@ -8,6 +8,7 @@ import '../application/favorites/favorite_use_cases.dart';
 import '../application/moderation/moderation_use_cases.dart';
 import '../application/notifications/notification_use_cases.dart';
 import '../application/plans/plan_use_cases.dart';
+import '../application/quick_replies/quick_reply_use_cases.dart';
 import '../application/reviews/review_use_cases.dart';
 import '../application/student_profile/student_profile_use_cases.dart';
 import '../application/swipes/swipe_use_cases.dart';
@@ -20,6 +21,7 @@ import '../domain/repositories/contact_request_repository.dart';
 import '../domain/repositories/favorite_repository.dart';
 import '../domain/repositories/notification_repository.dart';
 import '../domain/repositories/plan_repository.dart';
+import '../domain/repositories/quick_reply_repository.dart';
 import '../domain/repositories/review_repository.dart';
 import '../domain/repositories/student_profile_repository.dart';
 import '../domain/repositories/swipe_repository.dart';
@@ -40,6 +42,7 @@ import '../infrastructure/repositories/mock_contact_request_repository.dart';
 import '../infrastructure/repositories/mock_favorite_repository.dart';
 import '../infrastructure/repositories/mock_notification_repository.dart';
 import '../infrastructure/repositories/mock_plan_repository.dart';
+import '../infrastructure/repositories/mock_quick_reply_repository.dart';
 import '../infrastructure/repositories/mock_review_repository.dart';
 import '../infrastructure/repositories/mock_student_profile_repository.dart';
 import '../infrastructure/repositories/mock_swipe_repository.dart';
@@ -48,11 +51,17 @@ import '../infrastructure/services/mock_consent_service.dart';
 import '../infrastructure/services/mock_media_storage.dart';
 import '../infrastructure/services/mock_moderation_service.dart';
 import '../infrastructure/services/mock_push_notification_service.dart';
+import 'preferences/app_preferences.dart';
 
 /// Composition root: el ÚNICO lugar que decide Mock o real.
 class AppDependencies {
   static final AppDependencies _instance = AppDependencies._internal();
   factory AppDependencies() => _instance;
+
+  /// Crea una instancia aislada para tests con mocks frescos y preferencias
+  /// en memoria por defecto.
+  AppDependencies.forTesting({AppPreferences? preferences})
+    : this._internal(preferences: preferences ?? InMemoryAppPreferences());
 
   // Repositorios (puertos)
   late final CoachRepository coachRepository;
@@ -60,6 +69,7 @@ class AppDependencies {
   late final ChatRepository chatRepository;
   late final ContactRequestRepository contactRequestRepository;
   late final PlanRepository planRepository;
+  late final QuickReplyRepository quickReplyRepository;
   late final ReviewRepository reviewRepository;
   late final NotificationRepository notificationRepository;
   late final AdRepository adRepository;
@@ -67,6 +77,18 @@ class AppDependencies {
   late final StudentProfileRepository studentProfileRepository;
   late final CoachProfileRepository coachProfileRepository;
   late final CoachAnalyticsRepository coachAnalyticsRepository;
+
+  // Preferencias locales de UI (lazy para no exigir plataforma nativa en unit tests).
+  AppPreferences? _preferences;
+  AppPreferences get preferences {
+    final existing = _preferences;
+    if (existing != null) return existing;
+    try {
+      return _preferences = SharedAppPreferences();
+    } catch (_) {
+      return _preferences = InMemoryAppPreferences();
+    }
+  }
 
   // Servicios transversales (puertos)
   late final AdFeedInserter adFeedInserter;
@@ -118,11 +140,20 @@ class AppDependencies {
 
   // Casos de uso — Chat
   late final GetConversations getConversations;
+  late final GetConversation getConversation;
+  late final FindConversationBetween findConversationBetween;
   late final GetConversationSummaries getConversationSummaries;
   late final GetChatMessages getChatMessages;
   late final SendChatMessage sendChatMessage;
+  late final SendChatImageMessage sendChatImageMessage;
   late final MarkChatMessagesRead markChatMessagesRead;
   late final WatchChatMessages watchChatMessages;
+
+  // Casos de uso — Plantillas rápidas del coach
+  late final GetQuickReplyTemplates getQuickReplyTemplates;
+  late final CreateQuickReplyTemplate createQuickReplyTemplate;
+  late final UpdateQuickReplyTemplate updateQuickReplyTemplate;
+  late final DeleteQuickReplyTemplate deleteQuickReplyTemplate;
 
   // Casos de uso — Planes (lectura + CRUD del coach)
   late final GetCoachPlans getCoachPlans;
@@ -138,6 +169,7 @@ class AppDependencies {
   // Casos de uso — Reseñas
   late final GetCoachReviews getCoachReviews;
   late final CreateReview createReview;
+  late final ReplyToReview replyToReview;
 
   // Casos de uso — Notificaciones
   late final GetNotifications getNotifications;
@@ -160,7 +192,8 @@ class AppDependencies {
   final String currentCoachId = kMockCoachId;
   final String currentCoachProfileId = kMockCoachProfileId;
 
-  AppDependencies._internal() {
+  AppDependencies._internal({AppPreferences? preferences}) {
+    _preferences = preferences;
     // Los mocks comparten estado entre sí para imitar los triggers de la base.
     final chat = MockChatRepository();
     final notifications = MockNotificationRepository();
@@ -173,6 +206,7 @@ class AppDependencies {
       coaches: coaches,
     );
     final plans = MockPlanRepository();
+    final quickReplies = MockQuickReplyRepository();
     final ads = MockAdRepository();
     final studentProfiles = MockStudentProfileRepository();
     final coachProfiles = MockCoachProfileRepository(coaches);
@@ -190,6 +224,7 @@ class AppDependencies {
     chatRepository = chat;
     contactRequestRepository = contacts;
     planRepository = plans;
+    quickReplyRepository = quickReplies;
     reviewRepository = reviews;
     notificationRepository = notifications;
     adRepository = ads;
@@ -258,11 +293,19 @@ class AppDependencies {
     );
 
     getConversations = GetConversations(chatRepository);
+    getConversation = GetConversation(chatRepository);
+    findConversationBetween = FindConversationBetween(chatRepository);
     getConversationSummaries = GetConversationSummaries(chatRepository);
     getChatMessages = GetChatMessages(chatRepository);
     sendChatMessage = SendChatMessage(chatRepository);
+    sendChatImageMessage = SendChatImageMessage(chatRepository, mediaStorage);
     markChatMessagesRead = MarkChatMessagesRead(chatRepository);
     watchChatMessages = WatchChatMessages(chatRepository);
+
+    getQuickReplyTemplates = GetQuickReplyTemplates(quickReplyRepository);
+    createQuickReplyTemplate = CreateQuickReplyTemplate(quickReplyRepository);
+    updateQuickReplyTemplate = UpdateQuickReplyTemplate(quickReplyRepository);
+    deleteQuickReplyTemplate = DeleteQuickReplyTemplate(quickReplyRepository);
 
     getCoachPlans = GetCoachPlans(planRepository);
     getAllCoachPlans = GetAllCoachPlans(planRepository);
@@ -276,6 +319,7 @@ class AppDependencies {
 
     getCoachReviews = GetCoachReviews(reviewRepository);
     createReview = CreateReview(reviewRepository);
+    replyToReview = ReplyToReview(reviewRepository);
 
     getNotifications = GetNotifications(notificationRepository);
     getUnreadNotificationCount = GetUnreadNotificationCount(

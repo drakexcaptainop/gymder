@@ -130,7 +130,12 @@ class MockContactRequestRepository implements ContactRequestRepository {
     );
     _requests[index] = resolved;
     if (status == ContactRequestStatus.accepted) {
-      _chat.openConversation(resolved.studentId, resolved.coachId);
+      _chat.openConversation(
+        resolved.studentId,
+        resolved.coachId,
+        inquiredPlanId: resolved.inquiredPlanId,
+        inquiredPlanTitle: resolved.inquiredPlanTitle,
+      );
     }
     _notifications.add(
       recipientId: resolved.studentId,
