@@ -1,6 +1,7 @@
 import '../../domain/models/chat_message.dart';
 import '../../domain/models/conversation.dart';
 import '../../domain/repositories/chat_repository.dart';
+import '../../domain/services/media_storage.dart';
 
 /// Lista las conversaciones abiertas del estudiante.
 class GetConversations {
@@ -10,6 +11,31 @@ class GetConversations {
 
   Future<List<Conversation>> call(String studentId) =>
       _repository.getConversations(studentId);
+}
+
+/// Busca una conversación por ID.
+class GetConversation {
+  final ChatRepository _repository;
+
+  const GetConversation(this._repository);
+
+  Future<Conversation?> call(String conversationId) =>
+      _repository.getConversation(conversationId);
+}
+
+/// Busca la conversación abierta entre un estudiante y un coach.
+class FindConversationBetween {
+  final ChatRepository _repository;
+
+  const FindConversationBetween(this._repository);
+
+  Future<Conversation?> call({
+    required String studentId,
+    required String coachId,
+  }) => _repository.findConversationBetween(
+    studentId: studentId,
+    coachId: coachId,
+  );
 }
 
 /// Bandeja de conversaciones enriquecida para estudiante o coach.
@@ -32,7 +58,8 @@ class GetChatMessages {
       _repository.getMessages(conversationId);
 }
 
-/// Envía un mensaje (valida que no esté vacío ni exceda 2000 caracteres).
+/// Envía un mensaje de texto (o con [imageUrl] ya subido).
+/// Valida que haya texto o imagen y que el texto no exceda 2000 caracteres.
 class SendChatMessage {
   final ChatRepository _repository;
 
@@ -41,14 +68,52 @@ class SendChatMessage {
   Future<ChatMessage?> call({
     required String conversationId,
     required String senderId,
-    required String text,
+    String text = '',
+    String? imageUrl,
   }) async {
     final body = text.trim();
-    if (body.isEmpty || body.length > 2000) return null;
+    final trimmedImage = imageUrl?.trim();
+    final hasImage = trimmedImage != null && trimmedImage.isNotEmpty;
+    if ((body.isEmpty && !hasImage) || body.length > 2000) return null;
     return _repository.sendMessage(
       conversationId: conversationId,
       senderId: senderId,
       text: body,
+      imageUrl: hasImage ? trimmedImage : null,
+    );
+  }
+}
+
+/// Sube una imagen a [MediaStorage] (`chat-media`) y envía el mensaje al chat.
+class SendChatImageMessage {
+  final ChatRepository _repository;
+  final MediaStorage _mediaStorage;
+
+  const SendChatImageMessage(this._repository, this._mediaStorage);
+
+  Future<ChatMessage> call({
+    required String conversationId,
+    required String senderId,
+    required String fileName,
+    required List<int> bytes,
+    String caption = '',
+  }) async {
+    final trimmedCaption = caption.trim();
+    if (trimmedCaption.length > 2000) {
+      throw ArgumentError('El mensaje no puede superar 2000 caracteres');
+    }
+    final upload = await _mediaStorage.uploadMedia(
+      ownerId: senderId,
+      fileName: fileName,
+      mediaType: MediaType.image,
+      bytes: bytes,
+      folder: 'chat-media',
+    );
+    return _repository.sendMessage(
+      conversationId: conversationId,
+      senderId: senderId,
+      text: trimmedCaption,
+      imageUrl: upload.url,
     );
   }
 }

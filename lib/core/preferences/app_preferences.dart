@@ -59,4 +59,5 @@ abstract final class PrefKeys {
   static const chatSafetyNoticeSeen = 'chat_safety_notice_seen';
   static const notificationsEnabled = 'notifications_enabled';
   static const messagePrivacy = 'message_privacy';
+  static const coachOnboardingDraft = 'coach_onboarding_draft';
 }

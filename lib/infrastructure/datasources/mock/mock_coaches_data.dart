@@ -923,6 +923,8 @@ final List<Conversation> kMockConversations = [
     id: '60000000-0000-4000-8000-000000000001',
     studentId: kMockStudentId,
     coachId: '20000000-0000-4000-8000-000000000001',
+    inquiredPlanId: '30000000-0000-4000-8000-000000000002',
+    inquiredPlanTitle: 'Plus',
     createdAt: DateTime.utc(2026, 11, 3, 16, 0),
   ),
 ];

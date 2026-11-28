@@ -31,3 +31,22 @@ class CreateReview {
     );
   }
 }
+
+/// El coach responde públicamente a una reseña de su perfil (§8.4).
+class ReplyToReview {
+  final ReviewRepository _repository;
+
+  const ReplyToReview(this._repository);
+
+  Future<Review> call({
+    required String reviewId,
+    required String coachId,
+    required String reply,
+  }) {
+    return _repository.replyToReview(
+      reviewId: reviewId,
+      coachId: coachId,
+      reply: reply,
+    );
+  }
+}

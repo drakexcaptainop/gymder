@@ -7,11 +7,18 @@ import 'mock_chat_repository.dart';
 import 'mock_notification_repository.dart';
 
 class MockReviewRepository implements ReviewRepository {
+  static const int maxReplyLength = 1000;
+
   final MockChatRepository _chat;
   final MockNotificationRepository _notifications;
+  final DateTime Function() _clock;
   final List<Review> _reviews = List.of(kMockReviews);
 
-  MockReviewRepository(this._chat, this._notifications);
+  MockReviewRepository(
+    this._chat,
+    this._notifications, {
+    DateTime Function()? clock,
+  }) : _clock = clock ?? (() => DateTime.now().toUtc());
 
   /// Rating y cantidad derivados (equivale a la vista coach_stats).
   ({double rating, int count}) statsFor(String coachId) {
@@ -77,5 +84,40 @@ class MockReviewRepository implements ReviewRepository {
       }
     }
     return review;
+  }
+
+  @override
+  Future<Review> replyToReview({
+    required String reviewId,
+    required String coachId,
+    required String reply,
+  }) async {
+    await Future.delayed(const Duration(milliseconds: 120));
+
+    final trimmed = reply.trim();
+    if (trimmed.isEmpty) {
+      throw ArgumentError('La respuesta no puede estar vacía');
+    }
+    if (trimmed.length > maxReplyLength) {
+      throw ArgumentError(
+        'La respuesta no puede superar $maxReplyLength caracteres',
+      );
+    }
+
+    final index = _reviews.indexWhere((r) => r.id == reviewId);
+    if (index == -1) {
+      throw StateError('Reseña no encontrada');
+    }
+    final current = _reviews[index];
+    if (current.coachId != coachId) {
+      throw StateError('La reseña no pertenece a este coach');
+    }
+
+    final updated = current.copyWith(
+      coachReply: trimmed,
+      repliedAt: _clock().toUtc(),
+    );
+    _reviews[index] = updated;
+    return updated;
   }
 }

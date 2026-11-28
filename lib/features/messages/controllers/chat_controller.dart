@@ -1,0 +1,386 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+
+import '../../../application/chat/chat_use_cases.dart';
+import '../../../application/coach/coach_use_cases.dart';
+import '../../../application/moderation/moderation_use_cases.dart';
+import '../../../application/quick_replies/quick_reply_use_cases.dart';
+import '../../../core/preferences/app_preferences.dart';
+import '../../../domain/auth/app_user.dart';
+import '../../../domain/models/chat_message.dart';
+import '../../../domain/models/conversation.dart';
+import '../../../domain/models/quick_reply_template.dart';
+import '../../../domain/services/moderation_service.dart';
+import '../utils/media_picker_helper.dart';
+
+/// Controlador de una conversación en tiempo real (§7.6 y §8.3).
+class ChatController extends ChangeNotifier {
+  final String conversationId;
+  final UserRole role;
+  final String currentProfileId;
+  final String? coachId;
+  final String? _explicitPlanTitle;
+  final GetConversation _getConversation;
+  final GetConversationSummaries _getSummaries;
+  final GetCoachDetail _getCoachDetail;
+  final WatchChatMessages _watchMessages;
+  final SendChatMessage _sendChatMessage;
+  final SendChatImageMessage _sendChatImageMessage;
+  final MarkChatMessagesRead _markMessagesRead;
+  final GetQuickReplyTemplates? _getQuickReplies;
+  final CreateQuickReplyTemplate? _createQuickReply;
+  final UpdateQuickReplyTemplate? _updateQuickReply;
+  final DeleteQuickReplyTemplate? _deleteQuickReply;
+  final ReportContent _reportContent;
+  final BlockUser _blockUser;
+  final GetBlockedUsers _getBlockedUsers;
+  final AppPreferences _preferences;
+
+  ChatController({
+    required this.conversationId,
+    required this.role,
+    required this.currentProfileId,
+    this.coachId,
+    String? inquiredPlanTitle,
+    String? initialOtherDisplayName,
+    String? initialOtherAvatarPath,
+    String? initialOtherProfileId,
+    required GetConversation getConversation,
+    required GetConversationSummaries getSummaries,
+    required GetCoachDetail getCoachDetail,
+    required WatchChatMessages watchMessages,
+    required SendChatMessage sendChatMessage,
+    required SendChatImageMessage sendChatImageMessage,
+    required MarkChatMessagesRead markMessagesRead,
+    GetQuickReplyTemplates? getQuickReplies,
+    CreateQuickReplyTemplate? createQuickReply,
+    UpdateQuickReplyTemplate? updateQuickReply,
+    DeleteQuickReplyTemplate? deleteQuickReply,
+    required ReportContent reportContent,
+    required BlockUser blockUser,
+    required GetBlockedUsers getBlockedUsers,
+    required AppPreferences preferences,
+  }) : _explicitPlanTitle = inquiredPlanTitle,
+       _otherDisplayName = initialOtherDisplayName,
+       _otherAvatarPath = initialOtherAvatarPath,
+       _otherProfileId = initialOtherProfileId,
+       _getConversation = getConversation,
+       _getSummaries = getSummaries,
+       _getCoachDetail = getCoachDetail,
+       _watchMessages = watchMessages,
+       _sendChatMessage = sendChatMessage,
+       _sendChatImageMessage = sendChatImageMessage,
+       _markMessagesRead = markMessagesRead,
+       _getQuickReplies = getQuickReplies,
+       _createQuickReply = createQuickReply,
+       _updateQuickReply = updateQuickReply,
+       _deleteQuickReply = deleteQuickReply,
+       _reportContent = reportContent,
+       _blockUser = blockUser,
+       _getBlockedUsers = getBlockedUsers,
+       _preferences = preferences;
+
+  StreamSubscription<List<ChatMessage>>? _subscription;
+  bool _disposed = false;
+
+  bool _isLoading = true;
+  String? _errorMessage;
+  List<ChatMessage> _messages = const [];
+  Conversation? _conversation;
+  String? _otherDisplayName;
+  String? _otherAvatarPath;
+  String? _otherProfileId;
+  bool _showSafetyNotice = false;
+  bool _canSend = true;
+  String? _disabledReason;
+  bool _isSending = false;
+  String? _sendError;
+  String? _failedTextDraft;
+  PickedMediaFile? _failedImageDraft;
+  List<QuickReplyTemplate> _quickReplies = const [];
+  bool _isBlocked = false;
+
+  bool get isLoading => _isLoading;
+  String? get errorMessage => _errorMessage;
+  List<ChatMessage> get messages => _messages;
+  Conversation? get conversation => _conversation;
+  String get otherDisplayName => _otherDisplayName ?? 'Conversación';
+  String? get otherAvatarPath => _otherAvatarPath;
+  String? get otherProfileId => _otherProfileId;
+  bool get showSafetyNotice => _showSafetyNotice;
+  bool get canSend => _canSend && !_isBlocked;
+  String? get disabledReason =>
+      _isBlocked ? 'Bloqueaste a este usuario. No puedes enviar mensajes.' : _disabledReason;
+  bool get isSending => _isSending;
+  String? get sendError => _sendError;
+  bool get hasRetryableSendError =>
+      _sendError != null &&
+      (_failedTextDraft != null || _failedImageDraft != null);
+  List<QuickReplyTemplate> get quickReplies => _quickReplies;
+  bool get isBlocked => _isBlocked;
+
+  String? get inquiredPlanTitle {
+    final explicit = _explicitPlanTitle?.trim();
+    if (explicit != null && explicit.isNotEmpty) return explicit;
+    return _conversation?.inquiredPlanTitle;
+  }
+
+  Future<void> init() async {
+    _isLoading = true;
+    _errorMessage = null;
+    _safeNotify();
+
+    try {
+      final noticeSeen = await _preferences.getBool(
+        PrefKeys.chatSafetyNoticeSeen,
+        defaultValue: false,
+      );
+      _showSafetyNotice = !noticeSeen;
+
+      final conv = await _getConversation(conversationId);
+      _conversation = conv;
+
+      final summaries = await _getSummaries(currentProfileId);
+      for (final s in summaries) {
+        if (s.conversationId == conversationId) {
+          _otherDisplayName ??= s.otherDisplayName;
+          _otherAvatarPath ??= s.otherAvatarPath;
+          _otherProfileId ??= s.otherProfileId;
+          break;
+        }
+      }
+
+      if (conv == null) {
+        // Sin match previo: solo habilitado si el coach tiene mensajes abiertos.
+        var openMessages = false;
+        if (coachId != null) {
+          final coach = await _getCoachDetail(coachId!);
+          openMessages = coach?.openMessages ?? false;
+        }
+        _canSend = openMessages;
+        _disabledReason = openMessages
+            ? null
+            : 'Solo puedes escribir cuando haya match o si el coach activa mensajes abiertos.';
+      } else {
+        _canSend = true;
+        _disabledReason = null;
+      }
+
+      final blockedIds = await _getBlockedUsers(currentProfileId);
+      if (_otherProfileId != null && blockedIds.contains(_otherProfileId)) {
+        _isBlocked = true;
+      }
+
+      if (role == UserRole.coach &&
+          coachId != null &&
+          _getQuickReplies != null) {
+        _quickReplies = await _getQuickReplies(coachId!);
+      }
+
+      if (conv != null) {
+        await _markReadSafely();
+      }
+
+      await _subscription?.cancel();
+      final firstEmission = Completer<void>();
+      _subscription = _watchMessages(conversationId).listen(
+        (list) {
+          _messages = list;
+          _isLoading = false;
+          if (!firstEmission.isCompleted) firstEmission.complete();
+          _safeNotify();
+          if (list.any((m) => m.senderId != currentProfileId && !m.isRead)) {
+            unawaited(_markReadSafely());
+          }
+        },
+        onError: (_) {
+          _isLoading = false;
+          _errorMessage = 'No pudimos cargar los mensajes. Intenta de nuevo.';
+          if (!firstEmission.isCompleted) firstEmission.complete();
+          _safeNotify();
+        },
+      );
+      await firstEmission.future;
+    } catch (_) {
+      _isLoading = false;
+      _errorMessage = 'No pudimos abrir esta conversación. Intenta de nuevo.';
+      _safeNotify();
+    }
+  }
+
+  Future<void> _markReadSafely() async {
+    try {
+      await _markMessagesRead(
+        conversationId: conversationId,
+        readerId: currentProfileId,
+      );
+    } catch (_) {
+      // Si el usuario no participa aún, ignoramos silenciosamente.
+    }
+  }
+
+  Future<void> dismissSafetyNotice() async {
+    _showSafetyNotice = false;
+    _safeNotify();
+    await _preferences.setBool(PrefKeys.chatSafetyNoticeSeen, true);
+  }
+
+  Future<bool> sendText(String rawText) async {
+    final trimmed = rawText.trim();
+    if (trimmed.isEmpty || !canSend || _isSending) return false;
+    if (trimmed.length > 2000) {
+      _sendError = 'El mensaje no puede superar los 2000 caracteres.';
+      _safeNotify();
+      return false;
+    }
+
+    _isSending = true;
+    _sendError = null;
+    _failedTextDraft = null;
+    _failedImageDraft = null;
+    _safeNotify();
+
+    try {
+      final result = await _sendChatMessage(
+        conversationId: conversationId,
+        senderId: currentProfileId,
+        text: trimmed,
+      );
+      if (result == null) {
+        _sendError = 'El mensaje no es válido.';
+        return false;
+      }
+      return true;
+    } catch (_) {
+      _failedTextDraft = trimmed;
+      _sendError = 'No pudimos enviar el mensaje. Toca Reintentar.';
+      return false;
+    } finally {
+      _isSending = false;
+      _safeNotify();
+    }
+  }
+
+  Future<bool> sendImage(PickedMediaFile file, {String caption = ''}) async {
+    if (!canSend || _isSending) return false;
+
+    _isSending = true;
+    _sendError = null;
+    _failedTextDraft = null;
+    _failedImageDraft = null;
+    _safeNotify();
+
+    try {
+      await _sendChatImageMessage(
+        conversationId: conversationId,
+        senderId: currentProfileId,
+        fileName: file.fileName,
+        bytes: file.bytes,
+        caption: caption,
+      );
+      return true;
+    } catch (_) {
+      _failedImageDraft = file;
+      _sendError = 'No pudimos enviar la imagen. Toca Reintentar.';
+      return false;
+    } finally {
+      _isSending = false;
+      _safeNotify();
+    }
+  }
+
+  Future<bool> retryLastSend() async {
+    if (_failedImageDraft != null) {
+      final img = _failedImageDraft!;
+      return sendImage(img);
+    }
+    if (_failedTextDraft != null) {
+      final draft = _failedTextDraft!;
+      return sendText(draft);
+    }
+    return false;
+  }
+
+  void clearSendError() {
+    _sendError = null;
+    _failedTextDraft = null;
+    _failedImageDraft = null;
+    _safeNotify();
+  }
+
+  Future<QuickReplyTemplate?> createQuickReply({
+    required String title,
+    required String body,
+  }) async {
+    if (coachId == null || _createQuickReply == null) return null;
+    final created = await _createQuickReply(
+      coachId: coachId!,
+      title: title,
+      body: body,
+    );
+    await reloadQuickReplies();
+    return created;
+  }
+
+  Future<QuickReplyTemplate?> updateQuickReply({
+    required String templateId,
+    required String title,
+    required String body,
+  }) async {
+    if (coachId == null || _updateQuickReply == null) return null;
+    final updated = await _updateQuickReply(
+      coachId: coachId!,
+      templateId: templateId,
+      title: title,
+      body: body,
+    );
+    await reloadQuickReplies();
+    return updated;
+  }
+
+  Future<void> deleteQuickReply(String templateId) async {
+    if (coachId == null || _deleteQuickReply == null) return;
+    await _deleteQuickReply(coachId: coachId!, templateId: templateId);
+    await reloadQuickReplies();
+  }
+
+  Future<void> reloadQuickReplies() async {
+    if (coachId == null || _getQuickReplies == null) return;
+    _quickReplies = await _getQuickReplies(coachId!);
+    _safeNotify();
+  }
+
+  Future<void> reportConversation({
+    required ReportReason reason,
+    String? details,
+  }) async {
+    final targetId = _otherProfileId ?? conversationId;
+    await _reportContent(
+      reporterId: currentProfileId,
+      targetId: targetId,
+      targetType: ReportTargetType.message,
+      reason: reason,
+      details: details,
+    );
+  }
+
+  Future<void> blockOtherUser() async {
+    final targetId = _otherProfileId;
+    if (targetId == null) return;
+    await _blockUser(blockerId: currentProfileId, blockedUserId: targetId);
+    _isBlocked = true;
+    _safeNotify();
+  }
+
+  void _safeNotify() {
+    if (!_disposed) notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    unawaited(_subscription?.cancel());
+    super.dispose();
+  }
+}

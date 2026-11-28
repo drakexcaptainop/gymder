@@ -16,14 +16,33 @@ class MockChatRepository implements ChatRepository {
 
   /// Lo usa MockContactRequestRepository cuando el coach "acepta" (como el trigger
   /// contact_requests_open_conversation de la migración). Reutiliza si ya existe.
-  Conversation openConversation(String studentId, String coachId) {
-    for (final c in _conversations) {
-      if (c.studentId == studentId && c.coachId == coachId) return c;
+  Conversation openConversation(
+    String studentId,
+    String coachId, {
+    String? inquiredPlanId,
+    String? inquiredPlanTitle,
+  }) {
+    for (var i = 0; i < _conversations.length; i++) {
+      final c = _conversations[i];
+      if (c.studentId == studentId && c.coachId == coachId) {
+        if ((inquiredPlanId != null && c.inquiredPlanId == null) ||
+            (inquiredPlanTitle != null && c.inquiredPlanTitle == null)) {
+          final updated = c.copyWith(
+            inquiredPlanId: inquiredPlanId,
+            inquiredPlanTitle: inquiredPlanTitle,
+          );
+          _conversations[i] = updated;
+          return updated;
+        }
+        return c;
+      }
     }
     final conversation = Conversation(
       id: 'conv_${DateTime.now().microsecondsSinceEpoch}',
       studentId: studentId,
       coachId: coachId,
+      inquiredPlanId: inquiredPlanId,
+      inquiredPlanTitle: inquiredPlanTitle,
       createdAt: DateTime.now().toUtc(),
     );
     _conversations.add(conversation);
@@ -32,15 +51,36 @@ class MockChatRepository implements ChatRepository {
 
   @override
   Future<List<Conversation>> getConversations(String studentId) async {
-    await Future.delayed(const Duration(milliseconds: 250));
+    await Future.delayed(const Duration(milliseconds: 50));
     return _conversations.where((c) => c.studentId == studentId).toList();
+  }
+
+  @override
+  Future<Conversation?> getConversation(String conversationId) async {
+    await Future.delayed(const Duration(milliseconds: 30));
+    for (final c in _conversations) {
+      if (c.id == conversationId) return c;
+    }
+    return null;
+  }
+
+  @override
+  Future<Conversation?> findConversationBetween({
+    required String studentId,
+    required String coachId,
+  }) async {
+    await Future.delayed(const Duration(milliseconds: 30));
+    for (final c in _conversations) {
+      if (c.studentId == studentId && c.coachId == coachId) return c;
+    }
+    return null;
   }
 
   @override
   Future<List<ConversationSummary>> getConversationSummaries(
     String profileId,
   ) async {
-    await Future.delayed(const Duration(milliseconds: 250));
+    await Future.delayed(const Duration(milliseconds: 50));
     final summaries = <ConversationSummary>[];
     for (final conversation in _conversations) {
       final coach = kMockCoaches.firstWhere(
@@ -61,6 +101,8 @@ class MockChatRepository implements ChatRepository {
           otherProfileId: otherProfileId,
           otherDisplayName: kMockProfileNames[otherProfileId] ?? 'Usuario',
           otherAvatarPath: kMockProfileAvatars[otherProfileId],
+          inquiredPlanId: conversation.inquiredPlanId,
+          inquiredPlanTitle: conversation.inquiredPlanTitle,
           lastMessage: lastMessage,
           unreadCount: messages
               .where((m) => m.senderId != profileId && m.readAt == null)
@@ -75,7 +117,7 @@ class MockChatRepository implements ChatRepository {
 
   @override
   Future<List<ChatMessage>> getMessages(String conversationId) async {
-    await Future.delayed(const Duration(milliseconds: 250));
+    await Future.delayed(const Duration(milliseconds: 50));
     return _forConversation(conversationId);
   }
 
@@ -83,13 +125,19 @@ class MockChatRepository implements ChatRepository {
   Future<ChatMessage> sendMessage({
     required String conversationId,
     required String senderId,
-    required String text,
+    String text = '',
+    String? imageUrl,
   }) async {
-    await Future.delayed(const Duration(milliseconds: 150));
+    await Future.delayed(const Duration(milliseconds: 50));
 
     final body = text.trim();
-    if (body.isEmpty) {
-      throw ArgumentError('El mensaje no puede estar vacío');
+    final trimmedImage = imageUrl?.trim();
+    final hasImage = trimmedImage != null && trimmedImage.isNotEmpty;
+    if (body.isEmpty && !hasImage) {
+      throw ArgumentError('El mensaje debe incluir texto o una imagen');
+    }
+    if (body.length > 2000) {
+      throw ArgumentError('El mensaje no puede superar 2000 caracteres');
     }
     if (!_isParticipant(conversationId, senderId)) {
       throw StateError('El remitente no pertenece a esta conversación');
@@ -100,6 +148,7 @@ class MockChatRepository implements ChatRepository {
       conversationId: conversationId,
       senderId: senderId,
       text: body,
+      imageUrl: hasImage ? trimmedImage : null,
       sentAt: DateTime.now().toUtc(),
     );
     _messages.add(message);

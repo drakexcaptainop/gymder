@@ -107,23 +107,31 @@ Incluye `studentName`, `studentAvatarPath`, `coachName`, `coachAvatarPath`, `isS
 
 ### Conversation y ConversationSummary
 
-`Conversation` representa la relación aceptada entre estudiante y coach.
+`Conversation` representa la relación aceptada entre estudiante y coach. Puede incluir `inquiredPlanId` e `inquiredPlanTitle` cuando se originó en una consulta de plan (§8.3) para mostrar la etiqueta en la cabecera del chat del coach.
 
 `ConversationSummary` es la proyección para una fila de la bandeja de chat de cualquiera de los roles:
 
 - `conversationId`
 - `otherProfileId`, `otherDisplayName`, `otherAvatarPath`
+- `inquiredPlanId`, `inquiredPlanTitle` (opcionales)
 - `lastMessage`
 - `unreadCount`
 - `updatedAt`
 
 ### ChatMessage
 
-- `id`, `conversationId`, `senderId`, `text`, `sentAt`, `readAt`
+- `id`, `conversationId`, `senderId`, `text`, `imageUrl` (opcional), `sentAt`, `readAt`
 - El receptor se deduce de la conversación.
-- Texto recortado de 1 a 2000 caracteres.
+- Admite texto (1 a 2000 caracteres), imagen (`imageUrl` subida vía `MediaStorage` en carpeta `chat-media`) o ambos (`caption` opcional de hasta 2000 caracteres).
 - Sólo los participantes pueden enviar o marcar mensajes como leídos.
 - El contenido es inmutable; únicamente puede fijarse `readAt` una vez.
+
+### QuickReplyTemplate
+
+Plantillas de respuesta rápida guardadas por el coach para agilizar el chat (§8.3):
+
+- `id`, `coachId`, `title` (1..60 caracteres), `body` (1..500 caracteres), `sortOrder`, `createdAt`, `updatedAt`.
+- CRUD completo por coach (`QuickReplyRepository`): listar, crear, editar y borrar.
 
 ### Plan
 
@@ -143,7 +151,7 @@ Planes de entrenamiento creados por cada coach (§7.4, §8.4):
 
 ### Review
 
-Una reseña por pareja `(studentId, coachId)`, calificación de 1 a 5, comentario opcional y respuesta pública opcional del coach (`coachReply`, `repliedAt`). El estudiante sólo puede reseñar a un coach con quien tenga conversación. Crear una reseña notifica al coach y actualiza las estadísticas derivadas que devuelven discovery, detalle y favoritos.
+Una reseña por pareja `(studentId, coachId)`, calificación de 1 a 5, comentario opcional y respuesta pública opcional del coach (`coachReply`, `repliedAt`). El estudiante sólo puede reseñar a un coach con quien tenga conversación. Crear una reseña notifica al coach y actualiza las estadísticas derivadas que devuelven discovery, detalle y favoritos. El coach puede responder públicamente con `ReviewRepository.replyToReview` (1..1000 caracteres); las reseñas no se pueden borrar.
 
 ### AppNotification
 
@@ -179,7 +187,7 @@ Todos están disponibles desde `AppDependencies()`.
 - `getCoachDetail`
 - `getCoachPlans`, `getPlanDetail`
 - `getCoachReviews`
-- `getConversationSummaries`, `getChatMessages`, `sendChatMessage`, `markChatMessagesRead`, `watchChatMessages`
+- `getConversation`, `findConversationBetween`, `getConversationSummaries`, `getChatMessages`, `sendChatMessage`, `sendChatImageMessage`, `markChatMessagesRead`, `watchChatMessages`
 - `getNotifications`, `getUnreadNotificationCount`, `markNotificationRead`
 - `reportContent`, `blockUser`, `unblockUser`, `getBlockedUsers`
 - Servicios directos: `adFeedInserter`, `analyticsService`, `mediaStorage`, `moderationService`, `pushNotificationService`, `consentService`
@@ -201,6 +209,8 @@ Todos están disponibles desde `AppDependencies()`.
 - `getAllCoachPlans`, `createCoachPlan`, `updateCoachPlan`, `setPlanActive`, `setPopularPlan`, `reorderCoachPlans`, `deleteCoachPlan`
 - `getCoachDashboardMetrics`, `recordCoachProfileView`, `getInterestedStudents`
 - `getCoachContactRequests`, `resolveContactRequest` con estado `accepted` o `declined`
+- `replyToReview` (responder reseñas públicas; no se pueden borrar)
+- `getQuickReplyTemplates`, `createQuickReplyTemplate`, `updateQuickReplyTemplate`, `deleteQuickReplyTemplate`
 - Casos compartidos de chat y notificaciones usando `currentCoachProfileId`
 
 ## 5. Flujos esperados
@@ -231,6 +241,7 @@ Al abrir una conversación, la UI ejecuta `markChatMessagesRead` con el profile 
 | `FavoriteRepository` | `favorites` |
 | `ContactRequestRepository` | `contact_requests` |
 | `ChatRepository` | `conversations` + `messages` (Realtime) |
+| `QuickReplyRepository` | `coach_quick_replies` (RLS por `coach_id`) |
 | `PlanRepository` | `plans` |
 | `ReviewRepository` | `reviews` + join a `profiles` |
 | `NotificationRepository` | `notifications` |

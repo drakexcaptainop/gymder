@@ -12,4 +12,14 @@ abstract class ReviewRepository {
     required int rating,
     String? comment,
   });
+
+  /// El coach responde públicamente a una reseña de su perfil (§8.4).
+  /// Las reseñas no se pueden borrar.
+  /// Lanza ArgumentError si la respuesta está vacía o excede 1000 caracteres;
+  /// StateError si la reseña no existe o no pertenece al coach.
+  Future<Review> replyToReview({
+    required String reviewId,
+    required String coachId,
+    required String reply,
+  });
 }
