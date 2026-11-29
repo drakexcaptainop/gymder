@@ -146,7 +146,9 @@ class CoachDashboardController extends ChangeNotifier {
         _metrics = results[1] as CoachDashboardMetrics;
         _metricsError = null;
       }
-      final allInterested = results[2] as List<InterestedStudent>;
+      final allInterested = List<InterestedStudent>.of(
+        results[2] as List<InterestedStudent>,
+      )..sort((a, b) => b.createdAt.compareTo(a.createdAt));
       _recentInterested = allInterested.take(3).toList(growable: false);
       _pendingDraftStep = await _readPendingDraftStep();
     } catch (_) {
