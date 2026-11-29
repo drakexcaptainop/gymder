@@ -8,6 +8,7 @@ import '../../../domain/auth/app_user.dart';
 import '../../../domain/models/coach_dashboard.dart';
 import '../../../ui/ui.dart';
 import '../../messages/pages/chat_page.dart';
+import '../../messages/widgets/moderation_sheet.dart';
 import '../controllers/coach_dashboard_controller.dart';
 import '../widgets/coach_catalog_constants.dart';
 import '../widgets/coach_toggle_row.dart';
@@ -68,6 +69,8 @@ class _CoachDashboardTabState extends State<CoachDashboardTab> {
       getInterestedStudents: deps.getInterestedStudents,
       resolveContactRequest: deps.resolveContactRequest,
       findConversation: deps.findConversationBetween,
+      reportContent: deps.reportContent,
+      blockUser: deps.blockUser,
       analytics: deps.analyticsService,
       preferences: widget.preferences ?? deps.preferences,
       onProfileChanged: deps.coachProfileRepository.onProfileChanged,
@@ -161,6 +164,36 @@ class _CoachDashboardTabState extends State<CoachDashboardTab> {
       onDecline: () async {
         await _controller.declineStudent(student);
         declined = true;
+      },
+      onReport: () async {
+        final ok = await showReportSheet(
+          context,
+          targetName: student.studentName,
+          onSubmit: (reason, details) => _controller.reportStudent(
+            student: student,
+            reason: reason,
+            details: details,
+          ),
+        );
+        if (ok == true && mounted) {
+          AppSnack.show(context, 'Reporte enviado.');
+        }
+      },
+      onBlock: () async {
+        try {
+          await _controller.blockStudent(student);
+          if (mounted) {
+            AppSnack.show(context, 'Usuario bloqueado.');
+          }
+        } catch (_) {
+          if (mounted) {
+            AppSnack.show(
+              context,
+              'No pudimos bloquear a este usuario. Intenta de nuevo.',
+              isError: true,
+            );
+          }
+        }
       },
     );
     if (!mounted) return;

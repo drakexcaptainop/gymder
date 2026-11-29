@@ -7,11 +7,13 @@ import '../../../application/chat/chat_use_cases.dart';
 import '../../../application/coach_dashboard/coach_dashboard_use_cases.dart';
 import '../../../application/coach_profile/coach_profile_use_cases.dart';
 import '../../../application/contact/contact_use_cases.dart';
+import '../../../application/moderation/moderation_use_cases.dart';
 import '../../../core/preferences/app_preferences.dart';
 import '../../../domain/models/coach_dashboard.dart';
 import '../../../domain/models/coach_profile.dart';
 import '../../../domain/models/contact_request.dart';
 import '../../../domain/services/analytics_service.dart';
+import '../../../domain/services/moderation_service.dart';
 
 /// Controlador del Panel del coach (§8.1).
 class CoachDashboardController extends ChangeNotifier {
@@ -26,6 +28,8 @@ class CoachDashboardController extends ChangeNotifier {
   final GetInterestedStudents _getInterestedStudents;
   final ResolveContactRequest _resolveContactRequest;
   final FindConversationBetween _findConversation;
+  final ReportContent? _reportContent;
+  final BlockUser? _blockUser;
   final AnalyticsService _analytics;
   final AppPreferences? _preferences;
   StreamSubscription<String>? _profileChangeSub;
@@ -42,6 +46,8 @@ class CoachDashboardController extends ChangeNotifier {
     required GetInterestedStudents getInterestedStudents,
     required ResolveContactRequest resolveContactRequest,
     required FindConversationBetween findConversation,
+    ReportContent? reportContent,
+    BlockUser? blockUser,
     required AnalyticsService analytics,
     AppPreferences? preferences,
     Stream<String>? onProfileChanged,
@@ -55,6 +61,8 @@ class CoachDashboardController extends ChangeNotifier {
        _getInterestedStudents = getInterestedStudents,
        _resolveContactRequest = resolveContactRequest,
        _findConversation = findConversation,
+       _reportContent = reportContent,
+       _blockUser = blockUser,
        _analytics = analytics,
        _preferences = preferences {
     if (onProfileChanged != null) {
@@ -251,6 +259,39 @@ class CoachDashboardController extends ChangeNotifier {
     );
     _recentInterested = _recentInterested
         .where((s) => s.requestId != student.requestId)
+        .toList(growable: false);
+    _safeNotify();
+    try {
+      await load();
+    } catch (_) {}
+  }
+
+  Future<void> reportStudent({
+    required InterestedStudent student,
+    required ReportReason reason,
+    String? details,
+  }) async {
+    final reporterId = effectiveProfileId;
+    if (reporterId == null || _reportContent == null) {
+      throw StateError('No se puede reportar sin identidad de sesión.');
+    }
+    await _reportContent(
+      reporterId: reporterId,
+      targetId: student.studentId,
+      targetType: ReportTargetType.studentProfile,
+      reason: reason,
+      details: details,
+    );
+  }
+
+  Future<void> blockStudent(InterestedStudent student) async {
+    final blockerId = effectiveProfileId;
+    if (blockerId == null || _blockUser == null) {
+      throw StateError('No se puede bloquear sin identidad de sesión.');
+    }
+    await _blockUser(blockerId: blockerId, blockedUserId: student.studentId);
+    _recentInterested = _recentInterested
+        .where((s) => s.studentId != student.studentId)
         .toList(growable: false);
     _safeNotify();
     try {

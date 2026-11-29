@@ -270,7 +270,12 @@ class AppDependencies {
     adFeedInserter = const AdFeedInserter();
     analyticsService = MockAnalyticsService();
     mediaStorage = MockMediaStorage();
-    moderationService = MockModerationService();
+    final moderation = MockModerationService()
+      ..attachValidators(
+        messageExists: chat.hasMessage,
+        conversationExists: chat.hasConversation,
+      );
+    moderationService = moderation;
     pushNotificationService = MockPushNotificationService();
     consentService = MockConsentService();
     chat.attachRepositories(

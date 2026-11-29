@@ -97,5 +97,9 @@ class Fixture {
       studentProfiles: studentProfiles,
       moderation: moderation,
     );
+    moderation.attachValidators(
+      messageExists: chat.hasMessage,
+      conversationExists: chat.hasConversation,
+    );
   }
 }

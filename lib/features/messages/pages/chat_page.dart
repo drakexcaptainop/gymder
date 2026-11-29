@@ -191,6 +191,21 @@ class _ChatPageState extends State<ChatPage> {
     }
   }
 
+  Future<void> _openReportMessage(ChatMessage message) async {
+    final reported = await showReportSheet(
+      context,
+      targetName: 'mensaje de ${_controller.otherDisplayName}',
+      onSubmit: (reason, details) => _controller.reportMessage(
+        messageId: message.id,
+        reason: reason,
+        details: details,
+      ),
+    );
+    if (reported == true && mounted) {
+      AppSnack.show(context, 'Mensaje reportado. Gracias por avisarnos.');
+    }
+  }
+
   Future<void> _confirmBlock() async {
     if (!_controller.canBlock) return;
     final confirmed = await showDialog<bool>(
@@ -435,7 +450,11 @@ class _ChatPageState extends State<ChatPage> {
       itemBuilder: (context, index) {
         final msg = controller.messages[index];
         final isMine = msg.senderId == controller.currentProfileId;
-        return _MessageBubble(message: msg, isMine: isMine);
+        return _MessageBubble(
+          message: msg,
+          isMine: isMine,
+          onReport: isMine ? null : () => _openReportMessage(msg),
+        );
       },
     );
   }
@@ -732,10 +751,15 @@ class _ComposerBarState extends State<_ComposerBar> {
 }
 
 class _MessageBubble extends StatelessWidget {
-  const _MessageBubble({required this.message, required this.isMine});
+  const _MessageBubble({
+    required this.message,
+    required this.isMine,
+    this.onReport,
+  });
 
   final ChatMessage message;
   final bool isMine;
+  final VoidCallback? onReport;
 
   String _formatTime(DateTime dateTime) {
     final local = dateTime.toLocal();
@@ -748,7 +772,7 @@ class _MessageBubble extends StatelessWidget {
   Widget build(BuildContext context) {
     final maxWidth = MediaQuery.sizeOf(context).width * 0.78;
     final foreground = isMine ? AppColors.white : AppColors.navy;
-    return Align(
+    final bubble = Align(
       alignment: isMine ? Alignment.centerRight : Alignment.centerLeft,
       child: ConstrainedBox(
         constraints: BoxConstraints(maxWidth: maxWidth),
@@ -814,6 +838,14 @@ class _MessageBubble extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+    if (onReport == null) return bubble;
+    return Semantics(
+      onLongPressHint: 'Reportar mensaje',
+      child: GestureDetector(
+        onLongPress: onReport,
+        child: bubble,
       ),
     );
   }

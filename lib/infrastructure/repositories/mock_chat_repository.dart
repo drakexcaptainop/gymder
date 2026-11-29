@@ -378,6 +378,13 @@ class MockChatRepository implements ChatRepository {
     return null;
   }
 
+  /// Verifica si existe un mensaje con el identificador dado (para moderación).
+  bool hasMessage(String messageId) => _messages.any((m) => m.id == messageId);
+
+  /// Verifica si existe una conversación con el identificador dado.
+  bool hasConversation(String conversationId) =>
+      _conversations.any((c) => c.id == conversationId);
+
   @override
   Future<void> deleteConversationsForCoach(String coachId) async {
     await Future.delayed(const Duration(milliseconds: 20));

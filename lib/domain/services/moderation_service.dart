@@ -1,5 +1,5 @@
 /// Entidad sobre la que se levanta un reporte de moderación (§7.3, §11).
-enum ReportTargetType { coachProfile, studentProfile, ad, message }
+enum ReportTargetType { coachProfile, studentProfile, ad, message, conversation }
 
 /// Motivo del reporte de moderación.
 enum ReportReason {

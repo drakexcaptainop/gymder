@@ -534,10 +534,27 @@ class ChatController extends ChangeNotifier {
     required ReportReason reason,
     String? details,
   }) async {
-    final targetId = _otherProfileId ?? conversationId;
     await _reportContent(
       reporterId: currentProfileId,
-      targetId: targetId,
+      targetId: _activeConversationId,
+      targetType: ReportTargetType.conversation,
+      reason: reason,
+      details: details,
+    );
+  }
+
+  Future<void> reportMessage({
+    required String messageId,
+    required ReportReason reason,
+    String? details,
+  }) async {
+    final exists = _messages.any((m) => m.id == messageId);
+    if (!exists) {
+      throw ArgumentError('El mensaje seleccionado no pertenece a este chat.');
+    }
+    await _reportContent(
+      reporterId: currentProfileId,
+      targetId: messageId,
       targetType: ReportTargetType.message,
       reason: reason,
       details: details,

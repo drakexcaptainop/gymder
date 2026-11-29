@@ -8,10 +8,21 @@ class MockModerationService implements ModerationService {
   final Map<String, Set<String>> _blockedByUser = {};
   final StreamController<void> _blocksChanged =
       StreamController<void>.broadcast();
+  bool Function(String messageId)? _messageExists;
+  bool Function(String conversationId)? _conversationExists;
   int _reportSequence = 0;
 
   MockModerationService({DateTime Function()? clock})
     : _clock = clock ?? (() => DateTime.now().toUtc());
+
+  /// Valida que los reportes de mensaje o conversación apunten a entidades válidas.
+  void attachValidators({
+    bool Function(String messageId)? messageExists,
+    bool Function(String conversationId)? conversationExists,
+  }) {
+    _messageExists = messageExists;
+    _conversationExists = conversationExists;
+  }
 
   @override
   Stream<void> get onBlocksChanged => _blocksChanged.stream;
@@ -29,6 +40,16 @@ class MockModerationService implements ModerationService {
     }
     if (reporterId == targetId) {
       throw ArgumentError('No puedes reportarte a ti mismo');
+    }
+    if (targetType == ReportTargetType.message &&
+        _messageExists != null &&
+        !_messageExists!(targetId)) {
+      throw ArgumentError('El mensaje reportado no existe');
+    }
+    if (targetType == ReportTargetType.conversation &&
+        _conversationExists != null &&
+        !_conversationExists!(targetId)) {
+      throw ArgumentError('La conversación reportada no existe');
     }
 
     _reportSequence++;
