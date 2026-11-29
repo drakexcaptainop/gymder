@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../core/theme/app_theme.dart';
 import 'app_badge.dart';
+import 'motion.dart';
 import 'skeleton_box.dart';
 
 /// Datos visuales de una pestaña con contador opcional de elementos pendientes.
@@ -113,17 +114,28 @@ class AppBottomNav extends StatelessWidget {
                               clipBehavior: Clip.none,
                               alignment: Alignment.center,
                               children: [
-                                Icon(destination.icon, size: 24),
+                                // La pestaña que se activa da un salto.
+                                PopOnChange(
+                                  trigger: active,
+                                  enabled: active,
+                                  scale: 1.22,
+                                  child: Icon(destination.icon, size: 24),
+                                ),
                                 if (destination.badgeCount > 0)
                                   Positioned(
                                     left: 17,
                                     top: -8,
-                                    child: AppBadge(
-                                      label: destination.badgeCount > 9
-                                          ? '9+'
-                                          : '${destination.badgeCount}',
-                                      enabled: interactive,
-                                      compact: true,
+                                    // El contador rebota cuando cambia.
+                                    child: PopOnChange(
+                                      trigger: destination.badgeCount,
+                                      scale: 1.35,
+                                      child: AppBadge(
+                                        label: destination.badgeCount > 9
+                                            ? '9+'
+                                            : '${destination.badgeCount}',
+                                        enabled: interactive,
+                                        compact: true,
+                                      ),
                                     ),
                                   ),
                               ],
@@ -146,12 +158,19 @@ class AppBottomNav extends StatelessWidget {
               ),
             ),
             if (active && !isLoading)
-              const Positioned(
+              Positioned(
                 top: 0,
-                child: SizedBox(
-                  width: 28,
-                  height: 3,
-                  child: DecoratedBox(
+                // El indicador se despliega desde el centro al activarse.
+                child: TweenAnimationBuilder<double>(
+                  tween: Tween(begin: reduceMotion(context) ? 28 : 0, end: 28),
+                  duration: const Duration(milliseconds: 280),
+                  curve: Curves.easeOutBack,
+                  builder: (context, width, child) => SizedBox(
+                    width: width.clamp(0, 34),
+                    height: 3,
+                    child: child,
+                  ),
+                  child: const DecoratedBox(
                     decoration: BoxDecoration(
                       color: AppColors.lime,
                       borderRadius: BorderRadius.vertical(

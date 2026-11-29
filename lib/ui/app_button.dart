@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../core/theme/app_theme.dart';
 import 'busy_indicator.dart';
+import 'motion.dart';
 
 /// Implementación compartida por las tres variantes de botón.
 class AppButton extends StatelessWidget {
@@ -73,22 +74,34 @@ class AppButton extends StatelessWidget {
       ),
       overlayColor: const WidgetStatePropertyAll(Colors.transparent),
     );
-    return SizedBox(
-      width: expand ? double.infinity : null,
-      child: TextButton(
-        onPressed: enabled && !isLoading ? onPressed : null,
-        style: style,
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            if (isLoading)
-              BusyIndicator(color: foreground)
-            else if (icon != null)
-              Icon(icon, size: 18),
-            if (isLoading || icon != null) const SizedBox(width: AppSpacing.sm),
-            Flexible(child: Text(label, textAlign: TextAlign.center)),
-          ],
+    final interactive = enabled && !isLoading && onPressed != null;
+    return PressScale(
+      enabled: interactive,
+      pressedScale: .97,
+      child: SizedBox(
+        width: expand ? double.infinity : null,
+        child: TextButton(
+          onPressed: enabled && !isLoading ? onPressed : null,
+          style: style,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              if (isLoading)
+                BusyIndicator(color: foreground)
+              else if (icon != null)
+                // El ícono rebota cuando la acción cambia de estado
+                // (por ejemplo, «Guardar» → «Guardado»).
+                PopOnChange(
+                  trigger: label,
+                  scale: 1.4,
+                  child: Icon(icon, size: 18),
+                ),
+              if (isLoading || icon != null)
+                const SizedBox(width: AppSpacing.sm),
+              Flexible(child: Text(label, textAlign: TextAlign.center)),
+            ],
+          ),
         ),
       ),
     );

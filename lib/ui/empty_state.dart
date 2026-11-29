@@ -3,6 +3,7 @@ import 'package:lucide_flutter/lucide_flutter.dart';
 
 import '../core/theme/app_theme.dart';
 import 'busy_indicator.dart';
+import 'motion.dart';
 import 'primary_button.dart';
 
 /// Mensaje de ausencia de datos con una acción opcional.
@@ -35,10 +36,12 @@ class EmptyState extends StatelessWidget {
         if (isLoading && actionLabel == null)
           const BusyIndicator()
         else
-          Icon(
-            icon,
-            size: 44,
-            color: enabled ? AppColors.navy : AppColors.blueGray,
+          EntranceIcon(
+            child: Icon(
+              icon,
+              size: 44,
+              color: enabled ? AppColors.navy : AppColors.blueGray,
+            ),
           ),
         const SizedBox(height: AppSpacing.md),
         Text(title, style: AppTypography.section, textAlign: TextAlign.center),

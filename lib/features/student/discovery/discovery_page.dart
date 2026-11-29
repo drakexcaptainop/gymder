@@ -745,24 +745,28 @@ class _SwipeButton extends StatelessWidget {
       enabled: onPressed != null,
       onTap: onPressed,
       excludeSemantics: true,
-      child: SizedBox.square(
-        dimension: size,
-        child: IconButton(
-          onPressed: onPressed,
-          icon: Icon(icon, size: size >= 60 ? 27 : 21),
-          style: ButtonStyle(
-            foregroundColor: WidgetStateProperty.resolveWith(
-              (states) => states.contains(WidgetState.disabled)
-                  ? AppColors.blueGray
-                  : AppColors.navy,
-            ),
-            backgroundColor: WidgetStatePropertyAll(
-              onPressed == null ? AppColors.lightGray : color,
-            ),
-            side: WidgetStateProperty.resolveWith(
-              (states) => states.contains(WidgetState.focused)
-                  ? const BorderSide(color: AppColors.cyan, width: 2)
-                  : const BorderSide(color: AppColors.lightGray),
+      child: PressScale(
+        enabled: onPressed != null,
+        pressedScale: .85,
+        child: SizedBox.square(
+          dimension: size,
+          child: IconButton(
+            onPressed: onPressed,
+            icon: Icon(icon, size: size >= 60 ? 27 : 21),
+            style: ButtonStyle(
+              foregroundColor: WidgetStateProperty.resolveWith(
+                (states) => states.contains(WidgetState.disabled)
+                    ? AppColors.blueGray
+                    : AppColors.navy,
+              ),
+              backgroundColor: WidgetStatePropertyAll(
+                onPressed == null ? AppColors.lightGray : color,
+              ),
+              side: WidgetStateProperty.resolveWith(
+                (states) => states.contains(WidgetState.focused)
+                    ? const BorderSide(color: AppColors.cyan, width: 2)
+                    : const BorderSide(color: AppColors.lightGray),
+              ),
             ),
           ),
         ),
@@ -849,7 +853,7 @@ class _SwipeTutorialState extends State<_SwipeTutorial> {
             radius: 28,
             backgroundColor: color,
             foregroundColor: AppColors.navy,
-            child: Icon(icon),
+            child: AnimatedIconSwap(child: Icon(icon, key: ValueKey(_step))),
           ),
           const SizedBox(height: 8),
           Text('${_step + 1} de 3', style: AppTypography.secondary),

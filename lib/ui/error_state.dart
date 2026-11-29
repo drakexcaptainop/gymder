@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:lucide_flutter/lucide_flutter.dart';
 
 import '../core/theme/app_theme.dart';
+import 'motion.dart';
 import 'dark_button.dart';
 
 /// Error recuperable con feedback accesible y acción «Reintentar».
@@ -29,10 +30,12 @@ class ErrorState extends StatelessWidget {
     child: Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(
-          icon,
-          size: 44,
-          color: enabled ? AppColors.navy : AppColors.blueGray,
+        EntranceIcon(
+          child: Icon(
+            icon,
+            size: 44,
+            color: enabled ? AppColors.navy : AppColors.blueGray,
+          ),
         ),
         const SizedBox(height: AppSpacing.md),
         Semantics(
