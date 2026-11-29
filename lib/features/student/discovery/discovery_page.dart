@@ -14,6 +14,7 @@ import '../../../core/preferences/app_preferences.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../domain/models/swipe.dart';
 import '../../../domain/services/ad_feed_inserter.dart';
+import '../../../domain/services/consent_service.dart';
 import '../../../domain/services/moderation_service.dart';
 import '../../../ui/ui.dart';
 import '../student_actions.dart';
@@ -42,6 +43,8 @@ class DiscoveryPage extends StatelessWidget {
         studentId: user.id,
         sessionId: context.read<StudentActivity>().sessionId,
         adFree: user.adFree,
+        tracking: context.read<TrackingTransparencyService?>(),
+        visible: context.read<DiscoveryTabVisibility?>()?.visible ?? true,
         loadFeed: loadFeed,
       )..load(),
       child: const _DiscoveryView(),
@@ -90,7 +93,13 @@ class _DiscoveryViewState extends State<_DiscoveryView>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _foreground = state == AppLifecycleState.resumed;
     _controller?.setVisible(_visible);
-    if (_foreground) _controller?.refreshLimits();
+    if (_foreground) {
+      if (_controller?.tracking != null) {
+        unawaited(_controller?.load());
+      } else {
+        _controller?.refreshLimits();
+      }
+    }
     if (mounted) setState(() {});
   }
 
@@ -99,6 +108,10 @@ class _DiscoveryViewState extends State<_DiscoveryView>
     super.didChangeDependencies();
     final controller = context.read<DiscoveryController>();
     _controller = controller;
+    _tabVisible = context.watch<DiscoveryTabVisibility?>()?.visible ?? true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) controller.setVisible(_visible);
+    });
   }
 
   @override
@@ -300,11 +313,21 @@ class _DiscoveryViewState extends State<_DiscoveryView>
     DiscoveryController controller, [
     Offset? offset,
   ]) async {
-    if (_moving || controller.currentAd == null || controller.loading) return;
+    if (_moving ||
+        controller.currentAd == null ||
+        controller.loading ||
+        (offset == null && !controller.canSkipAd)) {
+      return;
+    }
+    controller.setAnimatingDecision(true);
     setState(() => _moving = true);
-    await _animateTo(offset ?? Offset(-_width * 1.4, 0));
-    if (!mounted) return;
-    controller.dismissAd();
+    try {
+      await _animateTo(offset ?? Offset(-_width * 1.4, 0));
+      if (!mounted) return;
+      controller.dismissAd(gesture: offset != null);
+    } finally {
+      controller.setAnimatingDecision(false);
+    }
     _resetDrag();
     setState(() => _moving = false);
   }
@@ -322,9 +345,15 @@ class _DiscoveryViewState extends State<_DiscoveryView>
       SwipeType.pass => Offset(-_width * 1.4, _drag.value.dy),
       SwipeType.superInterest => Offset(_drag.value.dx, -_height * 1.4),
     };
-    await _animateTo(offset);
-    if (!mounted) return;
-    final result = await controller.swipe(type);
+    controller.setAnimatingDecision(true);
+    final SwipeResult? result;
+    try {
+      await _animateTo(offset);
+      if (!mounted) return;
+      result = await controller.swipe(type);
+    } finally {
+      controller.setAnimatingDecision(false);
+    }
     if (!mounted) return;
     _resetDrag();
     setState(() {
@@ -357,17 +386,16 @@ class _DiscoveryViewState extends State<_DiscoveryView>
   @override
   Widget build(BuildContext context) {
     final controller = context.watch<DiscoveryController>();
-    _tabVisible = context.watch<DiscoveryTabVisibility?>()?.visible ?? true;
-    controller.setVisible(_visible);
     final revision = context.select(
       (StudentActivity value) => value.catalogRevision,
     );
-    if (_catalogRevision != null && _catalogRevision != revision) {
+    _catalogRevision ??= revision;
+    if (_visible && _catalogRevision != revision) {
+      _catalogRevision = revision;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) unawaited(controller.load());
       });
     }
-    _catalogRevision = revision;
     final current = controller.current;
     if (!_tutorialChecked &&
         current != null &&
@@ -491,8 +519,16 @@ class _DiscoveryViewState extends State<_DiscoveryView>
                   label: 'Revisar los que pasaste',
                   onPressed: () async {
                     await controller.reviewPassed();
-                    if (mounted && controller.actionError == null) {
+                    if (mounted &&
+                        controller.actionError == null &&
+                        controller.error == null) {
                       context.read<StudentActivity>().changed();
+                      if (controller.current == null) {
+                        AppSnack.show(
+                          context,
+                          'No hay perfiles pasados con estos filtros. Prueba ajustarlos.',
+                        );
+                      }
                     }
                   },
                 ),
@@ -521,12 +557,13 @@ class _DiscoveryViewState extends State<_DiscoveryView>
               },
             ),
             final AdFeedItem<RankedCoach> ad => DiscoveryAdCard(
-              key: ValueKey(ad.feedPosition),
+              key: ValueKey((ad.feedPosition, ad.ad.id)),
               item: ad,
               imageWidth: imageWidth,
               visible: _visible,
               onOpen: () => _openAd(controller),
               viewed: () => controller.adViewed,
+              skipUnlocked: controller.canSkipAd,
               onSkip: () => _dismissAd(controller),
               onReport: () => _reportAd(controller),
               enabled: !_moving,
@@ -557,7 +594,8 @@ class _DiscoveryViewState extends State<_DiscoveryView>
                   builder: (context, drag, child) => Transform.translate(
                     offset: drag,
                     child: Transform.rotate(
-                      angle: MediaQuery.disableAnimationsOf(context)
+                      angle:
+                          _width <= 0 || MediaQuery.disableAnimationsOf(context)
                           ? 0
                           : (drag.dx / _width * .26).clamp(-.3, .3),
                       child: Stack(
@@ -594,17 +632,8 @@ class _DiscoveryViewState extends State<_DiscoveryView>
   }
 
   Widget _actions(DiscoveryController controller) {
-    if (controller.currentAd != null) {
-      return Padding(
-        padding: const EdgeInsets.fromLTRB(20, 8, 20, 14),
-        child: PrimaryButton(
-          label: 'Continuar',
-          onPressed: () => _dismissAd(controller),
-          enabled: !_moving,
-        ),
-      );
-    }
-    final disabled = _moving || controller.busy;
+    final showingAd = controller.currentAd != null;
+    final disabled = _moving || controller.busy || showingAd;
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
       child: Column(
@@ -620,7 +649,9 @@ class _DiscoveryViewState extends State<_DiscoveryView>
                 label: 'Deshacer',
                 color: AppColors.lightGray,
                 size: 48,
-                explanation: controller.undoUnavailable,
+                explanation: controller.limits.undosRemainingInSession > 0
+                    ? ['1 por sesión', ?controller.undoUnavailable].join('. ')
+                    : controller.undoUnavailable,
                 onPressed: disabled || !controller.limits.canUndo
                     ? null
                     : () async {
@@ -642,7 +673,7 @@ class _DiscoveryViewState extends State<_DiscoveryView>
                 label: 'Super interés',
                 color: AppColors.cyan,
                 size: 52,
-                explanation: controller.superUnavailable,
+                explanation: controller.superUnavailable ?? '1 por día',
                 onPressed:
                     disabled || !controller.canSwipe(SwipeType.superInterest)
                     ? null
@@ -659,7 +690,16 @@ class _DiscoveryViewState extends State<_DiscoveryView>
               ),
             ],
           ),
-          if (controller.superUnavailable != null ||
+          if (showingAd)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: DarkButton(
+                label: 'Continuar',
+                onPressed: () => _dismissAd(controller),
+                enabled: controller.canSkipAd && !_moving,
+              ),
+            )
+          else if (controller.superUnavailable != null ||
               controller.limits.undosRemainingInSession == 0)
             Padding(
               padding: const EdgeInsets.only(top: 4),
@@ -756,7 +796,7 @@ class _SwipeStamp extends StatelessWidget {
             decoration: BoxDecoration(
               border: Border.all(color: color, width: 3),
               color: AppColors.navy.withValues(alpha: .8),
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(AppRadii.control),
             ),
             child: Text(
               label,

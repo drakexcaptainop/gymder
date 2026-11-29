@@ -1,8 +1,11 @@
+import '../../domain/models/ad.dart';
 import '../../domain/models/coach.dart';
+import '../../domain/models/contact_request.dart';
 import '../../domain/models/student_profile.dart';
 import '../../domain/models/swipe.dart';
 import '../../domain/repositories/ad_repository.dart';
 import '../../domain/repositories/coach_repository.dart';
+import '../../domain/repositories/contact_request_repository.dart';
 import '../../domain/repositories/student_profile_repository.dart';
 import '../../domain/repositories/swipe_repository.dart';
 import '../../domain/services/ad_feed_inserter.dart';
@@ -22,6 +25,7 @@ class GetDiscoveryFeed {
   final ModerationService _moderation;
   final AdRepository _ads;
   final AdFeedInserter _adInserter;
+  final ContactRequestRepository? _contacts;
 
   const GetDiscoveryFeed({
     required CoachRepository coaches,
@@ -30,12 +34,14 @@ class GetDiscoveryFeed {
     required ModerationService moderation,
     required AdRepository ads,
     AdFeedInserter adInserter = const AdFeedInserter(),
+    ContactRequestRepository? contacts,
   }) : _coaches = coaches,
        _studentProfiles = studentProfiles,
        _swipes = swipes,
        _moderation = moderation,
        _ads = ads,
-       _adInserter = adInserter;
+       _adInserter = adInserter,
+       _contacts = contacts;
 
   String _norm(String value) => value.trim().toLowerCase();
 
@@ -90,11 +96,21 @@ class GetDiscoveryFeed {
         await _studentProfiles.getStudentProfile(studentId) ??
         StudentProfile(userId: studentId);
     final allCoaches = await _coaches.getDiscoveryCoaches();
-    final seenIds = await _swipes.getSeenCoachIds(
-      studentId: studentId,
-      sessionId: sessionId,
-    );
-    final blockedIds = await _moderation.getBlockedUserIds(studentId);
+    final (seen, passed, blockedIds, requests) = await (
+      _swipes.getSeenCoachIds(studentId: studentId, sessionId: sessionId),
+      _swipes.getPassedCoaches(studentId),
+      _moderation.getBlockedUserIds(studentId),
+      _contacts?.getStudentRequests(studentId) ??
+          Future.value(<ContactRequest>[]),
+    ).wait;
+    final seenIds = {
+      ...seen,
+      for (final coach in passed) coach.id,
+      for (final request in requests)
+        if (request.status == ContactRequestStatus.pending ||
+            request.status == ContactRequestStatus.accepted)
+          request.coachId,
+    };
 
     final ranked = <RankedCoach>[];
     for (final coach in allCoaches) {
@@ -128,6 +144,9 @@ class GetDiscoveryFeed {
     required String sessionId,
     DiscoveryFilter filter = const DiscoveryFilter(),
     int previouslySeenCoaches = 0,
+    bool adFree = false,
+    bool includeDueAd = false,
+    Future<List<Ad>> Function()? loadAds,
   }) async {
     final student =
         await _studentProfiles.getStudentProfile(studentId) ??
@@ -137,13 +156,33 @@ class GetDiscoveryFeed {
       sessionId: sessionId,
       filter: filter,
     );
-    final activeAds = await _ads.getActiveAds();
-    return _adInserter.buildFeed<RankedCoach>(
-      coaches: coaches,
-      activeAds: activeAds,
-      previouslySeenCoaches: previouslySeenCoaches,
-      adFree: student.adFree,
-    );
+    if (adFree || student.adFree) {
+      return _adInserter.buildFeed(
+        coaches: coaches,
+        activeAds: const [],
+        adFree: true,
+        previouslySeenCoaches: previouslySeenCoaches,
+      );
+    }
+    final activeAds = await (loadAds?.call() ?? _ads.getActiveAds());
+    final currentSlot =
+        previouslySeenCoaches -
+        previouslySeenCoaches % AdFeedInserter.coachesPerAd;
+    return [
+      if (includeDueAd && currentSlot > 0)
+        AdFeedItem(
+          ad: _adInserter.pickAdForSlot(
+            totalCoachesSeen: currentSlot,
+            activeAds: activeAds,
+          ),
+          feedPosition: currentSlot,
+        ),
+      ..._adInserter.buildFeed<RankedCoach>(
+        coaches: coaches,
+        activeAds: activeAds,
+        previouslySeenCoaches: previouslySeenCoaches,
+      ),
+    ];
   }
 }
 
@@ -190,6 +229,18 @@ class UndoLastSwipe {
 
   Future<Swipe?> call({required String studentId, required String sessionId}) =>
       _repository.undoLastSwipe(studentId: studentId, sessionId: sessionId);
+}
+
+class GetSessionSwipes {
+  const GetSessionSwipes(this._repository);
+
+  final SwipeRepository _repository;
+
+  Future<List<Swipe>> call({
+    required String studentId,
+    required String sessionId,
+  }) =>
+      _repository.getSessionSwipes(studentId: studentId, sessionId: sessionId);
 }
 
 /// Lista los coaches a los que el estudiante dio "Pasar" ("Revisar los que pasaste").

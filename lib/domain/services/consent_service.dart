@@ -1,5 +1,16 @@
 /// Estado del permiso de App Tracking Transparency (ATT) en iOS (§11, App Store).
-enum TrackingAuthorizationStatus { notDetermined, authorized, denied, restricted }
+enum TrackingAuthorizationStatus {
+  notDetermined,
+  authorized,
+  denied,
+  restricted,
+}
+
+abstract interface class TrackingTransparencyService {
+  Future<TrackingAuthorizationStatus> authorizationStatus({
+    bool requestIfUndetermined = false,
+  });
+}
 
 /// Registro de consentimientos de privacidad y publicidad personalizada (§11).
 class UserConsent {

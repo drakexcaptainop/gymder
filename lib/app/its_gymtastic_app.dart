@@ -7,10 +7,12 @@ import '../core/dependencies.dart';
 import '../core/preferences/app_preferences.dart';
 import '../core/theme/app_theme.dart';
 import '../domain/auth/auth_repository.dart';
+import '../domain/services/consent_service.dart';
 import '../features/student/student_support.dart';
 import '../infrastructure/auth/mock_auth_repository.dart';
 import 'app_router.dart';
 import 'session_controller.dart';
+import 'tracking_transparency.dart';
 
 /// Raíz de composición de la UI. Admite otro adaptador de autenticación.
 class ItsGymtasticApp extends StatelessWidget {
@@ -19,12 +21,14 @@ class ItsGymtasticApp extends StatelessWidget {
     this.authRepository,
     this.preferences,
     this.dependencies,
+    this.trackingTransparency = const IosTrackingTransparency(),
   }) : assert(preferences == null || dependencies == null);
 
   /// Si se inyecta un puerto, su propietario conserva el ciclo de vida.
   final AuthRepository? authRepository;
   final AppPreferences? preferences;
   final AppDependencies? dependencies;
+  final TrackingTransparencyService trackingTransparency;
 
   @override
   Widget build(BuildContext context) {
@@ -40,6 +44,9 @@ class ItsGymtasticApp extends StatelessWidget {
         ),
         Provider<AppPreferences>(
           create: (context) => context.read<AppDependencies>().preferences,
+        ),
+        Provider<TrackingTransparencyService>.value(
+          value: trackingTransparency,
         ),
         if (suppliedAuth != null)
           Provider<AuthRepository>.value(value: suppliedAuth)

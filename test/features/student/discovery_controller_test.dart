@@ -3,6 +3,8 @@ import 'package:gymder/core/dependencies.dart';
 import 'package:gymder/domain/models/ad.dart';
 import 'package:gymder/domain/models/swipe.dart';
 import 'package:gymder/domain/services/ad_feed_inserter.dart';
+import 'package:gymder/domain/services/analytics_service.dart';
+import 'package:gymder/domain/services/consent_service.dart';
 import 'package:gymder/features/student/discovery/discovery_controller.dart';
 import 'package:gymder/infrastructure/repositories/mock_ad_repository.dart';
 
@@ -73,7 +75,7 @@ void main() {
           expect(controller.canSwipe(SwipeType.pass), isFalse);
           expect(await controller.undo(), isFalse);
           controller.clickAd();
-          controller.dismissAd();
+          controller.dismissAd(gesture: true);
           expect(controller.currentAd, isNull);
         } else {
           expect(await controller.swipe(SwipeType.pass), isNotNull);
@@ -109,6 +111,26 @@ void main() {
         ),
         isTrue,
       );
+      final analytics = (await dependencies.analyticsService.getTrackedEvents())
+          .where((event) => event.properties.containsKey('adId'))
+          .toList();
+      expect(analytics.map((event) => event.name), [
+        AnalyticsEventName.adImpression,
+        AnalyticsEventName.adClick,
+        AnalyticsEventName.adSkipped,
+        AnalyticsEventName.adImpression,
+        AnalyticsEventName.adClick,
+        AnalyticsEventName.adSkipped,
+      ]);
+      expect(analytics.every((event) => event.userId == null), isTrue);
+      expect(analytics.map((event) => event.properties['feedPosition']), [
+        7,
+        7,
+        7,
+        14,
+        14,
+        14,
+      ]);
     },
   );
 
@@ -137,4 +159,76 @@ void main() {
       expect(coachId(secondSession.current), first);
     },
   );
+
+  test(
+    'el inventario personalizado se solicita solo con ATT y consentimiento',
+    () async {
+      const studentId = 'student-personalized-ads';
+      final targetedUsers = <String>[];
+      final dependencies = AppDependencies.forTesting(
+        personalizedAdInventory: (id) async {
+          targetedUsers.add(id);
+          return const [];
+        },
+      );
+      final tracking = _TrackingPermission();
+      final controller = DiscoveryController(
+        dependencies: dependencies,
+        studentId: studentId,
+        sessionId: 'personalized',
+        tracking: tracking,
+      );
+      addTearDown(controller.dispose);
+      await controller.load();
+      expect(targetedUsers, isEmpty);
+
+      await dependencies.consentService.updateConsent(
+        userId: studentId,
+        personalizedAdsAccepted: true,
+      );
+      await controller.load();
+      expect(targetedUsers, isEmpty);
+
+      tracking.status = TrackingAuthorizationStatus.authorized;
+      await controller.load();
+      expect(targetedUsers, [studentId]);
+
+      tracking.status = TrackingAuthorizationStatus.denied;
+      await controller.load();
+      expect(targetedUsers, [studentId]);
+      expect(
+        await dependencies.consentService.canShowPersonalizedAds(studentId),
+        isFalse,
+      );
+    },
+  );
+
+  test('una recarga espera a la decisión animada', () async {
+    final controller = DiscoveryController(
+      dependencies: AppDependencies.forTesting(),
+      studentId: 'student-animation',
+      sessionId: 'animation',
+    );
+    addTearDown(controller.dispose);
+    await controller.load();
+    final first = coachId(controller.current);
+    controller.setAnimatingDecision(true);
+    await controller.load();
+    expect(controller.loading, isFalse);
+    expect((await controller.swipe(SwipeType.pass))?.swipe.coachId, first);
+    controller.setAnimatingDecision(false);
+    expect(controller.loading, isTrue);
+    await controller.load();
+    expect(coachId(controller.current), isNot(first));
+  });
+}
+
+class _TrackingPermission implements TrackingTransparencyService {
+  TrackingAuthorizationStatus status =
+      TrackingAuthorizationStatus.notDetermined;
+
+  @override
+  Future<TrackingAuthorizationStatus> authorizationStatus({
+    bool requestIfUndetermined = false,
+  }) async => status;
 }

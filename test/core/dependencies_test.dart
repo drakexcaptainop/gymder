@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gymder/core/dependencies.dart';
+import 'package:gymder/domain/models/contact_request.dart';
 import 'package:gymder/domain/models/plan.dart';
 import 'package:gymder/infrastructure/datasources/mock/mock_coaches_data.dart';
 
@@ -52,10 +53,8 @@ void main() {
           await deps.getUnreadNotificationCount(deps.currentStudentId),
           greaterThan(0),
         );
-        expect(
-          await deps.getMyContactRequests(deps.currentStudentId),
-          isNotEmpty,
-        );
+        final requests = await deps.getMyContactRequests(deps.currentStudentId);
+        expect(requests, isNotEmpty);
 
         final coachRequests = await deps.getCoachContactRequests(
           deps.currentCoachId,
@@ -71,7 +70,20 @@ void main() {
           studentId: deps.currentStudentId,
           sessionId: 'deps-smoke-session',
         );
-        expect(rankedFeed.length, greaterThanOrEqualTo(20));
+        final contacted = {
+          for (final request in requests)
+            if (request.status == ContactRequestStatus.pending ||
+                request.status == ContactRequestStatus.accepted)
+              request.coachId,
+        };
+        expect(
+          rankedFeed.map((entry) => entry.coach.id),
+          unorderedEquals(
+            coaches
+                .map((coach) => coach.id)
+                .where((id) => !contacted.contains(id)),
+          ),
+        );
 
         final studentProfile = await deps.getStudentProfile(
           deps.currentStudentId,

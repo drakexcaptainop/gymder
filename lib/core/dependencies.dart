@@ -81,6 +81,7 @@ class AppDependencies {
     ReviewRepository? reviewRepository,
     QuickReplyRepository? quickReplyRepository,
     OpenStudentConversation? openStudentConversation,
+    PersonalizedAdInventory? personalizedAdInventory,
   }) : this._internal(
          preferences: preferences ?? InMemoryAppPreferences(),
          chatRepositoryOverride: chatRepository,
@@ -91,6 +92,7 @@ class AppDependencies {
          reviewRepositoryOverride: reviewRepository,
          quickReplyRepositoryOverride: quickReplyRepository,
          openStudentConversationOverride: openStudentConversation,
+         personalizedAdInventory: personalizedAdInventory,
        );
 
   // Repositorios (puertos)
@@ -137,6 +139,7 @@ class AppDependencies {
   late final GetDiscoveryFeed getDiscoveryFeed;
   late final RecordSwipe recordSwipe;
   late final UndoLastSwipe undoLastSwipe;
+  late final GetSessionSwipes getSessionSwipes;
   late final GetPassedCoaches getPassedCoaches;
   late final ResetPassedCoaches resetPassedCoaches;
   late final GetSwipeLimits getSwipeLimits;
@@ -235,6 +238,7 @@ class AppDependencies {
     ReviewRepository? reviewRepositoryOverride,
     QuickReplyRepository? quickReplyRepositoryOverride,
     OpenStudentConversation? openStudentConversationOverride,
+    PersonalizedAdInventory? personalizedAdInventory,
   }) {
     _preferences = preferences;
     // Los mocks comparten estado entre sí para imitar los triggers de la base.
@@ -295,9 +299,11 @@ class AppDependencies {
       moderation: moderationService,
       ads: adRepository,
       adInserter: adFeedInserter,
+      contacts: contactRequestRepository,
     );
     recordSwipe = RecordSwipe(swipeRepository, analytics: analyticsService);
     undoLastSwipe = UndoLastSwipe(swipeRepository);
+    getSessionSwipes = GetSessionSwipes(swipeRepository);
     getPassedCoaches = GetPassedCoaches(swipeRepository);
     resetPassedCoaches = ResetPassedCoaches(swipeRepository);
     getSwipeLimits = GetSwipeLimits(swipeRepository);
@@ -414,7 +420,10 @@ class AppDependencies {
     );
     markNotificationRead = MarkNotificationRead(notificationRepository);
 
-    getActiveAds = GetActiveAds(adRepository);
+    getActiveAds = GetActiveAds(
+      adRepository,
+      personalized: personalizedAdInventory,
+    );
     trackAdEvent = TrackAdEvent(adRepository);
 
     reportContent = ReportContent(moderationService);

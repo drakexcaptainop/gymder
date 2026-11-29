@@ -6,9 +6,10 @@ import 'package:flutter/foundation.dart';
 import '../../../core/dependencies.dart';
 import '../../../domain/models/ad.dart';
 import '../../../domain/models/coach.dart';
-import '../../../domain/models/student_profile.dart';
 import '../../../domain/models/swipe.dart';
 import '../../../domain/services/ad_feed_inserter.dart';
+import '../../../domain/services/analytics_service.dart';
+import '../../../domain/services/consent_service.dart';
 import '../student_support.dart';
 
 typedef DiscoveryFeedLoader =
@@ -37,23 +38,29 @@ class DiscoveryController extends ChangeNotifier {
     required this.studentId,
     required this.sessionId,
     this.adFree = false,
+    this.tracking,
+    bool visible = true,
     DiscoveryFeedLoader? loadFeed,
-  }) : _loadFeed = loadFeed;
+  }) : _loadFeed = loadFeed,
+       _active = visible;
 
   final AppDependencies dependencies;
   final String studentId;
   final String sessionId;
   final bool adFree;
+  final TrackingTransparencyService? tracking;
   final DiscoveryFeedLoader? _loadFeed;
   List<FeedItem<RankedCoach>> _feed = [];
   int _index = 0;
-  int _seenCoaches = 0;
   final Set<String> _countedSwipes = {};
   final Set<int> _dismissedSlots = {};
   Stopwatch? _adTime;
-  bool _active = true;
+  Timer? _skipTimer;
+  bool _adUnlocked = false;
+  bool _active;
   bool _disposed = false;
   bool _reloadRequested = false;
+  bool _animatingDecision = false;
   int _loadRevision = 0;
   bool loading = true;
   bool busy = false;
@@ -91,10 +98,17 @@ class DiscoveryController extends ChangeNotifier {
       ? 'Todavía no hay un deslizamiento para deshacer.'
       : null;
 
-  Duration get adViewed => _adTime?.elapsed ?? Duration.zero;
+  static const skipDelay = Duration(seconds: 3);
+
+  bool get canSkipAd => _adUnlocked && currentAd != null;
+
+  Duration get adViewed {
+    final elapsed = _adTime?.elapsed ?? Duration.zero;
+    return _adUnlocked && elapsed < skipDelay ? skipDelay : elapsed;
+  }
 
   Future<void> load() async {
-    if (busy) {
+    if (busy || _animatingDecision) {
       _reloadRequested = true;
       return;
     }
@@ -103,26 +117,44 @@ class DiscoveryController extends ChangeNotifier {
     error = null;
     actionError = null;
     retryAction = null;
-    _adTime?.stop();
+    _pauseAd();
     _notify();
     try {
+      final swipes = await dependencies.getSessionSwipes(
+        studentId: studentId,
+        sessionId: sessionId,
+      );
+      if (_disposed || revision != _loadRevision) return;
+      _countedSwipes.addAll(swipes.map((swipe) => swipe.id));
       final results = await (
         (_loadFeed ?? _buildFeed)(
           studentId: studentId,
           sessionId: sessionId,
           filter: filter,
-          previouslySeenCoaches: _seenCoaches,
+          previouslySeenCoaches: _countedSwipes.length,
         ),
         dependencies.getSwipeLimits(studentId: studentId, sessionId: sessionId),
       ).wait;
       if (_disposed || revision != _loadRevision) return;
       final pendingAd = currentAd;
+      final reloadedAd = results.$1
+          .whereType<AdFeedItem<RankedCoach>>()
+          .where((ad) => ad.feedPosition == pendingAd?.feedPosition)
+          .firstOrNull;
+      final keepPending =
+          pendingAd != null &&
+          (_loadFeed != null || reloadedAd?.ad.id == pendingAd.ad.id);
+      if (!keepPending) {
+        _adTime = null;
+        _adUnlocked = false;
+      }
       limits = results.$2;
       _feed = [
-        ?pendingAd,
+        if (keepPending) pendingAd,
         for (final item in results.$1)
           if (item is! AdFeedItem<RankedCoach> ||
-              !_dismissedSlots.contains(item.feedPosition))
+              (!_dismissedSlots.contains(item.feedPosition) &&
+                  (!keepPending || item.feedPosition > pendingAd.feedPosition)))
             item,
       ];
       _index = 0;
@@ -139,24 +171,29 @@ class DiscoveryController extends ChangeNotifier {
 
   Future<int> count(DiscoveryFilter draft) async {
     final profile = await dependencies.getStudentProfile(studentId);
-    final coaches = await _eligible(draft, profile);
+    final coaches = await dependencies.getDiscoveryFeed(
+      studentId: studentId,
+      sessionId: sessionId,
+      filter: _effectiveFilter(draft, profile?.modality, profile?.radiusKm),
+    );
     return coaches.length;
   }
 
-  Future<List<RankedCoach>> _eligible(
+  DiscoveryFilter _effectiveFilter(
     DiscoveryFilter filter,
-    StudentProfile? profile,
-  ) async {
+    CoachModality? modality,
+    int? radiusKm,
+  ) {
     final useRadius =
         filter.maxDistanceKm == null &&
-        profile != null &&
-        profile.modality != CoachModality.online &&
+        radiusKm != null &&
+        modality != CoachModality.online &&
         filter.modality != CoachModality.online;
-    final effective = !useRadius
+    return !useRadius
         ? filter
         : DiscoveryFilter(
             modality: filter.modality,
-            maxDistanceKm: profile.radiusKm.toDouble().clamp(1.0, 100.0),
+            maxDistanceKm: radiusKm.toDouble().clamp(1.0, 100.0),
             specialties: filter.specialties,
             minPrice: filter.minPrice,
             maxPrice: filter.maxPrice,
@@ -164,18 +201,6 @@ class DiscoveryController extends ChangeNotifier {
             gender: filter.gender,
             language: filter.language,
           );
-    final results = await (
-      dependencies.getDiscoveryFeed(
-        studentId: studentId,
-        sessionId: sessionId,
-        filter: effective,
-      ),
-      dependencies.getPassedCoaches(studentId),
-    ).wait;
-    final passed = results.$2.map((coach) => coach.id).toSet();
-    return results.$1
-        .where((entry) => !passed.contains(entry.coach.id))
-        .toList();
   }
 
   Future<List<FeedItem<RankedCoach>>> _buildFeed({
@@ -184,21 +209,44 @@ class DiscoveryController extends ChangeNotifier {
     DiscoveryFilter filter = const DiscoveryFilter(),
     int previouslySeenCoaches = 0,
   }) async {
-    final data = await (
-      dependencies.getActiveAds(),
-      dependencies.getStudentProfile(studentId),
-    ).wait;
-    final profile = data.$2;
+    final profile = await dependencies.getStudentProfile(studentId);
     preferredRadiusKm =
         profile == null || profile.modality == CoachModality.online
         ? null
         : profile.radiusKm.toDouble().clamp(1.0, 100.0);
-    return dependencies.adFeedInserter.buildFeed(
-      coaches: await _eligible(filter, profile),
-      activeAds: data.$1,
+    return dependencies.getDiscoveryFeed.withAds(
+      studentId: studentId,
+      sessionId: sessionId,
+      filter: _effectiveFilter(filter, profile?.modality, profile?.radiusKm),
       previouslySeenCoaches: previouslySeenCoaches,
-      adFree: adFree || profile?.adFree == true,
+      adFree: adFree,
+      includeDueAd: true,
+      loadAds: () async {
+        final personalized = await _canUsePersonalizedAds();
+        return dependencies.getActiveAds(
+          authorizedProfileId: personalized ? studentId : null,
+        );
+      },
     );
+  }
+
+  Future<bool> _canUsePersonalizedAds() async {
+    final consentService = dependencies.consentService;
+    try {
+      final consent = await consentService.getConsent(studentId);
+      if (consent.personalizedAdsAccepted && tracking != null) {
+        final status = await tracking!.authorizationStatus();
+        if (status != consent.trackingStatus) {
+          await consentService.updateConsent(
+            userId: studentId,
+            trackingStatus: status,
+          );
+        }
+      }
+      return await consentService.canShowPersonalizedAds(studentId);
+    } catch (_) {
+      return false;
+    }
   }
 
   Future<void> applyFilter(DiscoveryFilter draft) {
@@ -230,6 +278,18 @@ class DiscoveryController extends ChangeNotifier {
     if (actionError == null) await load();
   }
 
+  void setAnimatingDecision(bool value) {
+    _animatingDecision = value;
+    _runQueuedReload();
+  }
+
+  void _runQueuedReload() {
+    if (_reloadRequested && !busy && !_animatingDecision && !_disposed) {
+      _reloadRequested = false;
+      unawaited(load());
+    }
+  }
+
   bool canSwipe(SwipeType type) =>
       !loading &&
       !busy &&
@@ -246,7 +306,6 @@ class DiscoveryController extends ChangeNotifier {
         type: type,
         sessionId: sessionId,
       );
-      _seenCoaches++;
       _countedSwipes.add(result.swipe.id);
       limits = result.limits;
       _index++;
@@ -266,7 +325,7 @@ class DiscoveryController extends ChangeNotifier {
       },
     );
     if (undone == null) return false;
-    if (_countedSwipes.remove(undone.id)) _seenCoaches--;
+    _countedSwipes.remove(undone.id);
     // La recarga puede devolver el coach anterior en otro orden por los filtros.
     await load();
     final position = _feed.indexWhere(
@@ -302,10 +361,7 @@ class DiscoveryController extends ChangeNotifier {
       busy = false;
       _notify();
       _beginAdIfVisible();
-      if (_reloadRequested) {
-        _reloadRequested = false;
-        unawaited(load());
-      }
+      _runQueuedReload();
     }
   }
 
@@ -331,11 +387,12 @@ class DiscoveryController extends ChangeNotifier {
   }
 
   void setVisible(bool visible) {
+    if (_active == visible) return;
     _active = visible;
     if (visible) {
       _beginAdIfVisible();
     } else {
-      _adTime?.stop();
+      _pauseAd();
     }
   }
 
@@ -343,23 +400,38 @@ class DiscoveryController extends ChangeNotifier {
     final item = currentAd;
     if (!_active || _disposed || loading || item == null) return;
     if (_adTime == null) {
-      _adTime = Stopwatch()..start();
+      _adTime = Stopwatch();
       _trackAd(item, AdEventType.impression);
-    } else {
-      _adTime!.start();
     }
+    _adTime!.start();
+    if (!_adUnlocked && _skipTimer == null) {
+      _skipTimer = Timer(skipDelay - adViewed, () {
+        _skipTimer = null;
+        _adUnlocked = true;
+        _notify();
+      });
+    }
+  }
+
+  void _pauseAd() {
+    _adTime?.stop();
+    _skipTimer?.cancel();
+    _skipTimer = null;
   }
 
   void clickAd() {
     if (currentAd case final item?) _trackAd(item, AdEventType.click);
   }
 
-  void dismissAd() {
+  void dismissAd({bool gesture = false}) {
     final item = currentAd;
-    if (item == null || loading || _disposed) return;
-    _adTime?.stop();
+    if (item == null || loading || _disposed || (!gesture && !canSkipAd)) {
+      return;
+    }
+    _pauseAd();
     _trackAd(item, AdEventType.skipped);
     _adTime = null;
+    _adUnlocked = false;
     _dismissedSlots.add(item.feedPosition);
     _index++;
     _notify();
@@ -378,13 +450,28 @@ class DiscoveryController extends ChangeNotifier {
         } catch (_) {
           // Ante un fallo de lectura se registra una métrica anónima.
         }
-        await dependencies.trackAdEvent(
-          adId: item.ad.id,
-          type: type,
-          profileId: profileId,
-          viewedSeconds: viewed,
-          feedPosition: item.feedPosition,
-        );
+        await Future.wait([
+          dependencies.trackAdEvent(
+            adId: item.ad.id,
+            type: type,
+            profileId: profileId,
+            viewedSeconds: viewed,
+            feedPosition: item.feedPosition,
+          ),
+          dependencies.analyticsService.track(
+            name: switch (type) {
+              AdEventType.impression => AnalyticsEventName.adImpression,
+              AdEventType.click => AnalyticsEventName.adClick,
+              AdEventType.skipped => AnalyticsEventName.adSkipped,
+            },
+            userId: profileId,
+            properties: {
+              'adId': item.ad.id,
+              'viewedSeconds': viewed,
+              'feedPosition': item.feedPosition,
+            },
+          ),
+        ]);
       }),
     );
   }
@@ -395,7 +482,7 @@ class DiscoveryController extends ChangeNotifier {
 
   @override
   void dispose() {
-    _adTime?.stop();
+    _pauseAd();
     _disposed = true;
     super.dispose();
   }

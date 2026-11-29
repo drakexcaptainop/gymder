@@ -1,13 +1,22 @@
 import '../../domain/models/ad.dart';
 import '../../domain/repositories/ad_repository.dart';
 
+typedef PersonalizedAdInventory = Future<List<Ad>> Function(String studentId);
+
 /// Anuncios vigentes para mostrar en la app.
 class GetActiveAds {
   final AdRepository _repository;
+  final PersonalizedAdInventory? _personalized;
 
-  const GetActiveAds(this._repository);
+  const GetActiveAds(this._repository, {PersonalizedAdInventory? personalized})
+    : _personalized = personalized;
 
-  Future<List<Ad>> call() => _repository.getActiveAds();
+  Future<List<Ad>> call({String? authorizedProfileId}) {
+    if (authorizedProfileId != null && _personalized != null) {
+      return _personalized(authorizedProfileId);
+    }
+    return _repository.getActiveAds();
+  }
 }
 
 /// Registra un evento publicitario: impresión, clic u omitido, con segundos

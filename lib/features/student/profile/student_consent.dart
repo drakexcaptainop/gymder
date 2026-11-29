@@ -11,7 +11,12 @@ import '../../../domain/services/consent_service.dart';
 import '../../../ui/ui.dart';
 import '../student_support.dart';
 
-const _policy = 'demo-1';
+const studentConsentPolicyVersion = '1.0';
+
+String studentConsentKey(
+  String userId, [
+  String version = studentConsentPolicyVersion,
+]) => 'student_consent_${version}_$userId';
 
 class StudentConsentGate extends StatelessWidget {
   const StudentConsentGate({super.key, required this.child});
@@ -27,6 +32,7 @@ class StudentConsentGate extends StatelessWidget {
         user.id,
         context.read<AppDependencies>().consentService,
         context.read<AppPreferences>(),
+        context.read<TrackingTransparencyService?>(),
       )..load(),
       child: _ConsentView(child: child),
     );
@@ -37,22 +43,35 @@ class StudentConsentPage extends StatelessWidget {
   const StudentConsentPage({super.key});
 
   @override
-  Widget build(BuildContext context) => ChangeNotifierProvider(
-    create: (context) => _ConsentController(
-      context.read<SessionController>().user!.id,
-      context.read<AppDependencies>().consentService,
-      context.read<AppPreferences>(),
-    )..load(),
-    child: const _ConsentView(),
-  );
+  Widget build(BuildContext context) {
+    final user = context.watch<SessionController>().user;
+    if (user == null) return const SizedBox.shrink();
+    return ChangeNotifierProvider(
+      key: ValueKey(user.id),
+      create: (context) => _ConsentController(
+        user.id,
+        context.read<AppDependencies>().consentService,
+        context.read<AppPreferences>(),
+        context.read<TrackingTransparencyService?>(),
+      )..load(),
+      child: const _ConsentView(),
+    );
+  }
 }
 
 class _ConsentController extends ChangeNotifier {
-  _ConsentController(this.userId, this.service, this.preferences);
+  _ConsentController(
+    this.userId,
+    this.service,
+    this.preferences,
+    this.tracking,
+  );
 
   final String userId;
   final ConsentService service;
   final AppPreferences preferences;
+  final TrackingTransparencyService? tracking;
+  TrackingAuthorizationStatus? trackingStatus;
   bool data = false;
   bool ads = false;
   bool reviewed = false;
@@ -61,34 +80,41 @@ class _ConsentController extends ChangeNotifier {
   Object? error;
   Object? saveError;
   bool _disposed = false;
+  int _loadRevision = 0;
 
-  String get _key => 'student_consent_${_policy}_$userId';
+  String get _key => studentConsentKey(userId);
 
   Future<void> load() async {
+    final revision = ++_loadRevision;
     loading = true;
     error = null;
     notifyListeners();
     try {
       var stored = await service.getConsent(userId);
-      if (stored.policyVersion != _policy) {
+      if (stored.policyVersion != studentConsentPolicyVersion) {
         final local = await preferences.getString(_key);
+        if (_disposed || revision != _loadRevision) return;
         if (local?.length == 2) {
           stored = await service.updateConsent(
             userId: userId,
-            policyVersion: _policy,
+            policyVersion: studentConsentPolicyVersion,
             dataProcessingAccepted: local![0] == '1',
             personalizedAdsAccepted: local[1] == '1',
           );
         }
       }
-      reviewed = stored.policyVersion == _policy;
+      if (_disposed || revision != _loadRevision) return;
+      reviewed = stored.policyVersion == studentConsentPolicyVersion;
       data = stored.dataProcessingAccepted;
       ads = stored.personalizedAdsAccepted;
+      trackingStatus = stored.trackingStatus;
     } catch (failure) {
-      error = failure;
+      if (revision == _loadRevision) error = failure;
     } finally {
-      loading = false;
-      if (!_disposed) notifyListeners();
+      if (!_disposed && revision == _loadRevision) {
+        loading = false;
+        notifyListeners();
+      }
     }
   }
 
@@ -104,13 +130,19 @@ class _ConsentController extends ChangeNotifier {
     saveError = null;
     notifyListeners();
     try {
+      final status = ads
+          ? await tracking?.authorizationStatus(requestIfUndetermined: true)
+          : null;
+      if (_disposed) return false;
       await service.updateConsent(
         userId: userId,
         dataProcessingAccepted: data,
         personalizedAdsAccepted: ads,
-        policyVersion: _policy,
+        trackingStatus: status,
+        policyVersion: studentConsentPolicyVersion,
       );
       await preferences.setString(_key, '${data ? 1 : 0}${ads ? 1 : 0}');
+      trackingStatus = status ?? trackingStatus;
       reviewed = true;
       return true;
     } catch (failure) {
@@ -209,8 +241,20 @@ class _ConsentView extends StatelessWidget {
                     isLoading: editor.saving,
                     onPressed: () async {
                       final saved = await editor.save();
-                      if (!gate && saved && context.mounted) {
-                        Navigator.of(context).pop();
+                      if (saved && context.mounted) {
+                        context.read<StudentActivity?>()?.changed(
+                          catalog: true,
+                        );
+                        if (editor.ads &&
+                            editor.trackingStatus !=
+                                TrackingAuthorizationStatus.authorized &&
+                            editor.trackingStatus != null) {
+                          AppSnack.show(
+                            context,
+                            'Verás publicidad sin personalizar.',
+                          );
+                        }
+                        if (!gate) Navigator.of(context).pop();
                       }
                     },
                   ),

@@ -12,7 +12,7 @@ class MockConsentService implements ConsentService {
     dataProcessingAccepted: false,
     personalizedAdsAccepted: false,
     trackingStatus: TrackingAuthorizationStatus.notDetermined,
-    policyVersion: '1.0',
+    policyVersion: '',
     updatedAt: _clock().toUtc(),
   );
 

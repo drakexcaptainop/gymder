@@ -21,13 +21,28 @@ class SwipeCard extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => ClipRRect(
-    borderRadius: BorderRadius.circular(AppRadii.swipe),
-    child: ColoredBox(
-      color: AppColors.navy,
-      child: Stack(fit: StackFit.expand, children: [child]),
-    ),
-  );
+  Widget build(BuildContext context) {
+    final radius = BorderRadius.circular(AppRadii.swipe);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: radius,
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.navy.withValues(alpha: .12),
+            blurRadius: 16,
+            offset: const Offset(0, 6),
+          ),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: radius,
+        child: ColoredBox(
+          color: AppColors.navy,
+          child: Stack(fit: StackFit.expand, children: [child]),
+        ),
+      ),
+    );
+  }
 }
 
 const _legibility = IgnorePointer(
@@ -36,7 +51,11 @@ const _legibility = IgnorePointer(
       gradient: LinearGradient(
         begin: Alignment.bottomCenter,
         end: Alignment.topCenter,
-        colors: [AppColors.navy, Color(0xC90B1F3A), Color(0x000B1F3A)],
+        colors: [
+          AppColors.navy,
+          AppColors.photoScrim,
+          AppColors.transparentNavy,
+        ],
         stops: [0, .29, .69],
       ),
     ),
@@ -263,6 +282,7 @@ class DiscoveryAdCard extends StatelessWidget {
     required this.onSkip,
     required this.onReport,
     required this.viewed,
+    required this.skipUnlocked,
     this.enabled = true,
   });
   final AdFeedItem<RankedCoach> item;
@@ -272,6 +292,7 @@ class DiscoveryAdCard extends StatelessWidget {
   final VoidCallback onSkip;
   final VoidCallback onReport;
   final Duration Function() viewed;
+  final bool skipUnlocked;
   final bool enabled;
 
   @override
@@ -362,6 +383,7 @@ class DiscoveryAdCard extends StatelessWidget {
                       viewed: viewed,
                       onSkip: onSkip,
                       enabled: enabled,
+                      unlocked: skipUnlocked,
                     ),
                   ],
                 ),
@@ -379,10 +401,12 @@ class _AdCountdown extends StatefulWidget {
     required this.viewed,
     required this.onSkip,
     required this.enabled,
+    required this.unlocked,
   });
   final Duration Function() viewed;
   final VoidCallback onSkip;
   final bool enabled;
+  final bool unlocked;
 
   @override
   State<_AdCountdown> createState() => _AdCountdownState();
@@ -396,9 +420,9 @@ class _AdCountdownState extends State<_AdCountdown> {
   void initState() {
     super.initState();
     _ticker = Timer.periodic(const Duration(milliseconds: 100), (timer) {
-      final remaining = (3000 - widget.viewed().inMilliseconds).clamp(0, 3000);
+      final remaining = (3000 - widget.viewed().inMilliseconds).clamp(1, 3000);
       if (remaining != _remaining) setState(() => _remaining = remaining);
-      if (remaining == 0) timer.cancel();
+      if (widget.unlocked) timer.cancel();
     });
   }
 
@@ -409,7 +433,7 @@ class _AdCountdownState extends State<_AdCountdown> {
   }
 
   @override
-  Widget build(BuildContext context) => _remaining == 0
+  Widget build(BuildContext context) => widget.unlocked
       ? TextButton(
           onPressed: widget.enabled ? widget.onSkip : null,
           style: TextButton.styleFrom(foregroundColor: AppColors.white),
@@ -424,6 +448,7 @@ class _AdCountdownState extends State<_AdCountdown> {
                 dimension: 18,
                 child: CircularProgressIndicator(
                   value: _remaining / 3000,
+                  semanticsLabel: 'Tiempo para omitir el anuncio',
                   color: AppColors.lime,
                   strokeWidth: 2,
                 ),
