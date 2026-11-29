@@ -191,9 +191,20 @@ class _CoachOnboardingPageState extends State<CoachOnboardingPage> {
                   : null,
               automaticallyImplyLeading: false,
               title: Text(
-                'Paso ${controller.step} de ${CoachOnboardingController.totalSteps} · Borrador guardado',
+                switch (controller.draftSaveStatus) {
+                  DraftSaveStatus.saving =>
+                    'Paso ${controller.step} de ${CoachOnboardingController.totalSteps} · Guardando…',
+                  DraftSaveStatus.saved =>
+                    'Paso ${controller.step} de ${CoachOnboardingController.totalSteps} · Borrador guardado',
+                  DraftSaveStatus.error =>
+                    'Paso ${controller.step} de ${CoachOnboardingController.totalSteps} · Sin guardar localmente',
+                  DraftSaveStatus.idle =>
+                    'Paso ${controller.step} de ${CoachOnboardingController.totalSteps}',
+                },
                 style: AppTypography.secondary.copyWith(
-                  color: AppColors.navy,
+                  color: controller.draftSaveStatus == DraftSaveStatus.error
+                      ? AppColors.errorText
+                      : AppColors.navy,
                   fontWeight: FontWeight.w500,
                 ),
               ),
@@ -267,7 +278,9 @@ class _CoachOnboardingPageState extends State<CoachOnboardingPage> {
                                   child: SecondaryButton(
                                     label: 'Terminar después',
                                     onPressed: _handleSaveForLater,
-                                    enabled: !controller.isSaving,
+                                    enabled:
+                                        !controller.isSaving &&
+                                        !controller.isUploadingMedia,
                                   ),
                                 ),
                                 const SizedBox(width: AppSpacing.md),

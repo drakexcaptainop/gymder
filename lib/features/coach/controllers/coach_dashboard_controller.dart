@@ -1,9 +1,12 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 
 import '../../../application/chat/chat_use_cases.dart';
 import '../../../application/coach_dashboard/coach_dashboard_use_cases.dart';
 import '../../../application/coach_profile/coach_profile_use_cases.dart';
 import '../../../application/contact/contact_use_cases.dart';
+import '../../../core/preferences/app_preferences.dart';
 import '../../../domain/models/coach_dashboard.dart';
 import '../../../domain/models/coach_profile.dart';
 import '../../../domain/models/contact_request.dart';
@@ -23,6 +26,7 @@ class CoachDashboardController extends ChangeNotifier {
   final ResolveContactRequest _resolveContactRequest;
   final FindConversationBetween _findConversation;
   final AnalyticsService _analytics;
+  final AppPreferences? _preferences;
 
   CoachDashboardController({
     String? coachId,
@@ -37,6 +41,7 @@ class CoachDashboardController extends ChangeNotifier {
     required ResolveContactRequest resolveContactRequest,
     required FindConversationBetween findConversation,
     required AnalyticsService analytics,
+    AppPreferences? preferences,
   }) : _coachId = coachId ?? '',
        _displayName = displayName,
        _ensureCoachProfile = ensureCoachProfile,
@@ -47,7 +52,8 @@ class CoachDashboardController extends ChangeNotifier {
        _getInterestedStudents = getInterestedStudents,
        _resolveContactRequest = resolveContactRequest,
        _findConversation = findConversation,
-       _analytics = analytics;
+       _analytics = analytics,
+       _preferences = preferences;
 
   String get coachId => _coachId;
   String? get effectiveProfileId => _profile?.profileId ?? coachProfileId;
@@ -59,6 +65,7 @@ class CoachDashboardController extends ChangeNotifier {
   bool _isLoading = true;
   bool _isLoadingMetrics = false;
   bool _isTogglingVisibility = false;
+  int? _pendingDraftStep;
   String? _errorMessage;
   bool _disposed = false;
 
@@ -70,6 +77,8 @@ class CoachDashboardController extends ChangeNotifier {
   bool get isLoading => _isLoading;
   bool get isLoadingMetrics => _isLoadingMetrics;
   bool get isTogglingVisibility => _isTogglingVisibility;
+  bool get hasPendingOnboardingDraft => _pendingDraftStep != null;
+  int? get pendingDraftStep => _pendingDraftStep;
   String? get errorMessage => _errorMessage;
 
   String get firstName {
@@ -104,6 +113,7 @@ class CoachDashboardController extends ChangeNotifier {
       _metrics = results[1] as CoachDashboardMetrics;
       final allInterested = results[2] as List<InterestedStudent>;
       _recentInterested = allInterested.take(3).toList(growable: false);
+      _pendingDraftStep = await _readPendingDraftStep();
     } catch (_) {
       _errorMessage = 'No pudimos cargar tu panel. Intenta nuevamente.';
     } finally {
@@ -175,6 +185,20 @@ class CoachDashboardController extends ChangeNotifier {
       status: ContactRequestStatus.declined,
     );
     await load();
+  }
+
+  Future<int?> _readPendingDraftStep() async {
+    final prefs = _preferences;
+    final pid = effectiveProfileId;
+    if (prefs == null || pid == null || pid.isEmpty) return null;
+    try {
+      final raw = await prefs.getString(PrefKeys.coachOnboardingDraftFor(pid));
+      if (raw == null || raw.trim().isEmpty) return null;
+      final decoded = jsonDecode(raw) as Map<String, dynamic>;
+      return ((decoded['step'] as num?)?.toInt() ?? 1).clamp(1, 5);
+    } catch (_) {
+      return null;
+    }
   }
 
   void _safeNotify() {

@@ -60,4 +60,8 @@ abstract final class PrefKeys {
   static const notificationsEnabled = 'notifications_enabled';
   static const messagePrivacy = 'message_privacy';
   static const coachOnboardingDraft = 'coach_onboarding_draft';
+
+  /// Clave de borrador de onboarding aislada por cuenta de coach (`profiles.id`).
+  static String coachOnboardingDraftFor(String profileId) =>
+      '${coachOnboardingDraft}_$profileId';
 }

@@ -15,6 +15,7 @@ import '../widgets/daily_interest_bar_chart.dart';
 import '../widgets/interested_student_sheet.dart';
 import '../widgets/segmented_selector.dart';
 import 'coach_interested_tab.dart';
+import 'coach_onboarding_page.dart';
 import 'coach_profile_review_page.dart';
 
 /// Pestaña Panel del coach (§8.1).
@@ -68,6 +69,7 @@ class _CoachDashboardTabState extends State<CoachDashboardTab> {
       resolveContactRequest: deps.resolveContactRequest,
       findConversation: deps.findConversationBetween,
       analytics: deps.analyticsService,
+      preferences: widget.preferences ?? deps.preferences,
     );
     _controller.load();
   }
@@ -112,6 +114,21 @@ class _CoachDashboardTabState extends State<CoachDashboardTab> {
         ),
       ),
     );
+  }
+
+  Future<void> _resumeOnboardingDraft() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (routeContext) => CoachOnboardingPage(
+          coachId: _controller.coachId,
+          profileId: _controller.effectiveProfileId,
+          displayName: _controller.profile?.publicName ?? widget.displayName,
+          preferences: widget.preferences,
+          onCompleted: () => Navigator.of(routeContext).maybePop(),
+        ),
+      ),
+    );
+    if (mounted) await _controller.load();
   }
 
   Future<void> _openReviewScreen() async {
@@ -210,6 +227,33 @@ class _CoachDashboardTabState extends State<CoachDashboardTab> {
                     const SizedBox(height: AppSpacing.xs),
                     const Text('Panel', style: AppTypography.title),
                     const SizedBox(height: AppSpacing.lg),
+                    if (controller.hasPendingOnboardingDraft) ...[
+                      AppCard(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Text(
+                              'Tienes un registro sin terminar (paso ${controller.pendingDraftStep} de 5)',
+                              style: AppTypography.body.copyWith(
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            const SizedBox(height: AppSpacing.xs),
+                            const Text(
+                              'Retoma exactamente donde lo dejaste con todos tus datos guardados.',
+                              style: AppTypography.secondary,
+                            ),
+                            const SizedBox(height: AppSpacing.md),
+                            PrimaryButton(
+                              label: 'Continuar registro',
+                              icon: LucideIcons.arrowRight,
+                              onPressed: _resumeOnboardingDraft,
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.lg),
+                    ],
                     if (isHidden) ...[
                       _HiddenProfileBanner(
                         profile: profile,

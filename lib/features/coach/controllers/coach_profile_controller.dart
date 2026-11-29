@@ -622,6 +622,9 @@ class CoachProfileController extends ChangeNotifier {
       _reviews = const [];
       _authUser = null;
       try {
+        await _preferences.remove(
+          PrefKeys.coachOnboardingDraftFor(coachProfileId),
+        );
         await _preferences.remove(PrefKeys.coachOnboardingDraft);
       } catch (_) {
         // Ignora fallo de limpieza local de preferencias.
