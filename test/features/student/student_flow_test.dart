@@ -17,6 +17,8 @@ import 'package:gymder/domain/models/student_profile.dart';
 import 'package:gymder/domain/models/swipe.dart';
 import 'package:gymder/domain/services/ad_feed_inserter.dart';
 import 'package:gymder/features/student/discovery/discovery_page.dart';
+import 'package:gymder/features/student/coach/student_plan_detail.dart';
+import 'package:gymder/features/student/student_actions.dart';
 import 'package:gymder/features/student/student_support.dart';
 import 'package:gymder/infrastructure/auth/mock_auth_repository.dart';
 import 'package:gymder/ui/ui.dart';
@@ -50,6 +52,48 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 1));
   }
+
+  test(
+    'una consulta posterior conserva el borrador de la solicitud pendiente',
+    () async {
+      const studentId = 'consulta-previa';
+      final activity = StudentActivity();
+      addTearDown(activity.dispose);
+      final coaches = await dependencies.getDiscoveryCoaches();
+      final plan = (await Future.wait([
+        for (final coach in coaches.where((coach) => !coach.openMessages))
+          dependencies.getCoachPlans(coach.id),
+      ])).expand((plans) => plans).first;
+      final pending = await dependencies.requestContact(
+        studentId: studentId,
+        coachId: plan.coachId,
+      );
+      final controller = StudentPlanController(
+        dependencies,
+        studentId,
+        activity,
+        plan.id,
+      );
+      addTearDown(controller.dispose);
+      String? confirmation;
+      await controller.load();
+      await controller.inquire(
+        open: (_) => fail('La solicitud sigue pendiente'),
+        showMessage: (message) => confirmation = message,
+      );
+      expect(confirmation, contains('Consulta guardada'));
+      final draft = await readPendingPlanDraft(dependencies, pending.id);
+      expect(draft?.title, plan.title);
+      expect(draft?.draft, contains(plan.title));
+      expect(
+        await dependencies.getSessionSwipes(
+          studentId: studentId,
+          sessionId: activity.sessionId,
+        ),
+        isEmpty,
+      );
+    },
+  );
 
   testWidgets(
     'login de estudiante, onboarding, consentimiento y tutorial llevan a Descubrir',

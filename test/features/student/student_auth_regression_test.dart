@@ -178,7 +178,7 @@ void main() {
         expect(chat.profileId, user.id);
         expect(find.text(coach.name), findsOneWidget);
         final plans = await tester.runAsync(() => deps.getCoachPlans(coach.id));
-        final plan = plans!.first;
+        final plan = plans!.firstWhere((plan) => plan.isPopular);
         router.pop();
         await tester.pumpAndSettle();
         unawaited(
@@ -188,6 +188,18 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
+        expect(
+          tester
+              .widget<AppCard>(
+                find.byWidgetPredicate(
+                  (widget) =>
+                      widget is AppCard &&
+                      widget.backgroundColor == AppColors.navy,
+                ),
+              )
+              .backgroundColor,
+          AppColors.navy,
+        );
         await tester.tap(find.text('Consultar este plan'));
         await tester.pumpAndSettle();
         final planChat = tester.widget<ChatPage>(find.byType(ChatPage));
@@ -348,6 +360,14 @@ void main() {
 
       expect(find.byType(DiscoveryAdCard), findsNothing);
       expect(find.byType(DiscoveryCoachCard), findsOneWidget);
+      final tooltips = tester.widgetList<Tooltip>(find.byType(Tooltip));
+      expect(
+        tooltips.map((tooltip) => tooltip.message),
+        containsAll([
+          startsWith('Deshacer. 1 por sesión'),
+          'Super interés. 1 por día',
+        ]),
+      );
 
       final events = adsRepo.trackedEvents.skip(beforeEvents).toList();
       final skipped = events.where((e) => e.type == AdEventType.skipped);
@@ -462,6 +482,7 @@ void main() {
         await tester.tap(find.byType(Checkbox));
         await tap('Continuar');
         expect(find.text('Verifica tu correo'), findsOneWidget);
+        expect(find.text('Demo: usa el código 123456.'), findsNothing);
         await tester.tap(find.byTooltip('Volver'));
         await tester.pumpAndSettle();
         await tester.enterText(find.byType(TextField).at(0), 'Ana Gutiérrez');

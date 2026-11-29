@@ -221,6 +221,38 @@ void main() {
     await controller.load();
     expect(coachId(controller.current), isNot(first));
   });
+
+  test(
+    'un anuncio no registra impresión hasta que Descubrir esté visible',
+    () async {
+      final dependencies = AppDependencies.forTesting();
+      final controller = DiscoveryController(
+        dependencies: dependencies,
+        studentId: 'student-visibility',
+        sessionId: 'visibility',
+        visible: false,
+        loadFeed:
+            ({
+              required studentId,
+              required sessionId,
+              filter = const DiscoveryFilter(),
+              previouslySeenCoaches = 0,
+            }) async => [
+              const AdFeedItem(
+                ad: AdFeedInserter.defaultHouseAd,
+                feedPosition: 7,
+              ),
+            ],
+      );
+      addTearDown(controller.dispose);
+      await controller.load();
+      expect(await dependencies.analyticsService.getTrackedEvents(), isEmpty);
+      controller.setVisible(true);
+      await Future<void>.value();
+      final events = await dependencies.analyticsService.getTrackedEvents();
+      expect(events.single.name, AnalyticsEventName.adImpression);
+    },
+  );
 }
 
 class _TrackingPermission implements TrackingTransparencyService {
