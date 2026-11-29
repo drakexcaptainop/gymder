@@ -200,6 +200,29 @@ class _CoachProfileTabState extends State<CoachProfileTab> {
     );
   }
 
+  CoachProfile _buildLivePreviewProfile(CoachProfile saved) {
+    if (!_hydrated) return saved;
+    final trimmedName = _nameCtrl.text.trim();
+    final trimmedCity = _cityCtrl.text.trim();
+    final trimmedZone = _zoneCtrl.text.trim();
+    final trimmedSchedule = _scheduleCtrl.text.trim();
+    final parsedExp = int.tryParse(_expCtrl.text.trim());
+    final parsedPrice = double.tryParse(_priceCtrl.text.trim());
+    return saved.copyWith(
+      publicName: trimmedName.isNotEmpty ? trimmedName : saved.publicName,
+      bio: _bioCtrl.text.trim(),
+      city: trimmedCity.isNotEmpty ? trimmedCity : saved.city,
+      experienceYears: parsedExp ?? saved.experienceYears,
+      zone: trimmedZone.isNotEmpty ? trimmedZone : saved.zone,
+      schedule: trimmedSchedule.isNotEmpty ? trimmedSchedule : saved.schedule,
+      startingPrice: parsedPrice ?? saved.startingPrice,
+      modality: _modality,
+      languages: List.of(_languages),
+      specialties: List.of(_specialties),
+      certifications: List.of(_certifications),
+    );
+  }
+
   Future<void> _openStudentPreview() async {
     final p = _controller.profile;
     if (p == null) return;
@@ -207,7 +230,7 @@ class _CoachProfileTabState extends State<CoachProfileTab> {
       adaptivePageRoute<void>(
         context,
         (_) => CoachStudentPreviewPage(
-          profile: p,
+          profile: _buildLivePreviewProfile(p),
           plans: _controller.plans,
           reviews: _controller.reviews,
           rating: _controller.rating,
@@ -691,7 +714,7 @@ class _CoachProfileTabState extends State<CoachProfileTab> {
                     const SizedBox(height: AppSpacing.md),
                   ],
                   _MiniSwipeCardPreview(
-                    profile: profile,
+                    profile: _buildLivePreviewProfile(profile),
                     onTap: _openStudentPreview,
                   ),
                   const SizedBox(height: AppSpacing.lg),
@@ -771,6 +794,7 @@ class _CoachProfileTabState extends State<CoachProfileTab> {
             label: 'Nombre público',
             controller: _nameCtrl,
             enabled: !controller.isSaving,
+            onChanged: (_) => setState(() {}),
           ),
           const SizedBox(height: AppSpacing.md),
           AppTextField(
