@@ -30,22 +30,25 @@ class CoachPhotoBox extends StatelessWidget {
     final placeholder = Container(
       color: const Color(0xFF33496A),
       alignment: Alignment.center,
-      padding: const EdgeInsets.all(AppSpacing.sm),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Icon(LucideIcons.image, color: AppColors.white, size: 22),
-          if (fallbackLabel != null && fallbackLabel!.isNotEmpty) ...[
-            const SizedBox(height: AppSpacing.xs),
-            Text(
-              fallbackLabel!,
-              style: AppTypography.label.copyWith(color: AppColors.white),
-              textAlign: TextAlign.center,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-            ),
+      padding: const EdgeInsets.all(AppSpacing.xs),
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(LucideIcons.image, color: AppColors.white, size: 22),
+            if (fallbackLabel != null && fallbackLabel!.isNotEmpty) ...[
+              const SizedBox(height: AppSpacing.xs),
+              Text(
+                fallbackLabel!,
+                style: AppTypography.label.copyWith(color: AppColors.white),
+                textAlign: TextAlign.center,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ],
           ],
-        ],
+        ),
       ),
     );
 

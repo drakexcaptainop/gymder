@@ -629,11 +629,13 @@ class _CoachProfileTabState extends State<CoachProfileTab> {
                   AppSpacing.xl,
                 ),
                 children: [
-                  Row(
+                  Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: AppSpacing.md,
+                    runSpacing: AppSpacing.sm,
                     children: [
-                      const Expanded(
-                        child: Text('Mi perfil', style: AppTypography.title),
-                      ),
+                      const Text('Mi perfil', style: AppTypography.title),
                       SecondaryButton(
                         label: 'Ver como estudiante',
                         icon: LucideIcons.eye,
@@ -1128,8 +1130,11 @@ class _CoachProfileTabState extends State<CoachProfileTab> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: AppSpacing.sm,
+            runSpacing: AppSpacing.xs,
             children: [
               const Text('Planes', style: AppTypography.section),
               Text(
@@ -1322,14 +1327,18 @@ class _CoachProfileTabState extends State<CoachProfileTab> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text(
-                          r.studentName,
-                          style: AppTypography.body.copyWith(
-                            fontWeight: FontWeight.w600,
+                        Expanded(
+                          child: Text(
+                            r.studentName,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppTypography.body.copyWith(
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
                         ),
+                        const SizedBox(width: AppSpacing.sm),
                         RatingStars(rating: r.rating.toDouble(), compact: true),
                       ],
                     ),

@@ -418,32 +418,7 @@ class _CoachDashboardTabState extends State<CoachDashboardTab> {
                         ),
                       )
                     else if (metrics != null) ...[
-                      GridView.count(
-                        shrinkWrap: true,
-                        physics: const NeverScrollableScrollPhysics(),
-                        crossAxisCount: 2,
-                        crossAxisSpacing: AppSpacing.md,
-                        mainAxisSpacing: AppSpacing.md,
-                        childAspectRatio: 1.48,
-                        children: [
-                          _MetricCard(
-                            label: 'Visitas al perfil',
-                            metric: metrics.profileViews,
-                          ),
-                          _MetricCard(
-                            label: '"Me interesa"',
-                            metric: metrics.interestsReceived,
-                          ),
-                          _MetricCard(
-                            label: 'Matches',
-                            metric: metrics.matches,
-                          ),
-                          _MetricCard(
-                            label: 'Consultas de planes',
-                            metric: metrics.planInquiries,
-                          ),
-                        ],
-                      ),
+                      _MetricsGrid(metrics: metrics),
                       const SizedBox(height: AppSpacing.lg),
                       AppCard(
                         child: Column(
@@ -577,6 +552,66 @@ class _HiddenProfileBanner extends StatelessWidget {
   }
 }
 
+class _MetricsGrid extends StatelessWidget {
+  const _MetricsGrid({required this.metrics});
+
+  final CoachDashboardMetrics metrics;
+
+  @override
+  Widget build(BuildContext context) {
+    final cards = [
+      _MetricCard(label: 'Visitas al perfil', metric: metrics.profileViews),
+      _MetricCard(label: '"Me interesa"', metric: metrics.interestsReceived),
+      _MetricCard(label: 'Matches', metric: metrics.matches),
+      _MetricCard(label: 'Consultas de planes', metric: metrics.planInquiries),
+    ];
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final scaledFont = MediaQuery.textScalerOf(context).scale(14);
+        final useSingleColumn =
+            constraints.maxWidth < 330 || scaledFont >= 18.5;
+        if (useSingleColumn) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (var i = 0; i < cards.length; i++) ...[
+                if (i > 0) const SizedBox(height: AppSpacing.md),
+                cards[i],
+              ],
+            ],
+          );
+        }
+        return Column(
+          children: [
+            IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(child: cards[0]),
+                  const SizedBox(width: AppSpacing.md),
+                  Expanded(child: cards[1]),
+                ],
+              ),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(child: cards[2]),
+                  const SizedBox(width: AppSpacing.md),
+                  Expanded(child: cards[3]),
+                ],
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
 class _MetricCard extends StatelessWidget {
   const _MetricCard({required this.label, required this.metric});
 
@@ -594,30 +629,36 @@ class _MetricCard extends StatelessWidget {
       padding: const EdgeInsets.all(14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        mainAxisSize: MainAxisSize.min,
         children: [
           Text(
             label,
             style: AppTypography.secondary.copyWith(fontSize: 12),
-            maxLines: 1,
+            maxLines: 2,
             overflow: TextOverflow.ellipsis,
           ),
+          const SizedBox(height: AppSpacing.xs),
           Text(
             '${metric.currentValue}',
             style: AppTypography.title.copyWith(fontSize: 24),
           ),
+          const SizedBox(height: AppSpacing.xs),
           Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(
-                isNegative ? LucideIcons.trendingDown : LucideIcons.trendingUp,
-                size: 13,
-                color: isNegative ? AppColors.errorText : AppColors.navy,
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: Icon(
+                  isNegative ? LucideIcons.trendingDown : LucideIcons.trendingUp,
+                  size: 13,
+                  color: isNegative ? AppColors.errorText : AppColors.navy,
+                ),
               ),
               const SizedBox(width: 4),
               Expanded(
                 child: Text(
                   deltaText,
-                  maxLines: 1,
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: AppTypography.label.copyWith(
                     fontSize: 11,
