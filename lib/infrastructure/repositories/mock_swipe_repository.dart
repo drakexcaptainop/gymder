@@ -232,7 +232,9 @@ class MockSwipeRepository implements SwipeRepository {
     return _entries
         .where(
           (e) =>
-              e.swipe.studentId == studentId && e.swipe.sessionId == sessionId,
+              e.swipe.studentId == studentId &&
+              (e.swipe.sessionId == sessionId ||
+                  e.swipe.type != SwipeType.pass),
         )
         .map((e) => e.swipe.coachId)
         .toSet();
@@ -247,10 +249,9 @@ class MockSwipeRepository implements SwipeRepository {
       latestByCoach[entry.swipe.coachId] = entry.swipe;
     }
 
-    final passedSwipes = latestByCoach.values
-        .where((s) => s.type == SwipeType.pass)
-        .toList()
-      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    final passedSwipes =
+        latestByCoach.values.where((s) => s.type == SwipeType.pass).toList()
+          ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
 
     final result = <Coach>[];
     for (final swipe in passedSwipes) {

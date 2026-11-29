@@ -34,7 +34,7 @@ abstract class SwipeRepository {
     required String sessionId,
   });
 
-  /// IDs de coaches ya vistos por [studentId] en [sessionId] (para excluirlos del feed).
+  /// IDs vistos en [sessionId] más los intereses de sesiones anteriores.
   Future<Set<String>> getSeenCoachIds({
     required String studentId,
     required String sessionId,
