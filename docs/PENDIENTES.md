@@ -1,6 +1,6 @@
 # Its Gymtastic · Lo que falta por hacer
 
-Estado al 28 de noviembre de 2026. Este documento separa lo que ya está, lo que está en curso y lo que sigue pendiente, para que quien continúe (persona o agente) no tenga que reconstruirlo.
+Estado al 28 de noviembre de 2026, rama `app/entrega`. Este documento separa lo que ya está, lo que está en curso y lo que sigue pendiente, para que quien continúe (persona o agente) no tenga que reconstruirlo.
 
 ## 1. Estado actual
 
@@ -13,23 +13,27 @@ Estado al 28 de noviembre de 2026. Este documento separa lo que ya está, lo que
 | App del estudiante (Descubrir, filtros, perfil de coach, planes, favoritos, match, ajustes) | Hecho. |
 | App del coach (onboarding, Panel, Interesados, Mi perfil con planes) y Mensajes | Hecho. |
 | Preparación de iOS (`Info.plist`, entitlements, privacidad, lanzamiento) | Configurada, **sin compilar** (ver sección 5). |
-| Integración, `flutter analyze` y tests | Rama `app/final`: 265 tests en verde, análisis limpio. |
-| Revisión cruzada de código | Hecha: 7 críticos, 30 importantes, 17 menores (`docs/REVISION_COACH.md`, `docs/REVISION_ESTUDIANTE.md`). |
+| Integración, `flutter analyze` y tests | Rama `app/entrega`: 344 tests en verde, análisis sin incidencias. |
+| Revisión cruzada de código | Hecha: 7 críticos, 30 importantes y 17 menores (`docs/REVISION_COACH.md`, `docs/REVISION_ESTUDIANTE.md`). **Todos los críticos están corregidos**; cada hallazgo lleva su estado y commit en esos informes. |
 
-## 2. En curso (ronda de correcciones)
+## 2. Qué quedó de la revisión
 
-Cada agente corrige en su propio worktree lo que el otro encontró en su parte. Al terminar hay que integrar.
+Cada hallazgo corregido tiene su test de regresión. Lo que sigue abierto depende de un backend real o de un dispositivo:
 
-- `arreglos-estudiante`: críticos C1–C5 e importantes I1–I13 de `REVISION_ESTUDIANTE.md` (chat del estudiante con identidad real, anuncio que se salta la cuenta regresiva, callback `itsgymtastic://auth/callback`, puente ATT, reaparición de coaches ya vistos, eventos de anuncios a analítica, etc.).
-- `arreglos-coach`: críticos C1–C2 e importantes I1–I17 de `REVISION_COACH.md` (ficha propia por cada coach registrado, autorización por participante en el chat, bloqueo en ambos sentidos, eliminar cuenta que retire el perfil público, "mensajes abiertos", borrador del onboarding, desbordes a 320 px, etc.).
+- **Partes remotas de I10 e I13 (estudiante):** privacidad, notificaciones y eliminación de cuenta del lado del servidor.
+- **I15 (coach):** las migraciones SQLite no soportan las reglas nuevas del catálogo ni los datos del chat; hay que rehacerlas para Postgres.
+- **I17 (coach):** `AppDependencies.withPorts` ya permite inyectar puertos, pero la composición por defecto sigue siendo de mocks.
+- **Autorización por participante en el chat (C2):** está corregida en el mock; hay que replicar la misma regla en las políticas RLS de Supabase.
+- **Adaptadores reales** de OAuth, recuperación de contraseña, chat directo, publicidad y notificaciones push (hoy son seams con mock).
+- **ATT:** el puente existe, pero su diálogo solo se puede validar en un iPhone.
+- **URL legales** (Términos y Privacidad): falta publicarlas.
 
-## 3. Pendiente al integrar (no lo hace ningún agente)
+## 3. Deuda técnica conocida de la integración
 
-1. Juntar `arreglos-estudiante` y `arreglos-coach` sobre `app/revisado` y resolver conflictos (se espera `pubspec.lock`).
-2. **Cablear en `lib/app/app_router.dart` la identidad del coach**: pasar `coachId` y `profileId` de la sesión a `CoachOnboardingPage`, `CoachDashboardTab`, `CoachInterestedTab`, `CoachProfileTab`, `MessagesTab` y `ChatPage` del rol coach, con las firmas que reporte `arreglos-coach`.
-3. Verificar: `flutter analyze` sin incidencias y `flutter test` en verde.
-4. Revisar a mano en un simulador o navegador los flujos completos: registro → onboarding → swipe con anuncio → match → chat, para estudiante y para coach.
-5. Abrir el PR hacia `main` (aún **no existe**). Nada se ha subido al remoto desde las ramas nuevas.
+1. **Dos caminos para abrir un chat directo:** el estudiante usa `openStudentConversation` (agregado en la rama del estudiante) y el dominio del coach expone `openDirectConversation` con `ConversationOrigin`. Hacen lo mismo con reglas parecidas; hay que unificarlos en uno antes de conectar Supabase.
+2. **Identidad del coach:** el router ya pasa `profileId` y nombre de la sesión a todas las pantallas del coach, y cada una resuelve o crea su propia ficha. Los IDs del seed (Carlos Mendoza) quedan solo como respaldo para demos y tests.
+3. **Verificación manual pendiente:** los 344 tests y el análisis estático pasan, pero **nadie ha recorrido la app completa a mano** en un simulador o navegador (registro, onboarding, swipe con anuncio, match, chat, en ambos roles). Hacerlo antes de dar la entrega por buena.
+4. **PR:** al momento de escribir esto la rama no se ha subido ni hay PR abierto.
 
 ## 4. Pendiente para conectar Supabase
 
