@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import '../../../application/coach/coach_use_cases.dart';
@@ -18,14 +20,17 @@ import '../../messages/utils/media_picker_helper.dart';
 
 /// Controlador del editor "Mi perfil" del coach (§8.4).
 class CoachProfileController extends ChangeNotifier {
-  final String coachId;
+  String _coachId;
   final String coachProfileId;
+  final String? _displayName;
+  final EnsureCoachProfile? _ensureCoachProfile;
   final GetCoachProfile _getCoachProfile;
   final UpdateCoachProfile _updateCoachProfile;
   final ReorderCoachGallery _reorderCoachGallery;
   final SetCoachPaused _setCoachPaused;
   final SetCoachVisibility _setCoachVisibility;
   final SubmitCoachVerification _submitCoachVerification;
+  final DeleteCoachAccountData? _deleteCoachAccountData;
   final GetCoachDetail _getCoachDetail;
   final GetAllCoachPlans _getAllCoachPlans;
   final CreateCoachPlan _createCoachPlan;
@@ -41,16 +46,20 @@ class CoachProfileController extends ChangeNotifier {
   final AnalyticsService _analyticsService;
   final AuthRepository _authRepository;
   final AppPreferences _preferences;
+  StreamSubscription<String>? _profileChangeSub;
 
   CoachProfileController({
-    required this.coachId,
+    String? coachId,
     required this.coachProfileId,
+    String? displayName,
+    EnsureCoachProfile? ensureCoachProfile,
     required GetCoachProfile getCoachProfile,
     required UpdateCoachProfile updateCoachProfile,
     required ReorderCoachGallery reorderCoachGallery,
     required SetCoachPaused setCoachPaused,
     required SetCoachVisibility setCoachVisibility,
     required SubmitCoachVerification submitCoachVerification,
+    DeleteCoachAccountData? deleteCoachAccountData,
     required GetCoachDetail getCoachDetail,
     required GetAllCoachPlans getAllCoachPlans,
     required CreateCoachPlan createCoachPlan,
@@ -66,12 +75,17 @@ class CoachProfileController extends ChangeNotifier {
     required AnalyticsService analyticsService,
     required AuthRepository authRepository,
     required AppPreferences preferences,
-  }) : _getCoachProfile = getCoachProfile,
+    Stream<String>? onProfileChanged,
+  }) : _coachId = coachId ?? '',
+       _displayName = displayName,
+       _ensureCoachProfile = ensureCoachProfile,
+       _getCoachProfile = getCoachProfile,
        _updateCoachProfile = updateCoachProfile,
        _reorderCoachGallery = reorderCoachGallery,
        _setCoachPaused = setCoachPaused,
        _setCoachVisibility = setCoachVisibility,
        _submitCoachVerification = submitCoachVerification,
+       _deleteCoachAccountData = deleteCoachAccountData,
        _getCoachDetail = getCoachDetail,
        _getAllCoachPlans = getAllCoachPlans,
        _createCoachPlan = createCoachPlan,
@@ -86,7 +100,20 @@ class CoachProfileController extends ChangeNotifier {
        _pushService = pushService,
        _analyticsService = analyticsService,
        _authRepository = authRepository,
-       _preferences = preferences;
+       _preferences = preferences {
+    if (onProfileChanged != null) {
+      _profileChangeSub = onProfileChanged.listen((changedCoachId) {
+        if (!_disposed &&
+            !_isSaving &&
+            _coachId.isNotEmpty &&
+            changedCoachId == _coachId) {
+          unawaited(_refreshProfileSilently());
+        }
+      });
+    }
+  }
+
+  String get coachId => _coachId;
 
   CoachProfile? _profile;
   Coach? _coachDetail;
@@ -115,28 +142,46 @@ class CoachProfileController extends ChangeNotifier {
   double get rating => _coachDetail?.rating ?? 0;
   int get reviewsCount => _coachDetail?.reviewsCount ?? _reviews.length;
 
+  Future<String> _resolveCoachId(AppUser? currentUser) async {
+    if (_coachId.isNotEmpty) return _coachId;
+    if (_ensureCoachProfile != null) {
+      final name = (_displayName != null && _displayName.trim().isNotEmpty)
+          ? _displayName.trim()
+          : (currentUser?.name.trim().isNotEmpty == true
+                ? currentUser!.name.trim()
+                : 'Coach');
+      _coachId = await _ensureCoachProfile(
+        profileId: coachProfileId,
+        displayName: name,
+        city: currentUser?.city,
+      );
+    }
+    return _coachId;
+  }
+
   Future<void> load() async {
     _isLoading = true;
     _errorMessage = null;
     _safeNotify();
     try {
+      final currentUser = await _authRepository.currentUser;
+      final resolvedCoachId = await _resolveCoachId(currentUser);
       final results = await Future.wait([
-        _getCoachProfile(coachId),
-        _getCoachDetail(coachId),
-        _getAllCoachPlans(coachId),
-        _getCoachReviews(coachId),
+        _getCoachProfile(resolvedCoachId),
+        _getCoachDetail(resolvedCoachId),
+        _getAllCoachPlans(resolvedCoachId),
+        _getCoachReviews(resolvedCoachId),
         _preferences.getBool(
           PrefKeys.notificationsEnabled,
           defaultValue: true,
         ),
-        _authRepository.currentUser,
       ]);
       _profile = results[0] as CoachProfile?;
       _coachDetail = results[1] as Coach?;
       _plans = results[2] as List<Plan>;
       _reviews = results[3] as List<Review>;
       _notificationsEnabled = results[4] as bool;
-      _authUser = results[5] as AppUser?;
+      _authUser = currentUser;
       if (_profile == null) {
         _errorMessage = 'No encontramos la ficha de tu perfil.';
       }
@@ -148,6 +193,28 @@ class CoachProfileController extends ChangeNotifier {
     }
   }
 
+  Future<void> _refreshProfileSilently() async {
+    try {
+      final latest = await _getCoachProfile(_coachId);
+      if (_disposed || latest == null) return;
+      _profile = latest;
+      _coachDetail = await _getCoachDetail(_coachId);
+      _safeNotify();
+    } catch (_) {}
+  }
+
+  /// Obtiene la versión más reciente del perfil antes de mutar una sección
+  /// específica para no sobrescribir cambios hechos desde otra pestaña (I9).
+  Future<CoachProfile?> _latestProfileForPatch() async {
+    final current = _profile;
+    if (current == null) return null;
+    try {
+      return await _getCoachProfile(coachId) ?? current;
+    } catch (_) {
+      return current;
+    }
+  }
+
   Future<String?> savePublicData({
     required String publicName,
     required String bio,
@@ -155,13 +222,14 @@ class CoachProfileController extends ChangeNotifier {
     required int experienceYears,
     required List<String> languages,
   }) async {
-    final current = _profile;
-    if (current == null) return 'Perfil no disponible.';
+    if (_profile == null) return 'Perfil no disponible.';
     _isSaving = true;
     _safeNotify();
     try {
+      final base = await _latestProfileForPatch();
+      if (base == null) return 'Perfil no disponible.';
       _profile = await _updateCoachProfile(
-        current.copyWith(
+        base.copyWith(
           publicName: publicName,
           bio: bio,
           city: city,
@@ -169,7 +237,7 @@ class CoachProfileController extends ChangeNotifier {
           languages: languages,
         ),
       );
-      _coachDetail = await _getCoachDetail(coachId);
+      await _refreshCoachDetailBestEffort();
       return null;
     } on ArgumentError catch (e) {
       return e.message?.toString() ?? 'Verifica los datos ingresados.';
@@ -182,8 +250,7 @@ class CoachProfileController extends ChangeNotifier {
   }
 
   Future<String?> uploadAvatar(PickedMediaFile file) async {
-    final current = _profile;
-    if (current == null) return 'Perfil no disponible.';
+    if (_profile == null) return 'Perfil no disponible.';
     _isSaving = true;
     _safeNotify();
     try {
@@ -194,8 +261,10 @@ class CoachProfileController extends ChangeNotifier {
         bytes: file.bytes,
         folder: 'avatars',
       );
+      final base = await _latestProfileForPatch();
+      if (base == null) return 'Perfil no disponible.';
       _profile = await _updateCoachProfile(
-        current.copyWith(avatarUrl: upload.url),
+        base.copyWith(avatarUrl: upload.url),
       );
       return null;
     } catch (_) {
@@ -222,10 +291,12 @@ class CoachProfileController extends ChangeNotifier {
         bytes: file.bytes,
         folder: 'coach-gallery',
       );
+      final base = await _latestProfileForPatch();
+      if (base == null) return 'Perfil no disponible.';
       _profile = await _updateCoachProfile(
-        current.copyWith(gallery: [...current.gallery, upload.url]),
+        base.copyWith(gallery: [...base.gallery, upload.url]),
       );
-      _coachDetail = await _getCoachDetail(coachId);
+      await _refreshCoachDetailBestEffort();
       return null;
     } catch (_) {
       return 'No pudimos subir la foto.';
@@ -243,9 +314,11 @@ class CoachProfileController extends ChangeNotifier {
     _isSaving = true;
     _safeNotify();
     try {
-      final next = List<String>.of(current.gallery)..removeAt(index);
-      _profile = await _updateCoachProfile(current.copyWith(gallery: next));
-      _coachDetail = await _getCoachDetail(coachId);
+      final base = await _latestProfileForPatch();
+      if (base == null || index >= base.gallery.length) return null;
+      final next = List<String>.of(base.gallery)..removeAt(index);
+      _profile = await _updateCoachProfile(base.copyWith(gallery: next));
+      await _refreshCoachDetailBestEffort();
       return null;
     } catch (_) {
       return 'No pudimos eliminar la foto.';
@@ -275,7 +348,7 @@ class CoachProfileController extends ChangeNotifier {
         coachId: coachId,
         orderedUrls: next,
       );
-      _coachDetail = await _getCoachDetail(coachId);
+      await _refreshCoachDetailBestEffort();
       return null;
     } catch (_) {
       return 'No pudimos reordenar la galería.';
@@ -289,18 +362,19 @@ class CoachProfileController extends ChangeNotifier {
     required List<String> specialties,
     required List<CoachCertification> certifications,
   }) async {
-    final current = _profile;
-    if (current == null) return 'Perfil no disponible.';
+    if (_profile == null) return 'Perfil no disponible.';
     _isSaving = true;
     _safeNotify();
     try {
+      final base = await _latestProfileForPatch();
+      if (base == null) return 'Perfil no disponible.';
       _profile = await _updateCoachProfile(
-        current.copyWith(
+        base.copyWith(
           specialties: specialties,
           certifications: certifications,
         ),
       );
-      _coachDetail = await _getCoachDetail(coachId);
+      await _refreshCoachDetailBestEffort();
       return null;
     } on ArgumentError catch (e) {
       return e.message?.toString() ?? 'Verifica tus especialidades.';
@@ -318,20 +392,21 @@ class CoachProfileController extends ChangeNotifier {
     required String schedule,
     double? startingPrice,
   }) async {
-    final current = _profile;
-    if (current == null) return 'Perfil no disponible.';
+    if (_profile == null) return 'Perfil no disponible.';
     _isSaving = true;
     _safeNotify();
     try {
+      final base = await _latestProfileForPatch();
+      if (base == null) return 'Perfil no disponible.';
       _profile = await _updateCoachProfile(
-        current.copyWith(
+        base.copyWith(
           modality: modality,
           zone: zone,
           schedule: schedule,
           startingPrice: startingPrice,
         ),
       );
-      _coachDetail = await _getCoachDetail(coachId);
+      await _refreshCoachDetailBestEffort();
       return null;
     } catch (_) {
       return 'No pudimos guardar modalidad y horarios.';
@@ -341,18 +416,50 @@ class CoachProfileController extends ChangeNotifier {
     }
   }
 
+  void _applySavedPlanLocally(Plan saved) {
+    final next = <Plan>[];
+    var replaced = false;
+    for (final p in _plans) {
+      if (p.id == saved.id) {
+        next.add(saved);
+        replaced = true;
+      } else {
+        next.add(saved.isPopular && p.isPopular ? p.copyWith(isPopular: false) : p);
+      }
+    }
+    if (!replaced) next.add(saved);
+    next.sort((a, b) {
+      final orderDiff = a.sortOrder.compareTo(b.sortOrder);
+      return orderDiff != 0 ? orderDiff : a.tier.index.compareTo(b.tier.index);
+    });
+    _plans = next;
+  }
+
+  Future<void> _refreshPlansBestEffort() async {
+    try {
+      _plans = await _getAllCoachPlans(coachId);
+    } catch (_) {
+      // El cambio ya fue confirmado y aplicado localmente; no re-reportar como fallo de guardado.
+    }
+  }
+
+  Future<void> _refreshCoachDetailBestEffort() async {
+    try {
+      _coachDetail = await _getCoachDetail(coachId);
+    } catch (_) {}
+  }
+
   // ==================== PLANES CRUD ====================
 
   Future<String?> savePlan(Plan plan, {required bool isNew}) async {
     _isSaving = true;
     _safeNotify();
     try {
-      if (isNew) {
-        await _createCoachPlan(plan);
-      } else {
-        await _updateCoachPlan(plan);
-      }
-      _plans = await _getAllCoachPlans(coachId);
+      final saved = isNew
+          ? await _createCoachPlan(plan)
+          : await _updateCoachPlan(plan);
+      _applySavedPlanLocally(saved);
+      await _refreshPlansBestEffort();
       return null;
     } on StateError catch (e) {
       return e.message;
@@ -370,12 +477,13 @@ class CoachProfileController extends ChangeNotifier {
     _isSaving = true;
     _safeNotify();
     try {
-      await _setPlanActive(
+      final updated = await _setPlanActive(
         coachId: coachId,
         planId: planId,
         isActive: isActive,
       );
-      _plans = await _getAllCoachPlans(coachId);
+      _applySavedPlanLocally(updated);
+      await _refreshPlansBestEffort();
       return null;
     } on StateError catch (e) {
       return e.message;
@@ -391,8 +499,9 @@ class CoachProfileController extends ChangeNotifier {
     _isSaving = true;
     _safeNotify();
     try {
-      await _setPopularPlan(coachId: coachId, planId: planId);
-      _plans = await _getAllCoachPlans(coachId);
+      final updated = await _setPopularPlan(coachId: coachId, planId: planId);
+      _applySavedPlanLocally(updated);
+      await _refreshPlansBestEffort();
       return null;
     } catch (_) {
       return 'No pudimos marcar el plan como Más popular.';
@@ -420,7 +529,10 @@ class CoachProfileController extends ChangeNotifier {
         coachId: coachId,
         orderedPlanIds: [for (final p in next) p.id],
       );
-      _plans = await _getAllCoachPlans(coachId);
+      _plans = [
+        for (var i = 0; i < next.length; i++) next[i].copyWith(sortOrder: i),
+      ];
+      await _refreshPlansBestEffort();
       return null;
     } catch (_) {
       return 'No pudimos reordenar los planes.';
@@ -435,7 +547,8 @@ class CoachProfileController extends ChangeNotifier {
     _safeNotify();
     try {
       await _deleteCoachPlan(coachId: coachId, planId: planId);
-      _plans = await _getAllCoachPlans(coachId);
+      _plans = _plans.where((p) => p.id != planId).toList(growable: false);
+      await _refreshPlansBestEffort();
       return null;
     } catch (_) {
       return 'No pudimos eliminar el plan.';
@@ -454,8 +567,17 @@ class CoachProfileController extends ChangeNotifier {
     _isSaving = true;
     _safeNotify();
     try {
-      await _replyToReview(reviewId: reviewId, coachId: coachId, reply: reply);
-      _reviews = await _getCoachReviews(coachId);
+      final updated = await _replyToReview(
+        reviewId: reviewId,
+        coachId: coachId,
+        reply: reply,
+      );
+      _reviews = [
+        for (final r in _reviews) r.id == updated.id ? updated : r,
+      ];
+      try {
+        _reviews = await _getCoachReviews(coachId);
+      } catch (_) {}
       return null;
     } on ArgumentError catch (e) {
       return e.message?.toString() ?? 'Escribe una respuesta válida.';
@@ -495,7 +617,7 @@ class CoachProfileController extends ChangeNotifier {
         idDocumentUrl: idUpload.url,
         certificationDocumentUrl: certUpload.url,
       );
-      _coachDetail = await _getCoachDetail(coachId);
+      await _refreshCoachDetailBestEffort();
       return null;
     } catch (_) {
       return 'No pudimos enviar tus documentos de verificación.';
@@ -523,13 +645,14 @@ class CoachProfileController extends ChangeNotifier {
   }
 
   Future<String?> setOpenMessages(bool openMessages) async {
-    final current = _profile;
-    if (current == null) return 'Perfil no disponible.';
+    if (_profile == null) return 'Perfil no disponible.';
     _isSaving = true;
     _safeNotify();
     try {
+      final base = await _latestProfileForPatch();
+      if (base == null) return 'Perfil no disponible.';
       _profile = await _updateCoachProfile(
-        current.copyWith(openMessages: openMessages),
+        base.copyWith(openMessages: openMessages),
       );
       return null;
     } catch (_) {
@@ -575,12 +698,38 @@ class CoachProfileController extends ChangeNotifier {
     _isSaving = true;
     _safeNotify();
     try {
-      await _analyticsService.track(
-        name: AnalyticsEventName.accountDeleted,
-        userId: coachProfileId,
-        properties: {'role': 'coach', 'coachId': coachId},
-      );
+      final resolvedCoachId = _coachId.isNotEmpty
+          ? _coachId
+          : await _resolveCoachId(_authUser);
+      if (resolvedCoachId.isNotEmpty) {
+        await _deleteCoachAccountData?.call(
+          coachId: resolvedCoachId,
+          profileId: coachProfileId,
+        );
+      }
       await _authRepository.deleteAccount();
+      // Limpia el estado local tras confirmar el borrado.
+      _profile = null;
+      _coachDetail = null;
+      _plans = const [];
+      _reviews = const [];
+      _authUser = null;
+      try {
+        await _preferences.remove(
+          PrefKeys.coachOnboardingDraftFor(coachProfileId),
+        );
+        await _preferences.remove(PrefKeys.coachOnboardingDraft);
+      } catch (_) {
+        // Ignora fallo de limpieza local de preferencias.
+      }
+      // Telemetría desacoplada: un fallo en analítica nunca impide eliminar la cuenta.
+      try {
+        await _analyticsService.track(
+          name: AnalyticsEventName.accountDeleted,
+          userId: coachProfileId,
+          properties: {'role': 'coach', 'coachId': resolvedCoachId},
+        );
+      } catch (_) {}
       return null;
     } catch (_) {
       return 'No pudimos eliminar tu cuenta. Intenta nuevamente.';
@@ -597,6 +746,7 @@ class CoachProfileController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    unawaited(_profileChangeSub?.cancel());
     super.dispose();
   }
 }

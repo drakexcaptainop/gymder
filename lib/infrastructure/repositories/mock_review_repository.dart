@@ -1,5 +1,6 @@
-import '../../domain/models/review.dart';
 import '../../domain/models/app_notification.dart';
+import '../../domain/models/conversation.dart';
+import '../../domain/models/review.dart';
 import '../../domain/repositories/review_repository.dart';
 import '../datasources/mock/mock_catalog_data.dart';
 import '../datasources/mock/mock_coaches_data.dart';
@@ -50,12 +51,26 @@ class MockReviewRepository implements ReviewRepository {
       throw ArgumentError('La calificación debe estar entre 1 y 5');
     }
 
-    // Regla de la base: solo reseña quien tiene conversación con el coach.
+    // Regla de elegibilidad: requiere conversación por match o conversación
+    // directa en la que el coach ya haya respondido al menos un mensaje.
     final conversations = await _chat.getConversations(studentId);
-    if (!conversations.any((c) => c.coachId == coachId)) {
+    final conv = conversations.cast<Conversation?>().firstWhere(
+      (c) => c != null && c.coachId == coachId,
+      orElse: () => null,
+    );
+    if (conv == null) {
       throw StateError(
         'Solo puedes reseñar a un coach con el que tengas una conversación',
       );
+    }
+    if (conv.origin == ConversationOrigin.directMessage) {
+      final messages = await _chat.getMessages(conv.id, readerId: studentId);
+      final coachReplied = messages.any((m) => m.senderId != studentId);
+      if (!coachReplied) {
+        throw StateError(
+          'En mensajes abiertos necesitas haber intercambiado mensajes con el coach antes de reseñar',
+        );
+      }
     }
     if (_reviews.any((r) => r.studentId == studentId && r.coachId == coachId)) {
       throw StateError('Ya reseñaste a este coach');

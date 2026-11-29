@@ -8,6 +8,8 @@ import '../../../domain/auth/app_user.dart';
 import '../../../domain/models/coach_dashboard.dart';
 import '../../../ui/ui.dart';
 import '../../messages/pages/chat_page.dart';
+import '../../messages/utils/adaptive_route.dart';
+import '../../messages/widgets/moderation_sheet.dart';
 import '../controllers/coach_dashboard_controller.dart';
 import '../widgets/coach_catalog_constants.dart';
 import '../widgets/coach_toggle_row.dart';
@@ -15,6 +17,7 @@ import '../widgets/daily_interest_bar_chart.dart';
 import '../widgets/interested_student_sheet.dart';
 import '../widgets/segmented_selector.dart';
 import 'coach_interested_tab.dart';
+import 'coach_onboarding_page.dart';
 import 'coach_profile_review_page.dart';
 
 /// Pestaña Panel del coach (§8.1).
@@ -22,12 +25,16 @@ class CoachDashboardTab extends StatefulWidget {
   const CoachDashboardTab({
     super.key,
     this.coachId,
+    this.coachProfileId,
+    this.displayName,
     this.preferences,
     this.onViewAllInterested,
     this.onOpenProfileEditor,
   });
 
   final String? coachId;
+  final String? coachProfileId;
+  final String? displayName;
   final AppPreferences? preferences;
   final VoidCallback? onViewAllInterested;
   final VoidCallback? onOpenProfileEditor;
@@ -37,14 +44,25 @@ class CoachDashboardTab extends StatefulWidget {
 }
 
 class _CoachDashboardTabState extends State<CoachDashboardTab> {
-  late final CoachDashboardController _controller;
+  late CoachDashboardController _controller;
 
   @override
   void initState() {
     super.initState();
+    _initController();
+  }
+
+  void _initController() {
     final deps = context.read<AppDependencies>();
+    final hasExplicitIdentity =
+        widget.coachId != null || widget.coachProfileId != null;
     _controller = CoachDashboardController(
-      coachId: widget.coachId ?? deps.currentCoachId,
+      coachId: hasExplicitIdentity ? widget.coachId : deps.currentCoachId,
+      coachProfileId: hasExplicitIdentity
+          ? widget.coachProfileId
+          : deps.currentCoachProfileId,
+      displayName: widget.displayName,
+      ensureCoachProfile: deps.ensureCoachProfile,
       getCoachProfile: deps.getCoachProfile,
       setCoachVisibility: deps.setCoachVisibility,
       setCoachPaused: deps.setCoachPaused,
@@ -52,9 +70,23 @@ class _CoachDashboardTabState extends State<CoachDashboardTab> {
       getInterestedStudents: deps.getInterestedStudents,
       resolveContactRequest: deps.resolveContactRequest,
       findConversation: deps.findConversationBetween,
+      reportContent: deps.reportContent,
+      blockUser: deps.blockUser,
       analytics: deps.analyticsService,
+      preferences: widget.preferences ?? deps.preferences,
+      onProfileChanged: deps.coachProfileRepository.onProfileChanged,
     );
     _controller.load();
+  }
+
+  @override
+  void didUpdateWidget(covariant CoachDashboardTab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.coachId != widget.coachId ||
+        oldWidget.coachProfileId != widget.coachProfileId) {
+      _controller.dispose();
+      _initController();
+    }
   }
 
   @override
@@ -69,8 +101,9 @@ class _CoachDashboardTabState extends State<CoachDashboardTab> {
       return;
     }
     Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => Scaffold(
+      adaptivePageRoute<void>(
+        context,
+        (_) => Scaffold(
           appBar: AppBar(
             leading: IconButton(
               tooltip: 'Volver',
@@ -81,6 +114,7 @@ class _CoachDashboardTabState extends State<CoachDashboardTab> {
           ),
           body: CoachInterestedTab(
             coachId: _controller.coachId,
+            coachProfileId: _controller.effectiveProfileId,
             preferences: widget.preferences,
           ),
         ),
@@ -88,16 +122,31 @@ class _CoachDashboardTabState extends State<CoachDashboardTab> {
     );
   }
 
+  Future<void> _resumeOnboardingDraft() async {
+    await Navigator.of(context).push(
+      adaptivePageRoute<void>(
+        context,
+        (routeContext) => CoachOnboardingPage(
+          coachId: _controller.coachId,
+          profileId: _controller.effectiveProfileId,
+          displayName: _controller.profile?.publicName ?? widget.displayName,
+          preferences: widget.preferences,
+          onCompleted: () => Navigator.of(routeContext).maybePop(),
+        ),
+      ),
+    );
+    if (mounted) await _controller.load();
+  }
+
   Future<void> _openReviewScreen() async {
     final profile = _controller.profile;
     if (profile == null) return;
     await Navigator.of(context).push(
-      MaterialPageRoute<bool>(
-        builder: (_) => CoachProfileReviewPage(
+      adaptivePageRoute<bool>(
+        context,
+        (_) => CoachProfileReviewPage(
           profile: profile,
-          onResumeOrShow: () async {
-            await _controller.toggleVisibility(true);
-          },
+          onResumeOrShow: () => _controller.toggleVisibility(true),
           onEditProfile: widget.onOpenProfileEditor,
         ),
       ),
@@ -106,37 +155,75 @@ class _CoachDashboardTabState extends State<CoachDashboardTab> {
   }
 
   Future<void> _openRecentStudent(InterestedStudent student) async {
+    String? openedConvId;
+    var accepted = false;
+    var declined = false;
     await showInterestedStudentSheet(
       context,
       student: student,
       onAccept: () async {
-        final convId = await _controller.acceptStudent(student);
-        if (!mounted) return;
-        AppSnack.show(context, 'Match creado con ${student.studentName}');
-        if (convId != null) {
-          await Navigator.of(context).push(
-            MaterialPageRoute<void>(
-              builder: (_) => ChatPage(
-                conversationId: convId,
-                role: UserRole.coach,
-                inquiredPlanTitle: student.inquiredPlanTitle,
-                otherDisplayName: student.studentName,
-                otherAvatarPath: student.studentAvatarPath,
-                otherProfileId: student.studentId,
-                coachId: _controller.coachId,
-                preferences: widget.preferences,
-              ),
-            ),
-          );
-        }
+        openedConvId = await _controller.acceptStudent(student);
+        accepted = true;
       },
       onDecline: () async {
         await _controller.declineStudent(student);
-        if (mounted) {
-          AppSnack.show(context, 'Lo ocultamos de tu lista');
+        declined = true;
+      },
+      onReport: () async {
+        final ok = await showReportSheet(
+          context,
+          targetName: student.studentName,
+          onSubmit: (reason, details) => _controller.reportStudent(
+            student: student,
+            reason: reason,
+            details: details,
+          ),
+        );
+        if (ok == true && mounted) {
+          AppSnack.show(context, 'Reporte enviado.');
+        }
+      },
+      onBlock: () async {
+        try {
+          await _controller.blockStudent(student);
+          if (mounted) {
+            AppSnack.show(context, 'Usuario bloqueado.');
+          }
+        } catch (_) {
+          if (mounted) {
+            AppSnack.show(
+              context,
+              'No pudimos bloquear a este usuario. Intenta de nuevo.',
+              isError: true,
+            );
+          }
         }
       },
     );
+    if (!mounted) return;
+    if (accepted) {
+      AppSnack.show(context, 'Match creado con ${student.studentName}');
+      if (openedConvId != null) {
+        await Navigator.of(context).push(
+          adaptivePageRoute<void>(
+            context,
+            (_) => ChatPage(
+              conversationId: openedConvId!,
+              role: UserRole.coach,
+              inquiredPlanTitle: student.inquiredPlanTitle,
+              otherDisplayName: student.studentName,
+              otherAvatarPath: student.studentAvatarPath,
+              otherProfileId: student.studentId,
+              profileId: _controller.effectiveProfileId,
+              coachId: _controller.coachId,
+              preferences: widget.preferences,
+            ),
+          ),
+        );
+      }
+    } else if (declined) {
+      AppSnack.show(context, 'Lo ocultamos de tu lista');
+    }
   }
 
   @override
@@ -183,6 +270,33 @@ class _CoachDashboardTabState extends State<CoachDashboardTab> {
                     const SizedBox(height: AppSpacing.xs),
                     const Text('Panel', style: AppTypography.title),
                     const SizedBox(height: AppSpacing.lg),
+                    if (controller.hasPendingOnboardingDraft) ...[
+                      AppCard(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Text(
+                              'Tienes un registro sin terminar (paso ${controller.pendingDraftStep} de 5)',
+                              style: AppTypography.body.copyWith(
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            const SizedBox(height: AppSpacing.xs),
+                            const Text(
+                              'Retoma exactamente donde lo dejaste con todos tus datos guardados.',
+                              style: AppTypography.secondary,
+                            ),
+                            const SizedBox(height: AppSpacing.md),
+                            PrimaryButton(
+                              label: 'Continuar registro',
+                              icon: LucideIcons.arrowRight,
+                              onPressed: _resumeOnboardingDraft,
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.lg),
+                    ],
                     if (isHidden) ...[
                       _HiddenProfileBanner(
                         profile: profile,
@@ -333,33 +447,16 @@ class _CoachDashboardTabState extends State<CoachDashboardTab> {
                           ),
                         ],
                       )
+                    else if (controller.metricsError != null)
+                      AppCard(
+                        child: ErrorState(
+                          title: 'Sin métricas actualizadas',
+                          message: controller.metricsError!,
+                          onRetry: controller.retryMetrics,
+                        ),
+                      )
                     else if (metrics != null) ...[
-                      GridView.count(
-                        shrinkWrap: true,
-                        physics: const NeverScrollableScrollPhysics(),
-                        crossAxisCount: 2,
-                        crossAxisSpacing: AppSpacing.md,
-                        mainAxisSpacing: AppSpacing.md,
-                        childAspectRatio: 1.48,
-                        children: [
-                          _MetricCard(
-                            label: 'Visitas al perfil',
-                            metric: metrics.profileViews,
-                          ),
-                          _MetricCard(
-                            label: '"Me interesa"',
-                            metric: metrics.interestsReceived,
-                          ),
-                          _MetricCard(
-                            label: 'Matches',
-                            metric: metrics.matches,
-                          ),
-                          _MetricCard(
-                            label: 'Consultas de planes',
-                            metric: metrics.planInquiries,
-                          ),
-                        ],
-                      ),
+                      _MetricsGrid(metrics: metrics),
                       const SizedBox(height: AppSpacing.lg),
                       AppCard(
                         child: Column(
@@ -493,6 +590,66 @@ class _HiddenProfileBanner extends StatelessWidget {
   }
 }
 
+class _MetricsGrid extends StatelessWidget {
+  const _MetricsGrid({required this.metrics});
+
+  final CoachDashboardMetrics metrics;
+
+  @override
+  Widget build(BuildContext context) {
+    final cards = [
+      _MetricCard(label: 'Visitas al perfil', metric: metrics.profileViews),
+      _MetricCard(label: '"Me interesa"', metric: metrics.interestsReceived),
+      _MetricCard(label: 'Matches', metric: metrics.matches),
+      _MetricCard(label: 'Consultas de planes', metric: metrics.planInquiries),
+    ];
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final scaledFont = MediaQuery.textScalerOf(context).scale(14);
+        final useSingleColumn =
+            constraints.maxWidth < 330 || scaledFont >= 18.5;
+        if (useSingleColumn) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (var i = 0; i < cards.length; i++) ...[
+                if (i > 0) const SizedBox(height: AppSpacing.md),
+                cards[i],
+              ],
+            ],
+          );
+        }
+        return Column(
+          children: [
+            IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(child: cards[0]),
+                  const SizedBox(width: AppSpacing.md),
+                  Expanded(child: cards[1]),
+                ],
+              ),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(child: cards[2]),
+                  const SizedBox(width: AppSpacing.md),
+                  Expanded(child: cards[3]),
+                ],
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
 class _MetricCard extends StatelessWidget {
   const _MetricCard({required this.label, required this.metric});
 
@@ -510,30 +667,36 @@ class _MetricCard extends StatelessWidget {
       padding: const EdgeInsets.all(14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        mainAxisSize: MainAxisSize.min,
         children: [
           Text(
             label,
             style: AppTypography.secondary.copyWith(fontSize: 12),
-            maxLines: 1,
+            maxLines: 2,
             overflow: TextOverflow.ellipsis,
           ),
+          const SizedBox(height: AppSpacing.xs),
           Text(
             '${metric.currentValue}',
             style: AppTypography.title.copyWith(fontSize: 24),
           ),
+          const SizedBox(height: AppSpacing.xs),
           Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(
-                isNegative ? LucideIcons.trendingDown : LucideIcons.trendingUp,
-                size: 13,
-                color: isNegative ? AppColors.errorText : AppColors.navy,
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: Icon(
+                  isNegative ? LucideIcons.trendingDown : LucideIcons.trendingUp,
+                  size: 13,
+                  color: isNegative ? AppColors.errorText : AppColors.navy,
+                ),
               ),
               const SizedBox(width: 4),
               Expanded(
                 child: Text(
                   deltaText,
-                  maxLines: 1,
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: AppTypography.label.copyWith(
                     fontSize: 11,

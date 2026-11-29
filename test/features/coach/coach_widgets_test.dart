@@ -65,11 +65,24 @@ class _StubContactRepo implements ContactRequestRepository {
     required String coachId,
     required ContactRequestStatus status,
   }) => throw UnimplementedError();
+
+  @override
+  Future<void> deleteRequestsForCoach(String coachId) async {}
 }
 
 class _StubProfileRepo implements CoachProfileRepository {
   final Future<CoachProfile?> Function() onGet;
   _StubProfileRepo(this.onGet);
+
+  @override
+  Future<String?> getCoachIdForProfile(String profileId) async => null;
+
+  @override
+  Future<String> ensureCoachProfile({
+    required String profileId,
+    required String displayName,
+    String? city,
+  }) async => 'coach_$profileId';
 
   @override
   Future<CoachProfile?> getCoachProfile(String coachId) => onGet();
@@ -106,6 +119,12 @@ class _StubProfileRepo implements CoachProfileRepository {
   @override
   Future<CoachProfile> updateCoachProfile(CoachProfile profile) =>
       throw UnimplementedError();
+
+  @override
+  Future<void> deleteCoachProfile(String coachId) async {}
+
+  @override
+  Stream<String> get onProfileChanged => const Stream<String>.empty();
 }
 
 Widget _wrapApp(

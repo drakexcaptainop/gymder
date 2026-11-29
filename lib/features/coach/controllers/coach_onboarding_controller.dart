@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -13,17 +14,24 @@ import '../../messages/utils/media_picker_helper.dart';
 
 /// Certificación en edición dentro del borrador del onboarding del coach.
 class DraftCertification {
+  static int _sequence = 0;
+
+  final String id;
   String name;
   String institution;
   String year;
 
   DraftCertification({
+    String? id,
     this.name = '',
     this.institution = '',
     this.year = '',
-  });
+  }) : id = (id != null && id.isNotEmpty)
+           ? id
+           : 'cert_${DateTime.now().microsecondsSinceEpoch}_${++_sequence}';
 
   Map<String, dynamic> toJson() => {
+    'id': id,
     'name': name,
     'institution': institution,
     'year': year,
@@ -31,6 +39,7 @@ class DraftCertification {
 
   factory DraftCertification.fromJson(Map<String, dynamic> json) =>
       DraftCertification(
+        id: json['id'] as String?,
         name: (json['name'] as String?) ?? '',
         institution: (json['institution'] as String?) ?? '',
         year: (json['year'] as String?) ?? '',
@@ -167,12 +176,17 @@ class CoachOnboardingDraft {
   }
 }
 
+/// Estado real de persistencia local del borrador de onboarding.
+enum DraftSaveStatus { idle, saving, saved, error }
+
 /// Controlador del onboarding de 5 pasos del coach con guardado de borrador (§6.2).
 class CoachOnboardingController extends ChangeNotifier {
   static const int totalSteps = 5;
 
-  final String coachId;
+  String _coachId;
   final String profileId;
+  final String? _initialDisplayName;
+  final EnsureCoachProfile? _ensureCoachProfile;
   final GetCoachProfile _getCoachProfile;
   final UpdateCoachProfile _updateCoachProfile;
   final MediaStorage _mediaStorage;
@@ -181,20 +195,27 @@ class CoachOnboardingController extends ChangeNotifier {
   final AppPreferences _preferences;
 
   CoachOnboardingController({
-    required this.coachId,
+    String? coachId,
     required this.profileId,
+    String? displayName,
+    EnsureCoachProfile? ensureCoachProfile,
     required GetCoachProfile getCoachProfile,
     required UpdateCoachProfile updateCoachProfile,
     required MediaStorage mediaStorage,
     required AnalyticsService analyticsService,
     required AuthRepository authRepository,
     required AppPreferences preferences,
-  }) : _getCoachProfile = getCoachProfile,
+  }) : _coachId = coachId ?? '',
+       _initialDisplayName = displayName,
+       _ensureCoachProfile = ensureCoachProfile,
+       _getCoachProfile = getCoachProfile,
        _updateCoachProfile = updateCoachProfile,
        _mediaStorage = mediaStorage,
        _analyticsService = analyticsService,
        _authRepository = authRepository,
        _preferences = preferences;
+
+  String get coachId => _coachId;
 
   CoachOnboardingDraft _draft = CoachOnboardingDraft(
     certifications: [DraftCertification()],
@@ -203,6 +224,11 @@ class CoachOnboardingController extends ChangeNotifier {
   bool _isSaving = false;
   bool _isUploadingMedia = false;
   bool _draftRestored = false;
+  DraftSaveStatus _draftSaveStatus = DraftSaveStatus.idle;
+  Future<void>? _inFlightPersist;
+  String? _queuedPayload;
+  Future<void>? _activeUpload;
+  int _persistSeq = 0;
   String? _errorMessage;
   String? _stepValidationError;
   bool _disposed = false;
@@ -213,8 +239,11 @@ class CoachOnboardingController extends ChangeNotifier {
   bool get isSaving => _isSaving;
   bool get isUploadingMedia => _isUploadingMedia;
   bool get draftRestored => _draftRestored;
+  DraftSaveStatus get draftSaveStatus => _draftSaveStatus;
   String? get errorMessage => _errorMessage;
   String? get stepValidationError => _stepValidationError;
+
+  String get _draftKey => PrefKeys.coachOnboardingDraftFor(profileId);
 
   CoachProfile buildProfileSnapshot({required bool visible}) {
     final parsedExp = int.tryParse(_draft.experienceYears.trim()) ?? 0;
@@ -275,7 +304,22 @@ class CoachOnboardingController extends ChangeNotifier {
     _errorMessage = null;
     _safeNotify();
     try {
-      final raw = await _preferences.getString(PrefKeys.coachOnboardingDraft);
+      final currentUser = await _authRepository.currentUser;
+      if (_coachId.isEmpty && _ensureCoachProfile != null) {
+        final name =
+            (_initialDisplayName != null &&
+                _initialDisplayName.trim().isNotEmpty)
+            ? _initialDisplayName.trim()
+            : (currentUser?.name.trim().isNotEmpty == true
+                  ? currentUser!.name.trim()
+                  : 'Coach');
+        _coachId = await _ensureCoachProfile(
+          profileId: profileId,
+          displayName: name,
+          city: currentUser?.city,
+        );
+      }
+      final raw = await _preferences.getString(_draftKey);
       if (raw != null && raw.trim().isNotEmpty) {
         try {
           final decoded = jsonDecode(raw) as Map<String, dynamic>;
@@ -284,17 +328,26 @@ class CoachOnboardingController extends ChangeNotifier {
               ? restored.copyWith(certifications: [DraftCertification()])
               : restored;
           _draftRestored = true;
+          _draftSaveStatus = DraftSaveStatus.saved;
         } catch (_) {
           // Si el borrador local estuviera corrupto, iniciamos limpio.
         }
       }
       if (!_draftRestored) {
-        final existing = await _getCoachProfile(coachId);
-        final currentUser = await _authRepository.currentUser;
-        if (currentUser != null && currentUser.name.trim().isNotEmpty) {
+        final existing = _coachId.isNotEmpty
+            ? await _getCoachProfile(_coachId)
+            : null;
+        final resolvedName =
+            (_initialDisplayName != null &&
+                _initialDisplayName.trim().isNotEmpty)
+            ? _initialDisplayName.trim()
+            : (currentUser?.name.trim().isNotEmpty == true
+                  ? currentUser!.name.trim()
+                  : existing?.publicName ?? '');
+        if (resolvedName.isNotEmpty) {
           _draft = _draft.copyWith(
-            publicName: currentUser.name.trim(),
-            city: currentUser.city ?? existing?.city ?? '',
+            publicName: resolvedName,
+            city: currentUser?.city ?? existing?.city ?? '',
           );
         }
       }
@@ -306,16 +359,53 @@ class CoachOnboardingController extends ChangeNotifier {
     }
   }
 
-  Future<void> _persistDraft() async {
-    try {
-      await _preferences.setString(
-        PrefKeys.coachOnboardingDraft,
-        jsonEncode(_draft.toJson()),
+  /// Serializa escrituras de borrador por `profileId` y refleja el estado real.
+  Future<bool> _persistDraft() {
+    _persistSeq++;
+    _queuedPayload = jsonEncode(_draft.toJson());
+    _draftSaveStatus = DraftSaveStatus.saving;
+    if (_inFlightPersist != null) {
+      return _inFlightPersist!.then(
+        (_) => _draftSaveStatus == DraftSaveStatus.saved,
       );
-    } catch (_) {
-      // Mantiene el borrador en memoria aunque falle la escritura local.
+    }
+    final completer = Completer<bool>();
+    _inFlightPersist = _drainPersistQueue(completer);
+    return completer.future;
+  }
+
+  Future<void> _drainPersistQueue(Completer<bool> firstCompleter) async {
+    var lastSucceeded = true;
+    try {
+      while (_queuedPayload != null) {
+        final payload = _queuedPayload!;
+        _queuedPayload = null;
+        final seq = _persistSeq;
+        try {
+          await _preferences.setString(_draftKey, payload);
+          lastSucceeded = true;
+          if (!_disposed && seq == _persistSeq && _queuedPayload == null) {
+            _draftSaveStatus = DraftSaveStatus.saved;
+            _safeNotify();
+          }
+        } catch (_) {
+          lastSucceeded = false;
+          if (!_disposed && seq == _persistSeq && _queuedPayload == null) {
+            _draftSaveStatus = DraftSaveStatus.error;
+            _safeNotify();
+          }
+        }
+      }
+    } finally {
+      _inFlightPersist = null;
+      if (!firstCompleter.isCompleted) {
+        firstCompleter.complete(lastSucceeded);
+      }
     }
   }
+
+  /// Espera a que terminen las escrituras serializadas pendientes (útil en tests).
+  Future<void> flushPendingDraft() => _inFlightPersist ?? Future<void>.value();
 
   void updateIdentity({
     String? publicName,
@@ -418,58 +508,72 @@ class CoachOnboardingController extends ChangeNotifier {
     _safeNotify();
   }
 
-  Future<bool> uploadAvatar(PickedMediaFile file) async {
-    _isUploadingMedia = true;
-    _stepValidationError = null;
-    _safeNotify();
-    try {
-      final res = await _mediaStorage.uploadMedia(
-        ownerId: profileId,
-        fileName: file.fileName,
-        mediaType: MediaType.image,
-        bytes: file.bytes,
-        folder: 'avatars',
-      );
-      _draft = _draft.copyWith(avatarUrl: res.url);
-      await _persistDraft();
-      return true;
-    } catch (_) {
-      _stepValidationError = 'No pudimos subir tu foto de perfil.';
-      return false;
-    } finally {
-      _isUploadingMedia = false;
-      _safeNotify();
-    }
+  Future<bool> _runTrackedUpload(Future<bool> Function() task) {
+    final future = task();
+    _activeUpload = future.then((_) {}, onError: (_) {});
+    return future.whenComplete(() {
+      if (identical(_activeUpload, future)) {
+        _activeUpload = null;
+      }
+    });
   }
 
-  Future<bool> addGalleryPhoto(PickedMediaFile file) async {
+  Future<bool> uploadAvatar(PickedMediaFile file) {
+    return _runTrackedUpload(() async {
+      _isUploadingMedia = true;
+      _stepValidationError = null;
+      _safeNotify();
+      try {
+        final res = await _mediaStorage.uploadMedia(
+          ownerId: profileId,
+          fileName: file.fileName,
+          mediaType: MediaType.image,
+          bytes: file.bytes,
+          folder: 'avatars',
+        );
+        _draft = _draft.copyWith(avatarUrl: res.url);
+        await _persistDraft();
+        return true;
+      } catch (_) {
+        _stepValidationError = 'No pudimos subir tu foto de perfil.';
+        return false;
+      } finally {
+        _isUploadingMedia = false;
+        _safeNotify();
+      }
+    });
+  }
+
+  Future<bool> addGalleryPhoto(PickedMediaFile file) {
     if (_draft.gallery.length >= CoachProfile.maxGalleryPhotos) {
       _stepValidationError =
           'Puedes subir hasta ${CoachProfile.maxGalleryPhotos} fotos.';
       _safeNotify();
-      return false;
+      return Future.value(false);
     }
-    _isUploadingMedia = true;
-    _stepValidationError = null;
-    _safeNotify();
-    try {
-      final res = await _mediaStorage.uploadMedia(
-        ownerId: profileId,
-        fileName: file.fileName,
-        mediaType: MediaType.image,
-        bytes: file.bytes,
-        folder: 'coach-gallery',
-      );
-      _draft = _draft.copyWith(gallery: [..._draft.gallery, res.url]);
-      await _persistDraft();
-      return true;
-    } catch (_) {
-      _stepValidationError = 'No pudimos subir la foto. Intenta nuevamente.';
-      return false;
-    } finally {
-      _isUploadingMedia = false;
+    return _runTrackedUpload(() async {
+      _isUploadingMedia = true;
+      _stepValidationError = null;
       _safeNotify();
-    }
+      try {
+        final res = await _mediaStorage.uploadMedia(
+          ownerId: profileId,
+          fileName: file.fileName,
+          mediaType: MediaType.image,
+          bytes: file.bytes,
+          folder: 'coach-gallery',
+        );
+        _draft = _draft.copyWith(gallery: [..._draft.gallery, res.url]);
+        await _persistDraft();
+        return true;
+      } catch (_) {
+        _stepValidationError = 'No pudimos subir la foto. Intenta nuevamente.';
+        return false;
+      } finally {
+        _isUploadingMedia = false;
+        _safeNotify();
+      }
+    });
   }
 
   void removeGalleryPhoto(int index) {
@@ -480,28 +584,30 @@ class CoachOnboardingController extends ChangeNotifier {
     _safeNotify();
   }
 
-  Future<bool> uploadShortVideo(PickedMediaFile file) async {
-    _isUploadingMedia = true;
-    _stepValidationError = null;
-    _safeNotify();
-    try {
-      final res = await _mediaStorage.uploadMedia(
-        ownerId: profileId,
-        fileName: file.fileName,
-        mediaType: MediaType.video,
-        bytes: file.bytes,
-        folder: 'coach-gallery',
-      );
-      _draft = _draft.copyWith(shortVideoUrl: res.url);
-      await _persistDraft();
-      return true;
-    } catch (_) {
-      _stepValidationError = 'No pudimos subir el video corto.';
-      return false;
-    } finally {
-      _isUploadingMedia = false;
+  Future<bool> uploadShortVideo(PickedMediaFile file) {
+    return _runTrackedUpload(() async {
+      _isUploadingMedia = true;
+      _stepValidationError = null;
       _safeNotify();
-    }
+      try {
+        final res = await _mediaStorage.uploadMedia(
+          ownerId: profileId,
+          fileName: file.fileName,
+          mediaType: MediaType.video,
+          bytes: file.bytes,
+          folder: 'coach-gallery',
+        );
+        _draft = _draft.copyWith(shortVideoUrl: res.url);
+        await _persistDraft();
+        return true;
+      } catch (_) {
+        _stepValidationError = 'No pudimos subir el video corto.';
+        return false;
+      } finally {
+        _isUploadingMedia = false;
+        _safeNotify();
+      }
+    });
   }
 
   void removeShortVideo() {
@@ -586,9 +692,15 @@ class CoachOnboardingController extends ChangeNotifier {
   }
 
   /// Guarda el perfil y finaliza el onboarding.
-  /// Si [publishNow] es `true`, exige pasos 1–3 completos y >=3 fotos.
-  /// Si [publishNow] es `false` ("Terminar después"), guarda oculto en el feed.
+  /// Si [publishNow] es `true`, exige pasos 1–3 completos y >=3 fotos, confirma
+  /// perfil + sesión y solo entonces limpia el borrador.
+  /// Si [publishNow] es `false` ("Terminar después"), espera cualquier subida
+  /// activa, guarda la ficha oculta y conserva el borrador completo para poder
+  /// reanudarlo desde el Panel.
   Future<bool> finish({required bool publishNow}) async {
+    if (_activeUpload != null) {
+      await _activeUpload;
+    }
     if (publishNow) {
       final err = validateCurrentStep();
       if (err != null) {
@@ -603,21 +715,34 @@ class CoachOnboardingController extends ChangeNotifier {
     _safeNotify();
 
     try {
+      await flushPendingDraft();
       final snapshot = buildProfileSnapshot(
         visible: publishNow && isEligibleForFeed,
       );
       await _updateCoachProfile(snapshot);
-      await _preferences.remove(PrefKeys.coachOnboardingDraft);
-      await _analyticsService.track(
-        name: AnalyticsEventName.onboardingCompleted,
-        userId: profileId,
-        properties: {
-          'role': 'coach',
-          'published': publishNow && isEligibleForFeed,
-          'photosCount': _draft.gallery.length,
-        },
-      );
+      if (!publishNow) {
+        await _persistDraft();
+      }
       await _authRepository.markOnboardingCompleted();
+      if (publishNow) {
+        try {
+          await _preferences.remove(_draftKey);
+          await _preferences.remove(PrefKeys.coachOnboardingDraft);
+        } catch (_) {
+          // La ficha y la sesión ya se confirmaron; limpieza local best-effort.
+        }
+      }
+      try {
+        await _analyticsService.track(
+          name: AnalyticsEventName.onboardingCompleted,
+          userId: profileId,
+          properties: {
+            'role': 'coach',
+            'published': publishNow && isEligibleForFeed,
+            'photosCount': _draft.gallery.length,
+          },
+        );
+      } catch (_) {}
       return true;
     } catch (_) {
       _stepValidationError =

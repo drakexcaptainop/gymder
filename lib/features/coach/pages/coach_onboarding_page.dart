@@ -22,6 +22,7 @@ class CoachOnboardingPage extends StatefulWidget {
     this.onCompleted,
     this.coachId,
     this.profileId,
+    this.displayName,
     this.preferences,
     this.pickImage,
     this.pickVideo,
@@ -32,6 +33,7 @@ class CoachOnboardingPage extends StatefulWidget {
 
   final String? coachId;
   final String? profileId;
+  final String? displayName;
   final AppPreferences? preferences;
   final PickImageCallback? pickImage;
   final PickVideoCallback? pickVideo;
@@ -41,7 +43,7 @@ class CoachOnboardingPage extends StatefulWidget {
 }
 
 class _CoachOnboardingPageState extends State<CoachOnboardingPage> {
-  late final CoachOnboardingController _controller;
+  late CoachOnboardingController _controller;
 
   final _nameCtrl = TextEditingController();
   final _cityCtrl = TextEditingController();
@@ -55,11 +57,25 @@ class _CoachOnboardingPageState extends State<CoachOnboardingPage> {
   @override
   void initState() {
     super.initState();
+    _initController();
+  }
+
+  void _initController() {
     final deps = context.read<AppDependencies>();
     final auth = context.read<AuthRepository>();
+    final hasExplicitIdentity =
+        widget.coachId != null || widget.profileId != null;
+    final effectiveProfileId =
+        widget.profileId ?? deps.currentCoachProfileId;
+    final effectiveCoachId = hasExplicitIdentity
+        ? widget.coachId
+        : deps.currentCoachId;
+    _fieldsHydrated = false;
     _controller = CoachOnboardingController(
-      coachId: widget.coachId ?? deps.currentCoachId,
-      profileId: widget.profileId ?? deps.currentCoachProfileId,
+      coachId: effectiveCoachId,
+      profileId: effectiveProfileId,
+      displayName: widget.displayName,
+      ensureCoachProfile: deps.ensureCoachProfile,
       getCoachProfile: deps.getCoachProfile,
       updateCoachProfile: deps.updateCoachProfile,
       mediaStorage: deps.mediaStorage,
@@ -69,6 +85,17 @@ class _CoachOnboardingPageState extends State<CoachOnboardingPage> {
     );
     _controller.addListener(_hydrateFieldsOnce);
     _controller.init();
+  }
+
+  @override
+  void didUpdateWidget(covariant CoachOnboardingPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.coachId != widget.coachId ||
+        oldWidget.profileId != widget.profileId) {
+      _controller.removeListener(_hydrateFieldsOnce);
+      _controller.dispose();
+      _initController();
+    }
   }
 
   void _hydrateFieldsOnce() {
@@ -99,26 +126,65 @@ class _CoachOnboardingPageState extends State<CoachOnboardingPage> {
   }
 
   Future<void> _pickAvatar() async {
-    final picker = widget.pickImage ?? defaultPickImage;
-    final picked = await picker();
-    if (picked != null && mounted) {
-      await _controller.uploadAvatar(picked);
+    final result = await runMediaPicker(
+      widget.pickImage,
+      fallback: defaultPickImageResult,
+    );
+    if (!mounted) return;
+    if (result.isError) {
+      AppSnack.show(
+        context,
+        result.errorMessage ?? 'No pudimos seleccionar la foto.',
+        isError: true,
+        actionLabel: 'Reintentar',
+        onAction: _pickAvatar,
+      );
+      return;
+    }
+    if (result.isPicked) {
+      await _controller.uploadAvatar(result.file!);
     }
   }
 
   Future<void> _pickGalleryPhoto() async {
-    final picker = widget.pickImage ?? defaultPickImage;
-    final picked = await picker();
-    if (picked != null && mounted) {
-      await _controller.addGalleryPhoto(picked);
+    final result = await runMediaPicker(
+      widget.pickImage,
+      fallback: defaultPickImageResult,
+    );
+    if (!mounted) return;
+    if (result.isError) {
+      AppSnack.show(
+        context,
+        result.errorMessage ?? 'No pudimos seleccionar la foto.',
+        isError: true,
+        actionLabel: 'Reintentar',
+        onAction: _pickGalleryPhoto,
+      );
+      return;
+    }
+    if (result.isPicked) {
+      await _controller.addGalleryPhoto(result.file!);
     }
   }
 
   Future<void> _pickShortVideo() async {
-    final picker = widget.pickVideo ?? defaultPickShortVideo;
-    final picked = await picker();
-    if (picked != null && mounted) {
-      await _controller.uploadShortVideo(picked);
+    final result = await runMediaPicker(
+      widget.pickVideo,
+      fallback: defaultPickShortVideoResult,
+    );
+    if (!mounted) return;
+    if (result.isError) {
+      AppSnack.show(
+        context,
+        result.errorMessage ?? 'No pudimos seleccionar el video.',
+        isError: true,
+        actionLabel: 'Reintentar',
+        onAction: _pickShortVideo,
+      );
+      return;
+    }
+    if (result.isPicked) {
+      await _controller.uploadShortVideo(result.file!);
     }
   }
 
@@ -164,9 +230,20 @@ class _CoachOnboardingPageState extends State<CoachOnboardingPage> {
                   : null,
               automaticallyImplyLeading: false,
               title: Text(
-                'Paso ${controller.step} de ${CoachOnboardingController.totalSteps} · Borrador guardado',
+                switch (controller.draftSaveStatus) {
+                  DraftSaveStatus.saving =>
+                    'Paso ${controller.step} de ${CoachOnboardingController.totalSteps} · Guardando…',
+                  DraftSaveStatus.saved =>
+                    'Paso ${controller.step} de ${CoachOnboardingController.totalSteps} · Borrador guardado',
+                  DraftSaveStatus.error =>
+                    'Paso ${controller.step} de ${CoachOnboardingController.totalSteps} · Sin guardar localmente',
+                  DraftSaveStatus.idle =>
+                    'Paso ${controller.step} de ${CoachOnboardingController.totalSteps}',
+                },
                 style: AppTypography.secondary.copyWith(
-                  color: AppColors.navy,
+                  color: controller.draftSaveStatus == DraftSaveStatus.error
+                      ? AppColors.errorText
+                      : AppColors.navy,
                   fontWeight: FontWeight.w500,
                 ),
               ),
@@ -240,7 +317,9 @@ class _CoachOnboardingPageState extends State<CoachOnboardingPage> {
                                   child: SecondaryButton(
                                     label: 'Terminar después',
                                     onPressed: _handleSaveForLater,
-                                    enabled: !controller.isSaving,
+                                    enabled:
+                                        !controller.isSaving &&
+                                        !controller.isUploadingMedia,
                                   ),
                                 ),
                                 const SizedBox(width: AppSpacing.md),
@@ -372,18 +451,12 @@ class _CoachOnboardingPageState extends State<CoachOnboardingPage> {
           maxLength: CoachProfile.maxBioLength,
           onChanged: controller.updateBio,
         ),
-        Align(
-          alignment: Alignment.centerRight,
-          child: Text(
-            '${d.bio.length}/${CoachProfile.maxBioLength}',
-            style: AppTypography.secondary,
-          ),
-        ),
         const SizedBox(height: AppSpacing.lg),
         const Text('Certificaciones', style: AppTypography.section),
         const SizedBox(height: AppSpacing.sm),
         for (var i = 0; i < d.certifications.length; i++) ...[
           _CertificationDraftCard(
+            key: ValueKey(d.certifications[i].id),
             index: i,
             cert: d.certifications[i],
             canDelete: d.certifications.length > 1,
@@ -546,22 +619,36 @@ class _CoachOnboardingPageState extends State<CoachOnboardingPage> {
                       child: AppBadge(label: 'Portada', compact: true),
                     ),
                   Positioned(
-                    top: 4,
-                    right: 4,
+                    top: 0,
+                    right: 0,
                     child: SizedBox(
-                      width: 32,
-                      height: 32,
+                      width: AppSpacing.minTouch,
+                      height: AppSpacing.minTouch,
                       child: IconButton(
                         tooltip: 'Quitar foto ${index + 1}',
                         padding: EdgeInsets.zero,
-                        style: IconButton.styleFrom(
-                          backgroundColor: AppColors.white.withValues(
-                            alpha: 0.92,
+                        constraints: const BoxConstraints(
+                          minWidth: AppSpacing.minTouch,
+                          minHeight: AppSpacing.minTouch,
+                        ),
+                        style: ButtonStyle(
+                          backgroundColor: WidgetStatePropertyAll(
+                            AppColors.white.withValues(alpha: 0.92),
                           ),
-                          foregroundColor: AppColors.navy,
+                          foregroundColor: const WidgetStatePropertyAll(
+                            AppColors.navy,
+                          ),
+                          side: WidgetStateProperty.resolveWith(
+                            (states) => states.contains(WidgetState.focused)
+                                ? const BorderSide(
+                                    color: AppColors.cyan,
+                                    width: 2,
+                                  )
+                                : BorderSide.none,
+                          ),
                         ),
                         onPressed: () => controller.removeGalleryPhoto(index),
-                        icon: const Icon(LucideIcons.x, size: 16),
+                        icon: const Icon(LucideIcons.x, size: 18),
                       ),
                     ),
                   ),
@@ -576,7 +663,7 @@ class _CoachOnboardingPageState extends State<CoachOnboardingPage> {
                 borderRadius: BorderRadius.circular(AppRadii.control),
                 child: Container(
                   decoration: BoxDecoration(
-                    color: const Color(0xFFF5F7FA),
+                    color: AppColors.lightGray.withValues(alpha: 0.45),
                     borderRadius: BorderRadius.circular(AppRadii.control),
                     border: Border.all(color: AppColors.lightGray, width: 1.5),
                   ),
@@ -631,6 +718,7 @@ class _CoachOnboardingPageState extends State<CoachOnboardingPage> {
 
 class _CertificationDraftCard extends StatelessWidget {
   const _CertificationDraftCard({
+    super.key,
     required this.index,
     required this.cert,
     required this.canDelete,

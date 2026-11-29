@@ -69,10 +69,12 @@ class AppDependencies {
   AppDependencies.withPreferences(AppPreferences preferences)
     : this._internal(preferences: preferences);
 
-  /// Crea una instancia aislada para tests con mocks frescos, preferencias
-  /// en memoria y puertos sobreescribibles para simular estados de carga/vacío/error.
-  AppDependencies.forTesting({
+  /// Crea una instancia con puertos explícitos (seam para composición remota
+  /// futura con Supabase o suites de integración con dobles coherentes).
+  AppDependencies.withPorts({
     AppPreferences? preferences,
+    CoachRepository? coachRepository,
+    StudentProfileRepository? studentProfileRepository,
     ChatRepository? chatRepository,
     CoachProfileRepository? coachProfileRepository,
     CoachAnalyticsRepository? coachAnalyticsRepository,
@@ -82,8 +84,16 @@ class AppDependencies {
     QuickReplyRepository? quickReplyRepository,
     OpenStudentConversation? openStudentConversation,
     PersonalizedAdInventory? personalizedAdInventory,
+    MediaStorage? mediaStorage,
+    ModerationService? moderationService,
+    AnalyticsService? analyticsService,
+    PushNotificationService? pushNotificationService,
+    ConsentService? consentService,
+    double? Function(String studentId, String coachId)? distanceLookup,
   }) : this._internal(
-         preferences: preferences ?? InMemoryAppPreferences(),
+         preferences: preferences,
+         coachRepositoryOverride: coachRepository,
+         studentProfileRepositoryOverride: studentProfileRepository,
          chatRepositoryOverride: chatRepository,
          coachProfileRepositoryOverride: coachProfileRepository,
          coachAnalyticsRepositoryOverride: coachAnalyticsRepository,
@@ -91,6 +101,54 @@ class AppDependencies {
          planRepositoryOverride: planRepository,
          reviewRepositoryOverride: reviewRepository,
          quickReplyRepositoryOverride: quickReplyRepository,
+         mediaStorageOverride: mediaStorage,
+         moderationServiceOverride: moderationService,
+         analyticsServiceOverride: analyticsService,
+         pushNotificationServiceOverride: pushNotificationService,
+         consentServiceOverride: consentService,
+         distanceLookupOverride: distanceLookup,
+         openStudentConversationOverride: openStudentConversation,
+         personalizedAdInventory: personalizedAdInventory,
+       );
+
+  /// Crea una instancia aislada para tests con mocks frescos, preferencias
+  /// en memoria y puertos sobreescribibles para simular estados de carga/vacío/error.
+  AppDependencies.forTesting({
+    AppPreferences? preferences,
+    CoachRepository? coachRepository,
+    StudentProfileRepository? studentProfileRepository,
+    ChatRepository? chatRepository,
+    CoachProfileRepository? coachProfileRepository,
+    CoachAnalyticsRepository? coachAnalyticsRepository,
+    ContactRequestRepository? contactRequestRepository,
+    PlanRepository? planRepository,
+    ReviewRepository? reviewRepository,
+    QuickReplyRepository? quickReplyRepository,
+    MediaStorage? mediaStorage,
+    ModerationService? moderationService,
+    AnalyticsService? analyticsService,
+    PushNotificationService? pushNotificationService,
+    ConsentService? consentService,
+    double? Function(String studentId, String coachId)? distanceLookup,
+    OpenStudentConversation? openStudentConversation,
+    PersonalizedAdInventory? personalizedAdInventory,
+  }) : this._internal(
+         preferences: preferences ?? InMemoryAppPreferences(),
+         coachRepositoryOverride: coachRepository,
+         studentProfileRepositoryOverride: studentProfileRepository,
+         chatRepositoryOverride: chatRepository,
+         coachProfileRepositoryOverride: coachProfileRepository,
+         coachAnalyticsRepositoryOverride: coachAnalyticsRepository,
+         contactRequestRepositoryOverride: contactRequestRepository,
+         planRepositoryOverride: planRepository,
+         reviewRepositoryOverride: reviewRepository,
+         quickReplyRepositoryOverride: quickReplyRepository,
+         mediaStorageOverride: mediaStorage,
+         moderationServiceOverride: moderationService,
+         analyticsServiceOverride: analyticsService,
+         pushNotificationServiceOverride: pushNotificationService,
+         consentServiceOverride: consentService,
+         distanceLookupOverride: distanceLookup,
          openStudentConversationOverride: openStudentConversation,
          personalizedAdInventory: personalizedAdInventory,
        );
@@ -147,6 +205,8 @@ class AppDependencies {
   // Casos de uso — Perfiles
   late final GetStudentProfile getStudentProfile;
   late final UpdateStudentProfile updateStudentProfile;
+  late final GetCoachIdForProfile getCoachIdForProfile;
+  late final EnsureCoachProfile ensureCoachProfile;
   late final GetCoachProfile getCoachProfile;
   late final UpdateCoachProfile updateCoachProfile;
   late final ReorderCoachGallery reorderCoachGallery;
@@ -154,6 +214,7 @@ class AppDependencies {
   late final SetCoachPaused setCoachPaused;
   late final GetCoachProfileCompletion getCoachProfileCompletion;
   late final SubmitCoachVerification submitCoachVerification;
+  late final DeleteCoachAccountData deleteCoachAccountData;
 
   // Casos de uso — Favoritos
   late final ToggleFavorite toggleFavorite;
@@ -177,6 +238,7 @@ class AppDependencies {
   late final GetConversations getConversations;
   late final GetConversation getConversation;
   late final FindConversationBetween findConversationBetween;
+  late final OpenDirectConversation openDirectConversation;
   late final GetConversationSummaries getConversationSummaries;
   late final GetChatMessages getChatMessages;
   late final SendChatMessage sendChatMessage;
@@ -221,6 +283,8 @@ class AppDependencies {
   late final BlockUser blockUser;
   late final UnblockUser unblockUser;
   late final GetBlockedUsers getBlockedUsers;
+  late final GetMutuallyBlockedUsers getMutuallyBlockedUsers;
+  late final IsBlockedBetween isBlockedBetween;
 
   // Estudiante en sesión (simulado: Jorge Barahona del seed). Luego vendrá del login.
   final String currentStudentId = kMockStudentId;
@@ -230,6 +294,8 @@ class AppDependencies {
 
   AppDependencies._internal({
     AppPreferences? preferences,
+    CoachRepository? coachRepositoryOverride,
+    StudentProfileRepository? studentProfileRepositoryOverride,
     ChatRepository? chatRepositoryOverride,
     CoachProfileRepository? coachProfileRepositoryOverride,
     CoachAnalyticsRepository? coachAnalyticsRepositoryOverride,
@@ -239,14 +305,22 @@ class AppDependencies {
     QuickReplyRepository? quickReplyRepositoryOverride,
     OpenStudentConversation? openStudentConversationOverride,
     PersonalizedAdInventory? personalizedAdInventory,
+    MediaStorage? mediaStorageOverride,
+    ModerationService? moderationServiceOverride,
+    AnalyticsService? analyticsServiceOverride,
+    PushNotificationService? pushNotificationServiceOverride,
+    ConsentService? consentServiceOverride,
+    double? Function(String studentId, String coachId)? distanceLookupOverride,
   }) {
     _preferences = preferences;
     // Los mocks comparten estado entre sí para imitar los triggers de la base.
+    // Pendiente de Supabase (I17): al introducir adaptadores remotos, reemplazar
+    // este bloque creando un conjunto coherente de adaptadores Supabase.
     final chat = MockChatRepository();
     final notifications = MockNotificationRepository();
     final reviews = MockReviewRepository(chat, notifications);
     final coaches = MockCoachRepository(reviews);
-    final favorites = MockFavoriteRepository(reviews);
+    final favorites = MockFavoriteRepository(reviews, coaches: coaches);
     final contacts = MockContactRequestRepository(
       chat,
       notifications,
@@ -262,11 +336,8 @@ class AppDependencies {
       favorites: favorites,
       contactRequests: contacts,
     );
-    final coachAnalytics = MockCoachAnalyticsRepository(
-      contactRequests: contacts,
-    );
 
-    coachRepository = coaches;
+    coachRepository = coachRepositoryOverride ?? coaches;
     favoriteRepository = favorites;
     chatRepository = chatRepositoryOverride ?? chat;
     contactRequestRepository = contactRequestRepositoryOverride ?? contacts;
@@ -276,17 +347,30 @@ class AppDependencies {
     notificationRepository = notifications;
     adRepository = ads;
     swipeRepository = swipes;
-    studentProfileRepository = studentProfiles;
+    studentProfileRepository =
+        studentProfileRepositoryOverride ?? studentProfiles;
     coachProfileRepository = coachProfileRepositoryOverride ?? coachProfiles;
     coachAnalyticsRepository =
-        coachAnalyticsRepositoryOverride ?? coachAnalytics;
+        coachAnalyticsRepositoryOverride ??
+        MockCoachAnalyticsRepository(contactRequests: contactRequestRepository);
 
     adFeedInserter = const AdFeedInserter();
-    analyticsService = MockAnalyticsService();
-    mediaStorage = MockMediaStorage();
-    moderationService = MockModerationService();
-    pushNotificationService = MockPushNotificationService();
-    consentService = MockConsentService();
+    analyticsService = analyticsServiceOverride ?? MockAnalyticsService();
+    mediaStorage = mediaStorageOverride ?? MockMediaStorage();
+    final defaultModeration = MockModerationService()
+      ..attachValidators(
+        messageExists: chat.hasMessage,
+        conversationExists: chat.hasConversation,
+      );
+    moderationService = moderationServiceOverride ?? defaultModeration;
+    pushNotificationService =
+        pushNotificationServiceOverride ?? MockPushNotificationService();
+    consentService = consentServiceOverride ?? MockConsentService();
+    chat.attachRepositories(
+      coaches: coaches,
+      studentProfiles: studentProfiles,
+      moderation: moderationService,
+    );
 
     getDiscoveryCoaches = GetDiscoveryCoaches(coachRepository);
     getCoachDetail = GetCoachDetail(coachRepository);
@@ -311,6 +395,8 @@ class AppDependencies {
     getStudentProfile = GetStudentProfile(studentProfileRepository);
     updateStudentProfile = UpdateStudentProfile(studentProfileRepository);
 
+    getCoachIdForProfile = GetCoachIdForProfile(coachProfileRepository);
+    ensureCoachProfile = EnsureCoachProfile(coachProfileRepository);
     getCoachProfile = GetCoachProfile(coachProfileRepository);
     updateCoachProfile = UpdateCoachProfile(coachProfileRepository);
     reorderCoachGallery = ReorderCoachGallery(coachProfileRepository);
@@ -320,6 +406,15 @@ class AppDependencies {
       coachProfileRepository,
     );
     submitCoachVerification = SubmitCoachVerification(coachProfileRepository);
+    deleteCoachAccountData = DeleteCoachAccountData(
+      coachProfiles: coachProfileRepository,
+      plans: planRepository,
+      quickReplies: quickReplyRepository,
+      contactRequests: contactRequestRepository,
+      chat: chatRepository,
+      mediaStorage: mediaStorage,
+      pushService: pushNotificationService,
+    );
 
     isFavorite = IsFavorite(favoriteRepository);
     removeFavorite = RemoveFavorite(
@@ -344,7 +439,9 @@ class AppDependencies {
       coaches: coachRepository,
       studentProfiles: studentProfileRepository,
       moderation: moderationService,
-      distanceLookup: (studentId, _) => kMockStudentDistancesKm[studentId],
+      distanceLookup:
+          distanceLookupOverride ??
+          (studentId, _) => kMockStudentDistancesKm[studentId],
     );
 
     getConversations = GetConversations(chatRepository);
@@ -388,6 +485,7 @@ class AppDependencies {
             inquiredPlanTitle: inquiredPlanTitle,
           );
         };
+    openDirectConversation = OpenDirectConversation(chatRepository);
     getConversationSummaries = GetConversationSummaries(chatRepository);
     getChatMessages = GetChatMessages(chatRepository);
     sendChatMessage = SendChatMessage(chatRepository);
@@ -430,5 +528,7 @@ class AppDependencies {
     blockUser = BlockUser(moderationService);
     unblockUser = UnblockUser(moderationService);
     getBlockedUsers = GetBlockedUsers(moderationService);
+    getMutuallyBlockedUsers = GetMutuallyBlockedUsers(moderationService);
+    isBlockedBetween = IsBlockedBetween(moderationService);
   }
 }

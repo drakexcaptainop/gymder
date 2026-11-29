@@ -11,6 +11,7 @@ import '../../../domain/models/coach_profile.dart';
 import '../../../domain/models/plan.dart';
 import '../../../domain/models/review.dart';
 import '../../../ui/ui.dart';
+import '../../messages/utils/adaptive_route.dart';
 import '../../messages/utils/media_picker_helper.dart';
 import '../controllers/coach_profile_controller.dart';
 import '../widgets/coach_catalog_constants.dart';
@@ -28,6 +29,7 @@ class CoachProfileTab extends StatefulWidget {
     super.key,
     this.coachId,
     this.coachProfileId,
+    this.displayName,
     this.preferences,
     this.pickImage,
     this.onSignedOut,
@@ -36,6 +38,7 @@ class CoachProfileTab extends StatefulWidget {
 
   final String? coachId;
   final String? coachProfileId;
+  final String? displayName;
   final AppPreferences? preferences;
   final PickImageCallback? pickImage;
   final VoidCallback? onSignedOut;
@@ -46,7 +49,7 @@ class CoachProfileTab extends StatefulWidget {
 }
 
 class _CoachProfileTabState extends State<CoachProfileTab> {
-  late final CoachProfileController _controller;
+  late CoachProfileController _controller;
 
   final _nameCtrl = TextEditingController();
   final _bioCtrl = TextEditingController();
@@ -65,17 +68,27 @@ class _CoachProfileTabState extends State<CoachProfileTab> {
   @override
   void initState() {
     super.initState();
+    _initController();
+  }
+
+  void _initController() {
     final deps = context.read<AppDependencies>();
     final auth = context.read<AuthRepository>();
+    final hasExplicitIdentity =
+        widget.coachId != null || widget.coachProfileId != null;
+    _hydrated = false;
     _controller = CoachProfileController(
-      coachId: widget.coachId ?? deps.currentCoachId,
+      coachId: hasExplicitIdentity ? widget.coachId : deps.currentCoachId,
       coachProfileId: widget.coachProfileId ?? deps.currentCoachProfileId,
+      displayName: widget.displayName,
+      ensureCoachProfile: deps.ensureCoachProfile,
       getCoachProfile: deps.getCoachProfile,
       updateCoachProfile: deps.updateCoachProfile,
       reorderCoachGallery: deps.reorderCoachGallery,
       setCoachPaused: deps.setCoachPaused,
       setCoachVisibility: deps.setCoachVisibility,
       submitCoachVerification: deps.submitCoachVerification,
+      deleteCoachAccountData: deps.deleteCoachAccountData,
       getCoachDetail: deps.getCoachDetail,
       getAllCoachPlans: deps.getAllCoachPlans,
       createCoachPlan: deps.createCoachPlan,
@@ -91,9 +104,21 @@ class _CoachProfileTabState extends State<CoachProfileTab> {
       analyticsService: deps.analyticsService,
       authRepository: auth,
       preferences: widget.preferences ?? deps.preferences,
+      onProfileChanged: deps.coachProfileRepository.onProfileChanged,
     );
     _controller.addListener(_hydrateFromProfile);
     _controller.load();
+  }
+
+  @override
+  void didUpdateWidget(covariant CoachProfileTab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.coachId != widget.coachId ||
+        oldWidget.coachProfileId != widget.coachProfileId) {
+      _controller.removeListener(_hydrateFromProfile);
+      _controller.dispose();
+      _initController();
+    }
   }
 
   void _hydrateFromProfile() {
@@ -127,9 +152,8 @@ class _CoachProfileTabState extends State<CoachProfileTab> {
     super.dispose();
   }
 
-  Future<PickedMediaFile?> _pickMedia() {
-    final picker = widget.pickImage ?? defaultPickImage;
-    return picker();
+  Future<MediaPickResult> _pickMediaResult() {
+    return runMediaPicker(widget.pickImage, fallback: defaultPickImageResult);
   }
 
   Future<void> _savePublicData() async {
@@ -176,13 +200,37 @@ class _CoachProfileTabState extends State<CoachProfileTab> {
     );
   }
 
+  CoachProfile _buildLivePreviewProfile(CoachProfile saved) {
+    if (!_hydrated) return saved;
+    final trimmedName = _nameCtrl.text.trim();
+    final trimmedCity = _cityCtrl.text.trim();
+    final trimmedZone = _zoneCtrl.text.trim();
+    final trimmedSchedule = _scheduleCtrl.text.trim();
+    final parsedExp = int.tryParse(_expCtrl.text.trim());
+    final parsedPrice = double.tryParse(_priceCtrl.text.trim());
+    return saved.copyWith(
+      publicName: trimmedName.isNotEmpty ? trimmedName : saved.publicName,
+      bio: _bioCtrl.text.trim(),
+      city: trimmedCity.isNotEmpty ? trimmedCity : saved.city,
+      experienceYears: parsedExp ?? saved.experienceYears,
+      zone: trimmedZone.isNotEmpty ? trimmedZone : saved.zone,
+      schedule: trimmedSchedule.isNotEmpty ? trimmedSchedule : saved.schedule,
+      startingPrice: parsedPrice ?? saved.startingPrice,
+      modality: _modality,
+      languages: List.of(_languages),
+      specialties: List.of(_specialties),
+      certifications: List.of(_certifications),
+    );
+  }
+
   Future<void> _openStudentPreview() async {
     final p = _controller.profile;
     if (p == null) return;
     await Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => CoachStudentPreviewPage(
-          profile: p,
+      adaptivePageRoute<void>(
+        context,
+        (_) => CoachStudentPreviewPage(
+          profile: _buildLivePreviewProfile(p),
           plans: _controller.plans,
           reviews: _controller.reviews,
           rating: _controller.rating,
@@ -196,8 +244,9 @@ class _CoachProfileTabState extends State<CoachProfileTab> {
     final p = _controller.profile;
     if (p == null) return;
     final saved = await Navigator.of(context).push<bool>(
-      MaterialPageRoute<bool>(
-        builder: (_) => CoachPlanFormPage(
+      adaptivePageRoute<bool>(
+        context,
+        (_) => CoachPlanFormPage(
           coachId: _controller.coachId,
           coachName: p.publicName,
           existingPlan: existing,
@@ -360,105 +409,129 @@ class _CoachProfileTabState extends State<CoachProfileTab> {
     PickedMediaFile? certDoc;
     String? sheetError;
     bool submitting = false;
+    bool pickingFile = false;
 
     final sent = await showAppBottomSheet<bool>(
       context,
       builder: (sheetCtx) => StatefulBuilder(
-        builder: (sheetCtx, setSheetState) => Padding(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.page,
-            AppSpacing.sm,
-            AppSpacing.page,
-            AppSpacing.xl,
-          ),
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const Text(
-                  'Verificación de coach',
-                  style: AppTypography.section,
-                ),
-                const SizedBox(height: AppSpacing.xs),
-                const Text(
-                  'Sube tu documento de identidad y una certificación vigente para obtener el badge Verificado.',
-                  style: AppTypography.secondary,
-                ),
-                const SizedBox(height: AppSpacing.lg),
-                SecondaryButton(
-                  label: idDoc == null
-                      ? 'Subir documento de identidad'
-                      : 'Identidad: ${idDoc!.fileName}',
-                  icon: LucideIcons.fileText,
-                  enabled: !submitting,
-                  onPressed: () async {
-                    final picked = await _pickMedia();
-                    if (picked != null) {
-                      setSheetState(() {
-                        idDoc = picked;
-                        sheetError = null;
-                      });
-                    }
-                  },
-                ),
-                const SizedBox(height: AppSpacing.md),
-                SecondaryButton(
-                  label: certDoc == null
-                      ? 'Subir certificación profesional'
-                      : 'Certificación: ${certDoc!.fileName}',
-                  icon: LucideIcons.award,
-                  enabled: !submitting,
-                  onPressed: () async {
-                    final picked = await _pickMedia();
-                    if (picked != null) {
-                      setSheetState(() {
-                        certDoc = picked;
-                        sheetError = null;
-                      });
-                    }
-                  },
-                ),
-                if (sheetError != null) ...[
-                  const SizedBox(height: AppSpacing.sm),
-                  Text(
-                    sheetError!,
-                    style: AppTypography.secondary.copyWith(
-                      color: AppColors.errorText,
+        builder: (sheetCtx, setSheetState) {
+          Future<void> pickDocument({required bool isIdentity}) async {
+            if (pickingFile || submitting) return;
+            setSheetState(() {
+              pickingFile = true;
+              sheetError = null;
+            });
+            try {
+              final result = await _pickMediaResult();
+              if (!sheetCtx.mounted) return;
+              if (result.isError) {
+                setSheetState(() {
+                  pickingFile = false;
+                  sheetError = result.errorMessage;
+                });
+                return;
+              }
+              setSheetState(() {
+                pickingFile = false;
+                if (result.isPicked) {
+                  if (isIdentity) {
+                    idDoc = result.file;
+                  } else {
+                    certDoc = result.file;
+                  }
+                }
+              });
+            } catch (_) {
+              if (!sheetCtx.mounted) return;
+              setSheetState(() {
+                pickingFile = false;
+                sheetError =
+                    'No pudimos seleccionar el archivo. Intenta nuevamente.';
+              });
+            }
+          }
+
+          return Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.page,
+              AppSpacing.sm,
+              AppSpacing.page,
+              AppSpacing.xl,
+            ),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Text(
+                    'Verificación de coach',
+                    style: AppTypography.section,
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                  const Text(
+                    'Sube tu documento de identidad y una certificación vigente para obtener el badge Verificado.',
+                    style: AppTypography.secondary,
+                  ),
+                  const SizedBox(height: AppSpacing.lg),
+                  SecondaryButton(
+                    label: idDoc == null
+                        ? 'Subir documento de identidad'
+                        : 'Identidad: ${idDoc!.fileName}',
+                    icon: LucideIcons.fileText,
+                    enabled: !submitting && !pickingFile,
+                    onPressed: () => pickDocument(isIdentity: true),
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  SecondaryButton(
+                    label: certDoc == null
+                        ? 'Subir certificación profesional'
+                        : 'Certificación: ${certDoc!.fileName}',
+                    icon: LucideIcons.award,
+                    enabled: !submitting && !pickingFile,
+                    onPressed: () => pickDocument(isIdentity: false),
+                  ),
+                  if (sheetError != null) ...[
+                    const SizedBox(height: AppSpacing.sm),
+                    Text(
+                      sheetError!,
+                      style: AppTypography.secondary.copyWith(
+                        color: AppColors.errorText,
+                      ),
                     ),
+                  ],
+                  const SizedBox(height: AppSpacing.lg),
+                  PrimaryButton(
+                    label: 'Enviar a revisión',
+                    isLoading: submitting,
+                    enabled: !pickingFile,
+                    onPressed: () async {
+                      if (idDoc == null || certDoc == null) {
+                        setSheetState(() {
+                          sheetError = 'Debes adjuntar ambos documentos.';
+                        });
+                        return;
+                      }
+                      setSheetState(() => submitting = true);
+                      final err = await _controller.submitVerification(
+                        idDocument: idDoc!,
+                        certificationDocument: certDoc!,
+                      );
+                      if (!sheetCtx.mounted) return;
+                      if (err != null) {
+                        setSheetState(() {
+                          submitting = false;
+                          sheetError = err;
+                        });
+                        return;
+                      }
+                      Navigator.of(sheetCtx).pop(true);
+                    },
                   ),
                 ],
-                const SizedBox(height: AppSpacing.lg),
-                PrimaryButton(
-                  label: 'Enviar a revisión',
-                  isLoading: submitting,
-                  onPressed: () async {
-                    if (idDoc == null || certDoc == null) {
-                      setSheetState(() {
-                        sheetError = 'Debes adjuntar ambos documentos.';
-                      });
-                      return;
-                    }
-                    setSheetState(() => submitting = true);
-                    final err = await _controller.submitVerification(
-                      idDocument: idDoc!,
-                      certificationDocument: certDoc!,
-                    );
-                    if (!sheetCtx.mounted) return;
-                    if (err != null) {
-                      setSheetState(() {
-                        submitting = false;
-                        sheetError = err;
-                      });
-                      return;
-                    }
-                    Navigator.of(sheetCtx).pop(true);
-                  },
-                ),
-              ],
+              ),
             ),
-          ),
-        ),
+          );
+        },
       ),
     );
     if (sent == true && mounted) {
@@ -588,11 +661,13 @@ class _CoachProfileTabState extends State<CoachProfileTab> {
                   AppSpacing.xl,
                 ),
                 children: [
-                  Row(
+                  Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: AppSpacing.md,
+                    runSpacing: AppSpacing.sm,
                     children: [
-                      const Expanded(
-                        child: Text('Mi perfil', style: AppTypography.title),
-                      ),
+                      const Text('Mi perfil', style: AppTypography.title),
                       SecondaryButton(
                         label: 'Ver como estudiante',
                         icon: LucideIcons.eye,
@@ -605,12 +680,12 @@ class _CoachProfileTabState extends State<CoachProfileTab> {
                   if (!profile.isLiveInFeed) ...[
                     AppCard(
                       onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => CoachProfileReviewPage(
+                        adaptivePageRoute<void>(
+                          context,
+                          (_) => CoachProfileReviewPage(
                             profile: profile,
-                            onResumeOrShow: () async {
-                              await controller.setPaused(false);
-                            },
+                            onResumeOrShow: () async =>
+                                (await controller.setPaused(false)) == null,
                           ),
                         ),
                       ),
@@ -639,7 +714,7 @@ class _CoachProfileTabState extends State<CoachProfileTab> {
                     const SizedBox(height: AppSpacing.md),
                   ],
                   _MiniSwipeCardPreview(
-                    profile: profile,
+                    profile: _buildLivePreviewProfile(profile),
                     onTap: _openStudentPreview,
                   ),
                   const SizedBox(height: AppSpacing.lg),
@@ -691,9 +766,18 @@ class _CoachProfileTabState extends State<CoachProfileTab> {
                   icon: LucideIcons.camera,
                   enabled: !controller.isSaving,
                   onPressed: () async {
-                    final picked = await _pickMedia();
-                    if (picked == null || !mounted) return;
-                    final err = await controller.uploadAvatar(picked);
+                    final result = await _pickMediaResult();
+                    if (!mounted) return;
+                    if (result.isError) {
+                      AppSnack.show(
+                        context,
+                        result.errorMessage ?? 'No pudimos seleccionar la foto.',
+                        isError: true,
+                      );
+                      return;
+                    }
+                    if (!result.isPicked) return;
+                    final err = await controller.uploadAvatar(result.file!);
                     if (!mounted) return;
                     AppSnack.show(
                       context,
@@ -710,6 +794,7 @@ class _CoachProfileTabState extends State<CoachProfileTab> {
             label: 'Nombre público',
             controller: _nameCtrl,
             enabled: !controller.isSaving,
+            onChanged: (_) => setState(() {}),
           ),
           const SizedBox(height: AppSpacing.md),
           AppTextField(
@@ -719,13 +804,6 @@ class _CoachProfileTabState extends State<CoachProfileTab> {
             maxLength: CoachProfile.maxBioLength,
             enabled: !controller.isSaving,
             onChanged: (_) => setState(() {}),
-          ),
-          Align(
-            alignment: Alignment.centerRight,
-            child: Text(
-              '${_bioCtrl.text.length}/${CoachProfile.maxBioLength}',
-              style: AppTypography.secondary,
-            ),
           ),
           const SizedBox(height: AppSpacing.md),
           Row(
@@ -829,74 +907,124 @@ class _CoachProfileTabState extends State<CoachProfileTab> {
                       borderRadius: BorderRadius.circular(AppRadii.control),
                       border: Border.all(color: AppColors.lightGray),
                     ),
-                    child: Row(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        ReorderableDragStartListener(
-                          index: index,
-                          child: const Padding(
-                            padding: EdgeInsets.all(8),
-                            child: Icon(
-                              LucideIcons.gripVertical,
-                              size: 18,
-                              color: AppColors.blueGray,
-                            ),
-                          ),
-                        ),
-                        SizedBox(
-                          width: 48,
-                          height: 60,
-                          child: CoachPhotoBox(
-                            url: url,
-                            fallbackLabel: '${index + 1}',
-                            borderRadius: 8,
-                          ),
-                        ),
-                        const SizedBox(width: AppSpacing.md),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                index == 0 ? 'Portada' : 'Foto ${index + 1}',
-                                style: AppTypography.body.copyWith(
-                                  fontWeight: FontWeight.w600,
+                        Row(
+                          children: [
+                            ReorderableDragStartListener(
+                              index: index,
+                              enabled: !controller.isSaving,
+                              child: Semantics(
+                                container: true,
+                                label:
+                                    'Arrastrar foto ${index + 1} de ${photos.length} para reordenar',
+                                child: const SizedBox(
+                                  width: AppSpacing.minTouch,
+                                  height: AppSpacing.minTouch,
+                                  child: Center(
+                                    child: Icon(
+                                      LucideIcons.gripVertical,
+                                      size: 18,
+                                      color: AppColors.blueGray,
+                                    ),
+                                  ),
                                 ),
                               ),
-                              if (index == 0)
-                                const Text(
-                                  'Se muestra primero en tu tarjeta',
-                                  style: AppTypography.secondary,
-                                ),
-                            ],
-                          ),
+                            ),
+                            SizedBox(
+                              width: 48,
+                              height: 60,
+                              child: CoachPhotoBox(
+                                url: url,
+                                fallbackLabel: '${index + 1}',
+                                borderRadius: 8,
+                              ),
+                            ),
+                            const SizedBox(width: AppSpacing.md),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    index == 0
+                                        ? 'Portada'
+                                        : 'Foto ${index + 1}',
+                                    style: AppTypography.body.copyWith(
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                  Text(
+                                    index == 0
+                                        ? 'Posición 1 de ${photos.length} · Se muestra primero'
+                                        : 'Posición ${index + 1} de ${photos.length}',
+                                    style: AppTypography.secondary,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
                         ),
-                        if (index > 0)
-                          IconButton(
-                            tooltip: 'Mover a portada',
-                            onPressed: controller.isSaving
-                                ? null
-                                : () => controller.reorderGallery(index, 0),
-                            icon: const Icon(LucideIcons.arrowUp, size: 18),
-                          ),
-                        IconButton(
-                          tooltip: 'Eliminar foto ${index + 1}',
-                          onPressed: controller.isSaving
-                              ? null
-                              : () async {
-                                  final err = await controller
-                                      .removeGalleryPhoto(index);
-                                  if (!context.mounted) return;
-                                  AppSnack.show(
-                                    context,
-                                    err ?? 'Foto eliminada',
-                                    isError: err != null,
-                                  );
-                                },
-                          icon: const Icon(
-                            LucideIcons.trash2,
-                            size: 18,
-                            color: AppColors.errorText,
-                          ),
+                        const SizedBox(height: AppSpacing.xs),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.end,
+                          children: [
+                            _AccessibleIconAction(
+                              tooltip:
+                                  'Subir foto ${index + 1} a posición $index',
+                              icon: LucideIcons.arrowUp,
+                              onPressed: index > 0 && !controller.isSaving
+                                  ? () async {
+                                      final err = await controller
+                                          .reorderGallery(index, index - 1);
+                                      if (err != null && context.mounted) {
+                                        AppSnack.show(
+                                          context,
+                                          err,
+                                          isError: true,
+                                        );
+                                      }
+                                    }
+                                  : null,
+                            ),
+                            _AccessibleIconAction(
+                              tooltip:
+                                  'Bajar foto ${index + 1} a posición ${index + 2}',
+                              icon: LucideIcons.arrowDown,
+                              onPressed:
+                                  index < photos.length - 1 &&
+                                      !controller.isSaving
+                                  ? () async {
+                                      final err = await controller
+                                          .reorderGallery(index, index + 2);
+                                      if (err != null && context.mounted) {
+                                        AppSnack.show(
+                                          context,
+                                          err,
+                                          isError: true,
+                                        );
+                                      }
+                                    }
+                                  : null,
+                            ),
+                            _AccessibleIconAction(
+                              tooltip: 'Eliminar foto ${index + 1}',
+                              icon: LucideIcons.trash2,
+                              color: AppColors.errorText,
+                              onPressed: controller.isSaving
+                                  ? null
+                                  : () async {
+                                      final err = await controller
+                                          .removeGalleryPhoto(index);
+                                      if (!context.mounted) return;
+                                      AppSnack.show(
+                                        context,
+                                        err ?? 'Foto eliminada',
+                                        isError: err != null,
+                                      );
+                                    },
+                            ),
+                          ],
                         ),
                       ],
                     ),
@@ -911,9 +1039,18 @@ class _CoachProfileTabState extends State<CoachProfileTab> {
                 photos.length < CoachProfile.maxGalleryPhotos &&
                 !controller.isSaving,
             onPressed: () async {
-              final picked = await _pickMedia();
-              if (picked == null || !mounted) return;
-              final err = await controller.addGalleryPhoto(picked);
+              final result = await _pickMediaResult();
+              if (!mounted) return;
+              if (result.isError) {
+                AppSnack.show(
+                  context,
+                  result.errorMessage ?? 'No pudimos seleccionar la foto.',
+                  isError: true,
+                );
+                return;
+              }
+              if (!result.isPicked) return;
+              final err = await controller.addGalleryPhoto(result.file!);
               if (mounted) {
                 AppSnack.show(
                   context,
@@ -1088,8 +1225,11 @@ class _CoachProfileTabState extends State<CoachProfileTab> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: AppSpacing.sm,
+            runSpacing: AppSpacing.xs,
             children: [
               const Text('Planes', style: AppTypography.section),
               Text(
@@ -1134,12 +1274,19 @@ class _CoachProfileTabState extends State<CoachProfileTab> {
                     children: [
                       ReorderableDragStartListener(
                         index: index,
-                        child: const Padding(
-                          padding: EdgeInsets.only(right: 6),
-                          child: Icon(
-                            LucideIcons.gripVertical,
-                            size: 18,
-                            color: AppColors.blueGray,
+                        enabled: !controller.isSaving,
+                        child: Semantics(
+                          label: 'Arrastrar plan ${plan.title} para reordenar',
+                          child: const SizedBox(
+                            width: AppSpacing.minTouch,
+                            height: AppSpacing.minTouch,
+                            child: Center(
+                              child: Icon(
+                                LucideIcons.gripVertical,
+                                size: 18,
+                                color: AppColors.blueGray,
+                              ),
+                            ),
                           ),
                         ),
                       ),
@@ -1282,14 +1429,18 @@ class _CoachProfileTabState extends State<CoachProfileTab> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text(
-                          r.studentName,
-                          style: AppTypography.body.copyWith(
-                            fontWeight: FontWeight.w600,
+                        Expanded(
+                          child: Text(
+                            r.studentName,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppTypography.body.copyWith(
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
                         ),
+                        const SizedBox(width: AppSpacing.sm),
                         RatingStars(rating: r.rating.toDouble(), compact: true),
                       ],
                     ),
@@ -1462,6 +1613,49 @@ class _CoachProfileTabState extends State<CoachProfileTab> {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _AccessibleIconAction extends StatelessWidget {
+  const _AccessibleIconAction({
+    required this.tooltip,
+    required this.icon,
+    required this.onPressed,
+    this.color,
+  });
+
+  final String tooltip;
+  final IconData icon;
+  final VoidCallback? onPressed;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    return IconButton(
+      tooltip: tooltip,
+      onPressed: onPressed,
+      constraints: const BoxConstraints(
+        minWidth: AppSpacing.minTouch,
+        minHeight: AppSpacing.minTouch,
+      ),
+      style: ButtonStyle(
+        minimumSize: const WidgetStatePropertyAll(
+          Size(AppSpacing.minTouch, AppSpacing.minTouch),
+        ),
+        foregroundColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.disabled)) {
+            return AppColors.blueGray.withValues(alpha: 0.4);
+          }
+          return color ?? AppColors.navy;
+        }),
+        side: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.focused)
+              ? const BorderSide(color: AppColors.cyan, width: 2)
+              : BorderSide.none,
+        ),
+      ),
+      icon: Icon(icon, size: 18),
     );
   }
 }

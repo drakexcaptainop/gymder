@@ -107,7 +107,12 @@ Incluye `studentName`, `studentAvatarPath`, `coachName`, `coachAvatarPath`, `isS
 
 ### Conversation y ConversationSummary
 
-`Conversation` representa la relación aceptada entre estudiante y coach. Puede incluir `inquiredPlanId` e `inquiredPlanTitle` cuando se originó en una consulta de plan (§8.3) para mostrar la etiqueta en la cabecera del chat del coach.
+`Conversation` representa una conversación entre estudiante y coach. Registra su `origin` (`ConversationOrigin.match` cuando se abrió al aceptar una solicitud de contacto, o `ConversationOrigin.directMessage` cuando se abrió mediante `openDirectConversation` porque el coach activó «Mensajes abiertos» sin requerir match previo). Puede incluir `inquiredPlanId` e `inquiredPlanTitle` cuando se originó en una consulta de plan (§8.3) para mostrar la etiqueta en la cabecera del chat del coach.
+
+### Elegibilidad de reseñas según origen de conversación
+
+- Conversación por `match`: habilita al estudiante a dejar una reseña única al coach.
+- Conversación por `directMessage` («Mensajes abiertos»): habilita a reseñar únicamente cuando el coach ya respondió al menos un mensaje dentro de la conversación (evitando reseñas de contactos unidireccionales no atendidos).
 
 `ConversationSummary` es la proyección para una fila de la bandeja de chat de cualquiera de los roles:
 

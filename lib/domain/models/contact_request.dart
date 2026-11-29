@@ -17,6 +17,7 @@ class ContactRequest {
   final String? inquiredPlanTitle;
   final String? studentGoal;
   final ContactRequestStatus status;
+  final String? conversationId; // se rellena al aceptar (match confirmado)
   final DateTime createdAt;
   final DateTime? resolvedAt; // solo cuando status != pending
 
@@ -34,12 +35,14 @@ class ContactRequest {
     this.inquiredPlanTitle,
     this.studentGoal,
     this.status = ContactRequestStatus.pending,
+    this.conversationId,
     required this.createdAt,
     this.resolvedAt,
   });
 
   ContactRequest copyWith({
     ContactRequestStatus? status,
+    String? conversationId,
     DateTime? resolvedAt,
     bool? isSuperInterest,
     String? inquiredPlanId,
@@ -60,6 +63,7 @@ class ContactRequest {
       inquiredPlanTitle: inquiredPlanTitle ?? this.inquiredPlanTitle,
       studentGoal: studentGoal ?? this.studentGoal,
       status: status ?? this.status,
+      conversationId: conversationId ?? this.conversationId,
       createdAt: createdAt,
       resolvedAt: resolvedAt ?? this.resolvedAt,
     );

@@ -8,6 +8,7 @@ import '../../../domain/auth/app_user.dart';
 import '../../../domain/models/coach_dashboard.dart';
 import '../../../ui/ui.dart';
 import '../../messages/pages/chat_page.dart';
+import '../../messages/utils/adaptive_route.dart';
 import '../../messages/widgets/moderation_sheet.dart';
 import '../controllers/coach_interested_controller.dart';
 import '../widgets/coach_catalog_constants.dart';
@@ -19,11 +20,13 @@ class CoachInterestedTab extends StatefulWidget {
     super.key,
     this.coachId,
     this.coachProfileId,
+    this.displayName,
     this.preferences,
   });
 
   final String? coachId;
   final String? coachProfileId;
+  final String? displayName;
   final AppPreferences? preferences;
 
   @override
@@ -31,15 +34,23 @@ class CoachInterestedTab extends StatefulWidget {
 }
 
 class _CoachInterestedTabState extends State<CoachInterestedTab> {
-  late final CoachInterestedController _controller;
+  late CoachInterestedController _controller;
 
   @override
   void initState() {
     super.initState();
+    _initController();
+  }
+
+  void _initController() {
     final deps = context.read<AppDependencies>();
+    final hasExplicitIdentity =
+        widget.coachId != null || widget.coachProfileId != null;
     _controller = CoachInterestedController(
-      coachId: widget.coachId ?? deps.currentCoachId,
+      coachId: hasExplicitIdentity ? widget.coachId : deps.currentCoachId,
       coachProfileId: widget.coachProfileId ?? deps.currentCoachProfileId,
+      displayName: widget.displayName,
+      ensureCoachProfile: deps.ensureCoachProfile,
       getInterestedStudents: deps.getInterestedStudents,
       getAllCoachPlans: deps.getAllCoachPlans,
       resolveContactRequest: deps.resolveContactRequest,
@@ -49,6 +60,16 @@ class _CoachInterestedTabState extends State<CoachInterestedTab> {
       analytics: deps.analyticsService,
     );
     _controller.load();
+  }
+
+  @override
+  void didUpdateWidget(covariant CoachInterestedTab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.coachId != widget.coachId ||
+        oldWidget.coachProfileId != widget.coachProfileId) {
+      _controller.dispose();
+      _initController();
+    }
   }
 
   @override
@@ -64,8 +85,9 @@ class _CoachInterestedTabState extends State<CoachInterestedTab> {
       AppSnack.show(context, 'Match creado con ${student.studentName}');
       if (conversationId != null) {
         await Navigator.of(context).push(
-          MaterialPageRoute<void>(
-            builder: (_) => ChatPage(
+          adaptivePageRoute<void>(
+            context,
+            (_) => ChatPage(
               conversationId: conversationId,
               role: UserRole.coach,
               inquiredPlanTitle: student.inquiredPlanTitle,
@@ -107,12 +129,21 @@ class _CoachInterestedTabState extends State<CoachInterestedTab> {
     }
   }
 
-  Future<void> _openStudentSheet(InterestedStudent student) {
-    return showInterestedStudentSheet(
+  Future<void> _openStudentSheet(InterestedStudent student) async {
+    String? openedConvId;
+    var accepted = false;
+    var declined = false;
+    await showInterestedStudentSheet(
       context,
       student: student,
-      onAccept: () => _acceptAndOpenChat(student),
-      onDecline: () => _decline(student),
+      onAccept: () async {
+        openedConvId = await _controller.accept(student);
+        accepted = true;
+      },
+      onDecline: () async {
+        await _controller.decline(student);
+        declined = true;
+      },
       onReport: () async {
         final ok = await showReportSheet(
           context,
@@ -128,12 +159,46 @@ class _CoachInterestedTabState extends State<CoachInterestedTab> {
         }
       },
       onBlock: () async {
-        await _controller.blockStudent(student);
-        if (mounted) {
-          AppSnack.show(context, 'Usuario bloqueado.');
+        try {
+          await _controller.blockStudent(student);
+          if (mounted) {
+            AppSnack.show(context, 'Usuario bloqueado.');
+          }
+        } catch (_) {
+          if (mounted) {
+            AppSnack.show(
+              context,
+              'No pudimos bloquear a este usuario. Intenta de nuevo.',
+              isError: true,
+            );
+          }
         }
       },
     );
+    if (!mounted) return;
+    if (accepted) {
+      AppSnack.show(context, 'Match creado con ${student.studentName}');
+      if (openedConvId != null) {
+        await Navigator.of(context).push(
+          adaptivePageRoute<void>(
+            context,
+            (_) => ChatPage(
+              conversationId: openedConvId!,
+              role: UserRole.coach,
+              inquiredPlanTitle: student.inquiredPlanTitle,
+              otherDisplayName: student.studentName,
+              otherAvatarPath: student.studentAvatarPath,
+              otherProfileId: student.studentId,
+              profileId: _controller.coachProfileId,
+              coachId: _controller.coachId,
+              preferences: widget.preferences,
+            ),
+          ),
+        );
+      }
+    } else if (declined) {
+      AppSnack.show(context, 'Lo ocultamos de tu lista');
+    }
   }
 
   @override
@@ -444,7 +509,7 @@ class _InterestedStudentCard extends StatelessWidget {
               ),
               decoration: BoxDecoration(
                 color: AppColors.lightGray,
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: BorderRadius.circular(AppRadii.control),
               ),
               child: Text(
                 'Consultó: ${student.inquiredPlanTitle}',

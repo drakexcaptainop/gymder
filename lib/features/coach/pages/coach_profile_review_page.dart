@@ -5,7 +5,7 @@ import '../../../domain/models/coach_profile.dart';
 import '../../../ui/ui.dart';
 
 /// Pantalla de revisión cuando el perfil del coach está incompleto o pausado (§8.1, §8.4).
-class CoachProfileReviewPage extends StatelessWidget {
+class CoachProfileReviewPage extends StatefulWidget {
   const CoachProfileReviewPage({
     super.key,
     required this.profile,
@@ -14,11 +14,49 @@ class CoachProfileReviewPage extends StatelessWidget {
   });
 
   final CoachProfile profile;
-  final Future<void> Function()? onResumeOrShow;
+  final Future<bool> Function()? onResumeOrShow;
   final VoidCallback? onEditProfile;
 
   @override
+  State<CoachProfileReviewPage> createState() => _CoachProfileReviewPageState();
+}
+
+class _CoachProfileReviewPageState extends State<CoachProfileReviewPage> {
+  bool _isBusy = false;
+  String? _errorMessage;
+
+  Future<void> _handleResumeOrShow() async {
+    if (_isBusy || widget.onResumeOrShow == null) return;
+    setState(() {
+      _isBusy = true;
+      _errorMessage = null;
+    });
+    try {
+      final ok = await widget.onResumeOrShow!();
+      if (!mounted) return;
+      if (ok) {
+        Navigator.of(context).pop(true);
+      } else {
+        setState(() {
+          _errorMessage =
+              'No pudimos cambiar la visibilidad de tu perfil. Intenta nuevamente.';
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _errorMessage =
+              'No pudimos cambiar la visibilidad de tu perfil. Intenta nuevamente.';
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _isBusy = false);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final profile = widget.profile;
     final completion = profile.computeCompletion();
     final isEligible = completion.isEligibleForFeed;
     final missingPhotos =
@@ -187,27 +225,32 @@ class CoachProfileReviewPage extends StatelessWidget {
                 ),
               ),
             ],
+            if (_errorMessage != null) ...[
+              const SizedBox(height: AppSpacing.md),
+              AppCard(errorText: _errorMessage),
+            ],
             const SizedBox(height: AppSpacing.xl),
-            if (isEligible && (profile.isPaused || !profile.visible) && onResumeOrShow != null) ...[
+            if (isEligible &&
+                (profile.isPaused || !profile.visible) &&
+                widget.onResumeOrShow != null) ...[
               PrimaryButton(
                 label: profile.isPaused
                     ? 'Reanudar y mostrar en el feed'
                     : 'Mostrar perfil en el feed',
                 icon: LucideIcons.eye,
-                onPressed: () async {
-                  await onResumeOrShow!();
-                  if (context.mounted) Navigator.of(context).pop(true);
-                },
+                isLoading: _isBusy,
+                onPressed: _handleResumeOrShow,
               ),
               const SizedBox(height: AppSpacing.md),
             ],
-            if (onEditProfile != null)
+            if (widget.onEditProfile != null)
               SecondaryButton(
                 label: 'Editar mi perfil',
                 icon: LucideIcons.pencil,
+                enabled: !_isBusy,
                 onPressed: () {
                   Navigator.of(context).pop(false);
-                  onEditProfile!();
+                  widget.onEditProfile!();
                 },
               ),
           ],

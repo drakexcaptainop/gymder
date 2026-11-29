@@ -6,7 +6,9 @@ import '../../../core/preferences/app_preferences.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../domain/auth/app_user.dart';
 import '../../../domain/models/chat_message.dart';
+import '../../../ui/busy_indicator.dart';
 import '../../../ui/ui.dart';
+import '../../coach/widgets/coach_photo_box.dart';
 import '../controllers/chat_controller.dart';
 import '../utils/media_picker_helper.dart';
 import '../widgets/moderation_sheet.dart';
@@ -18,6 +20,7 @@ class ChatPage extends StatefulWidget {
     super.key,
     required this.conversationId,
     required this.role,
+    this.inquiredPlanId,
     this.inquiredPlanTitle,
     this.initialDraft,
     this.otherDisplayName,
@@ -31,6 +34,7 @@ class ChatPage extends StatefulWidget {
 
   final String conversationId;
   final UserRole role;
+  final String? inquiredPlanId;
   final String? inquiredPlanTitle;
   final String? initialDraft;
   final String? otherDisplayName;
@@ -46,32 +50,45 @@ class ChatPage extends StatefulWidget {
 }
 
 class _ChatPageState extends State<ChatPage> {
-  late final ChatController _controller;
+  late ChatController _controller;
   late final TextEditingController _inputController;
   final _scrollController = ScrollController();
 
   @override
   void initState() {
     super.initState();
+    _inputController = TextEditingController(text: widget.initialDraft ?? '');
+    _initController();
+  }
+
+  void _initController() {
     final deps = context.read<AppDependencies>();
     final effectiveProfileId =
         widget.profileId ??
         (widget.role == UserRole.coach
             ? deps.currentCoachProfileId
             : deps.currentStudentId);
-    final effectiveCoachId = widget.coachId ?? deps.currentCoachId;
+    // Solo usa el coachId del seed en demos/tests cuando no se pasó identidad de sesión.
+    final effectiveCoachId = widget.coachId ??
+        (widget.role == UserRole.coach && widget.profileId == null
+            ? deps.currentCoachId
+            : null);
 
-    _inputController = TextEditingController(text: widget.initialDraft ?? '');
     _controller = ChatController(
       conversationId: widget.conversationId,
       role: widget.role,
       currentProfileId: effectiveProfileId,
       coachId: effectiveCoachId,
+      getCoachIdForProfile: widget.role == UserRole.coach
+          ? deps.getCoachIdForProfile
+          : null,
+      inquiredPlanId: widget.inquiredPlanId,
       inquiredPlanTitle: widget.inquiredPlanTitle,
       initialOtherDisplayName: widget.otherDisplayName,
       initialOtherAvatarPath: widget.otherAvatarPath,
       initialOtherProfileId: widget.otherProfileId,
       getConversation: deps.getConversation,
+      openDirectConversation: deps.openDirectConversation,
       getSummaries: deps.getConversationSummaries,
       getCoachDetail: deps.getCoachDetail,
       watchMessages: deps.watchChatMessages,
@@ -93,10 +110,25 @@ class _ChatPageState extends State<ChatPage> {
       reportContent: deps.reportContent,
       blockUser: deps.blockUser,
       getBlockedUsers: deps.getBlockedUsers,
+      isBlockedBetween: deps.isBlockedBetween,
+      onBlocksChanged: deps.moderationService.onBlocksChanged,
       preferences: widget.preferences ?? deps.preferences,
     );
     _controller.addListener(_onControllerUpdate);
     _controller.init();
+  }
+
+  @override
+  void didUpdateWidget(covariant ChatPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.conversationId != widget.conversationId ||
+        oldWidget.profileId != widget.profileId ||
+        oldWidget.coachId != widget.coachId ||
+        oldWidget.role != widget.role) {
+      _controller.removeListener(_onControllerUpdate);
+      _controller.dispose();
+      _initController();
+    }
   }
 
   void _onControllerUpdate() {
@@ -127,10 +159,23 @@ class _ChatPageState extends State<ChatPage> {
   }
 
   Future<void> _pickAndSendImage() async {
-    final picker = widget.pickImage ?? defaultPickImage;
-    final picked = await picker();
-    if (picked == null || !mounted) return;
-    await _controller.sendImage(picked);
+    final result = await runMediaPicker(
+      widget.pickImage,
+      fallback: defaultPickImageResult,
+    );
+    if (!mounted) return;
+    if (result.isError) {
+      AppSnack.show(
+        context,
+        result.errorMessage ?? 'No pudimos seleccionar la imagen.',
+        isError: true,
+        actionLabel: 'Reintentar',
+        onAction: _pickAndSendImage,
+      );
+      return;
+    }
+    if (!result.isPicked) return;
+    await _controller.sendImage(result.file!);
   }
 
   Future<void> _openReport() async {
@@ -147,7 +192,23 @@ class _ChatPageState extends State<ChatPage> {
     }
   }
 
+  Future<void> _openReportMessage(ChatMessage message) async {
+    final reported = await showReportSheet(
+      context,
+      targetName: 'mensaje de ${_controller.otherDisplayName}',
+      onSubmit: (reason, details) => _controller.reportMessage(
+        messageId: message.id,
+        reason: reason,
+        details: details,
+      ),
+    );
+    if (reported == true && mounted) {
+      AppSnack.show(context, 'Mensaje reportado. Gracias por avisarnos.');
+    }
+  }
+
   Future<void> _confirmBlock() async {
+    if (!_controller.canBlock) return;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -168,10 +229,26 @@ class _ChatPageState extends State<ChatPage> {
         ],
       ),
     );
-    if (confirmed == true && mounted) {
-      await _controller.blockOtherUser();
-      if (mounted) {
+    if (confirmed != true || !mounted) return;
+    try {
+      final blocked = await _controller.blockOtherUser();
+      if (!mounted) return;
+      if (blocked) {
         AppSnack.show(context, 'Usuario bloqueado.');
+      } else {
+        AppSnack.show(
+          context,
+          'No pudimos bloquear a este usuario en este momento.',
+          isError: true,
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        AppSnack.show(
+          context,
+          'No pudimos bloquear a este usuario. Intenta de nuevo.',
+          isError: true,
+        );
       }
     }
   }
@@ -238,8 +315,8 @@ class _ChatPageState extends State<ChatPage> {
                     if (value == 'report') _openReport();
                     if (value == 'block') _confirmBlock();
                   },
-                  itemBuilder: (_) => const [
-                    PopupMenuItem(
+                  itemBuilder: (_) => [
+                    const PopupMenuItem(
                       value: 'report',
                       child: Row(
                         children: [
@@ -251,17 +328,24 @@ class _ChatPageState extends State<ChatPage> {
                     ),
                     PopupMenuItem(
                       value: 'block',
+                      enabled: controller.canBlock,
                       child: Row(
                         children: [
                           Icon(
                             LucideIcons.ban,
                             size: 18,
-                            color: AppColors.errorText,
+                            color: controller.canBlock
+                                ? AppColors.errorText
+                                : AppColors.blueGray,
                           ),
-                          SizedBox(width: AppSpacing.sm),
+                          const SizedBox(width: AppSpacing.sm),
                           Text(
                             'Bloquear usuario',
-                            style: TextStyle(color: AppColors.errorText),
+                            style: TextStyle(
+                              color: controller.canBlock
+                                  ? AppColors.errorText
+                                  : AppColors.blueGray,
+                            ),
                           ),
                         ],
                       ),
@@ -367,7 +451,11 @@ class _ChatPageState extends State<ChatPage> {
       itemBuilder: (context, index) {
         final msg = controller.messages[index];
         final isMine = msg.senderId == controller.currentProfileId;
-        return _MessageBubble(message: msg, isMine: isMine);
+        return _MessageBubble(
+          message: msg,
+          isMine: isMine,
+          onReport: isMine ? null : () => _openReportMessage(msg),
+        );
       },
     );
   }
@@ -646,14 +734,7 @@ class _ComposerBarState extends State<_ComposerBar> {
                 ),
               ),
               icon: widget.isSending
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: AppColors.navy,
-                      ),
-                    )
+                  ? const BusyIndicator(size: 18, color: AppColors.navy)
                   : const Icon(LucideIcons.send, size: 18),
             ),
           ),
@@ -664,10 +745,15 @@ class _ComposerBarState extends State<_ComposerBar> {
 }
 
 class _MessageBubble extends StatelessWidget {
-  const _MessageBubble({required this.message, required this.isMine});
+  const _MessageBubble({
+    required this.message,
+    required this.isMine,
+    this.onReport,
+  });
 
   final ChatMessage message;
   final bool isMine;
+  final VoidCallback? onReport;
 
   String _formatTime(DateTime dateTime) {
     final local = dateTime.toLocal();
@@ -680,7 +766,7 @@ class _MessageBubble extends StatelessWidget {
   Widget build(BuildContext context) {
     final maxWidth = MediaQuery.sizeOf(context).width * 0.78;
     final foreground = isMine ? AppColors.white : AppColors.navy;
-    return Align(
+    final bubble = Align(
       alignment: isMine ? Alignment.centerRight : Alignment.centerLeft,
       child: ConstrainedBox(
         constraints: BoxConstraints(maxWidth: maxWidth),
@@ -731,14 +817,20 @@ class _MessageBubble extends StatelessWidget {
                   ),
                   if (isMine) ...[
                     const SizedBox(width: 4),
-                    Icon(
-                      message.isRead
-                          ? LucideIcons.checkCheck
-                          : LucideIcons.check,
-                      size: 13,
-                      color: message.isRead
-                          ? AppColors.lime
-                          : foreground.withValues(alpha: 0.7),
+                    Semantics(
+                      container: true,
+                      label: message.isRead ? 'Leído' : 'Enviado',
+                      child: ExcludeSemantics(
+                        child: Icon(
+                          message.isRead
+                              ? LucideIcons.checkCheck
+                              : LucideIcons.check,
+                          size: 13,
+                          color: message.isRead
+                              ? AppColors.lime
+                              : foreground.withValues(alpha: 0.7),
+                        ),
+                      ),
                     ),
                   ],
                 ],
@@ -746,6 +838,14 @@ class _MessageBubble extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+    if (onReport == null) return bubble;
+    return Semantics(
+      onLongPressHint: 'Reportar mensaje',
+      child: GestureDetector(
+        onLongPress: onReport,
+        child: bubble,
       ),
     );
   }
@@ -759,48 +859,16 @@ class _ChatImagePreview extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final uri = Uri.tryParse(url);
-    final isNetwork =
-        uri != null &&
-        (uri.scheme == 'http' || uri.scheme == 'https') &&
-        uri.host.isNotEmpty;
-    final placeholder = Container(
+    return SizedBox(
       width: 200,
       height: 132,
-      decoration: BoxDecoration(
-        color: isMine
+      child: CoachPhotoBox(
+        url: url,
+        fallbackLabel: 'Imagen adjunta',
+        borderRadius: AppRadii.control,
+        placeholderColor: isMine
             ? AppColors.white.withValues(alpha: 0.14)
-            : const Color(0xFF33496A),
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          const Icon(LucideIcons.image, size: 28, color: AppColors.white),
-          const SizedBox(height: AppSpacing.xs),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
-            child: Text(
-              'Imagen adjunta',
-              style: AppTypography.label.copyWith(color: AppColors.white),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
-        ],
-      ),
-    );
-
-    if (!isNetwork) return placeholder;
-
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(10),
-      child: Image.network(
-        url,
-        width: 200,
-        height: 132,
-        fit: BoxFit.cover,
-        errorBuilder: (_, _, _) => placeholder,
+            : AppColors.navy,
       ),
     );
   }

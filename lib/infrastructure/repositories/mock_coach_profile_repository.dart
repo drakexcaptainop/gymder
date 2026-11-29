@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import '../../domain/models/coach.dart';
 import '../../domain/models/coach_profile.dart';
 import '../../domain/repositories/coach_profile_repository.dart';
@@ -7,12 +9,16 @@ import 'mock_coach_repository.dart';
 class MockCoachProfileRepository implements CoachProfileRepository {
   final MockCoachRepository _coachRepository;
   final Map<String, CoachProfile> _profiles;
+  final StreamController<String> _changes = StreamController<String>.broadcast();
 
   MockCoachProfileRepository(this._coachRepository)
     : _profiles = {
         for (final profile in buildInitialMockCoachProfiles())
           profile.coachId: profile,
       };
+
+  @override
+  Stream<String> get onProfileChanged => _changes.stream;
 
   void _validate(CoachProfile profile) {
     if (profile.publicName.trim().isEmpty) {
@@ -75,6 +81,48 @@ class MockCoachProfileRepository implements CoachProfileRepository {
               verificationStatus: profile.verificationStatus,
             );
     _coachRepository.upsertCoach(updatedCoach);
+    _changes.add(profile.coachId);
+  }
+
+  @override
+  Future<String?> getCoachIdForProfile(String profileId) async {
+    await Future.delayed(const Duration(milliseconds: 20));
+    final trimmed = profileId.trim();
+    if (trimmed.isEmpty) return null;
+    for (final profile in _profiles.values) {
+      if (profile.profileId == trimmed) return profile.coachId;
+    }
+    return null;
+  }
+
+  @override
+  Future<String> ensureCoachProfile({
+    required String profileId,
+    required String displayName,
+    String? city,
+  }) async {
+    await Future.delayed(const Duration(milliseconds: 20));
+    final trimmedProfileId = profileId.trim();
+    if (trimmedProfileId.isEmpty) {
+      throw ArgumentError('profileId es obligatorio');
+    }
+    for (final profile in _profiles.values) {
+      if (profile.profileId == trimmedProfileId) return profile.coachId;
+    }
+
+    final coachId = 'coach_$trimmedProfileId';
+    final cleanName = displayName.trim().isEmpty ? 'Coach' : displayName.trim();
+    final cleanCity = city?.trim();
+    final created = CoachProfile(
+      coachId: coachId,
+      profileId: trimmedProfileId,
+      publicName: cleanName,
+      city: (cleanCity == null || cleanCity.isEmpty) ? null : cleanCity,
+      visible: false,
+    );
+    _profiles[coachId] = created;
+    _syncToCoachRepository(created);
+    return coachId;
   }
 
   @override
@@ -121,7 +169,6 @@ class MockCoachProfileRepository implements CoachProfileRepository {
     }
     final updated = current.copyWith(
       gallery: List.unmodifiable(orderedUrls),
-      avatarUrl: orderedUrls.isNotEmpty ? orderedUrls.first : current.avatarUrl,
     );
     _profiles[coachId] = updated;
     _syncToCoachRepository(updated);
@@ -181,5 +228,13 @@ class MockCoachProfileRepository implements CoachProfileRepository {
     _profiles[coachId] = updated;
     _syncToCoachRepository(updated);
     return updated;
+  }
+
+  @override
+  Future<void> deleteCoachProfile(String coachId) async {
+    await Future.delayed(const Duration(milliseconds: 20));
+    _profiles.remove(coachId);
+    _coachRepository.removeCoach(coachId);
+    _changes.add(coachId);
   }
 }

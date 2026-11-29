@@ -2,13 +2,24 @@ import '../../domain/models/coach.dart';
 import '../../domain/models/favorite.dart';
 import '../../domain/repositories/favorite_repository.dart';
 import '../datasources/mock/mock_coaches_data.dart';
+import 'mock_coach_repository.dart';
 import 'mock_review_repository.dart';
 
 class MockFavoriteRepository implements FavoriteRepository {
   final MockReviewRepository _reviews;
+  final MockCoachRepository? _coaches;
   final List<Favorite> _favorites = List.of(kMockFavorites);
 
-  MockFavoriteRepository(this._reviews);
+  MockFavoriteRepository(this._reviews, {MockCoachRepository? coaches})
+    : _coaches = coaches;
+
+  Coach? _findCoach(String coachId) {
+    if (_coaches != null) return _coaches.findRawById(coachId);
+    for (final coach in kMockCoaches) {
+      if (coach.id == coachId) return coach;
+    }
+    return null;
+  }
 
   @override
   Future<void> addFavorite({
@@ -16,7 +27,7 @@ class MockFavoriteRepository implements FavoriteRepository {
     required String coachId,
   }) async {
     await Future.delayed(const Duration(milliseconds: 200));
-    if (!kMockCoaches.any((coach) => coach.id == coachId)) {
+    if (_findCoach(coachId) == null) {
       throw StateError('Coach no encontrado');
     }
     final exists = _favorites.any(
@@ -63,13 +74,12 @@ class MockFavoriteRepository implements FavoriteRepository {
 
     final result = <Coach>[];
     for (final fav in mine) {
-      for (final coach in kMockCoaches) {
-        if (coach.id == fav.coachId) {
-          final stats = _reviews.statsFor(coach.id);
-          result.add(
-            coach.copyWith(rating: stats.rating, reviewsCount: stats.count),
-          );
-        }
+      final coach = _findCoach(fav.coachId);
+      if (coach != null) {
+        final stats = _reviews.statsFor(coach.id);
+        result.add(
+          coach.copyWith(rating: stats.rating, reviewsCount: stats.count),
+        );
       }
     }
     return result;

@@ -8,6 +8,7 @@ import '../../../domain/auth/app_user.dart';
 import '../../../domain/models/conversation.dart';
 import '../../../ui/ui.dart';
 import '../controllers/messages_list_controller.dart';
+import '../utils/adaptive_route.dart';
 import '../utils/media_picker_helper.dart';
 import 'chat_page.dart';
 
@@ -17,6 +18,7 @@ class MessagesTab extends StatefulWidget {
     super.key,
     required this.role,
     this.profileId,
+    this.coachId,
     this.preferences,
     this.pickImage,
     this.onOpenChat,
@@ -24,8 +26,12 @@ class MessagesTab extends StatefulWidget {
 
   final UserRole role;
 
-  /// Identificador de perfil opcional (por defecto toma el de `AppDependencies`).
+  /// Identificador de perfil (`profiles.id`) de la sesión actual.
+  /// Solo recurre a `AppDependencies` en demos/tests cuando no se pasa ninguno.
   final String? profileId;
+
+  /// Identificador de ficha profesional (`coaches.id`) cuando `role == UserRole.coach`.
+  final String? coachId;
 
   /// Preferencias opcionales (útil en tests).
   final AppPreferences? preferences;
@@ -41,11 +47,15 @@ class MessagesTab extends StatefulWidget {
 }
 
 class _MessagesTabState extends State<MessagesTab> {
-  late final MessagesListController _controller;
+  late MessagesListController _controller;
 
   @override
   void initState() {
     super.initState();
+    _initController();
+  }
+
+  void _initController() {
     final deps = context.read<AppDependencies>();
     final effectiveProfileId =
         widget.profileId ??
@@ -55,9 +65,22 @@ class _MessagesTabState extends State<MessagesTab> {
     _controller = MessagesListController(
       getSummaries: deps.getConversationSummaries,
       getBlockedUsers: deps.getBlockedUsers,
+      getMutuallyBlockedUsers: deps.getMutuallyBlockedUsers,
+      onBlocksChanged: deps.moderationService.onBlocksChanged,
+      onConversationsChanged: deps.chatRepository.onConversationsChanged,
       profileId: effectiveProfileId,
     );
     _controller.load();
+  }
+
+  @override
+  void didUpdateWidget(covariant MessagesTab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.profileId != widget.profileId ||
+        oldWidget.role != widget.role) {
+      _controller.dispose();
+      _initController();
+    }
   }
 
   @override
@@ -72,8 +95,9 @@ class _MessagesTabState extends State<MessagesTab> {
       return;
     }
     await Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => ChatPage(
+      adaptivePageRoute<void>(
+        context,
+        (_) => ChatPage(
           conversationId: summary.conversationId,
           role: widget.role,
           inquiredPlanTitle: summary.inquiredPlanTitle,
@@ -81,6 +105,7 @@ class _MessagesTabState extends State<MessagesTab> {
           otherAvatarPath: summary.otherAvatarPath,
           otherProfileId: summary.otherProfileId,
           profileId: _controller.profileId,
+          coachId: widget.role == UserRole.coach ? widget.coachId : null,
           preferences: widget.preferences,
           pickImage: widget.pickImage,
         ),
@@ -125,11 +150,29 @@ class _MessagesTabState extends State<MessagesTab> {
                       );
                     }
                     if (controller.summaries.isEmpty) {
-                      return const Center(
-                        child: EmptyState(
-                          icon: LucideIcons.messageCircle,
-                          title: 'Sin conversaciones',
-                          message: 'Cuando haya match podrás escribir aquí',
+                      return RefreshIndicator(
+                        color: AppColors.navy,
+                        onRefresh: controller.load,
+                        child: LayoutBuilder(
+                          builder: (context, constraints) =>
+                              SingleChildScrollView(
+                                physics: const AlwaysScrollableScrollPhysics(),
+                                child: ConstrainedBox(
+                                  constraints: BoxConstraints(
+                                    minHeight: constraints.maxHeight,
+                                  ),
+                                  child: Center(
+                                    child: EmptyState(
+                                      icon: LucideIcons.messageCircle,
+                                      title: 'Sin conversaciones',
+                                      message:
+                                          'Cuando haya match podrás escribir aquí',
+                                      actionLabel: 'Actualizar',
+                                      onAction: controller.load,
+                                    ),
+                                  ),
+                                ),
+                              ),
                         ),
                       );
                     }

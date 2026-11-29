@@ -26,8 +26,10 @@ class _StubChatRepository implements ChatRepository {
       onSummaries != null ? onSummaries!(profileId) : Future.value(const []);
 
   @override
-  Future<Conversation?> getConversation(String conversationId) =>
-      onGetConv != null ? onGetConv!(conversationId) : Future.value(null);
+  Future<Conversation?> getConversation(
+    String conversationId, {
+    String? readerId,
+  }) => onGetConv != null ? onGetConv!(conversationId) : Future.value(null);
 
   @override
   Future<Conversation?> findConversationBetween({
@@ -36,12 +38,22 @@ class _StubChatRepository implements ChatRepository {
   }) async => null;
 
   @override
+  Future<Conversation> openDirectConversation({
+    required String studentId,
+    required String coachId,
+    String? inquiredPlanId,
+    String? inquiredPlanTitle,
+  }) => Future.error(UnimplementedError());
+
+  @override
   Future<List<Conversation>> getConversations(String studentId) async =>
       const [];
 
   @override
-  Future<List<ChatMessage>> getMessages(String conversationId) async =>
-      const [];
+  Future<List<ChatMessage>> getMessages(
+    String conversationId, {
+    String? readerId,
+  }) async => const [];
 
   @override
   Future<int> markMessagesAsRead({
@@ -58,8 +70,16 @@ class _StubChatRepository implements ChatRepository {
   }) => Future.error(Exception('fallo de red'));
 
   @override
-  Stream<List<ChatMessage>> watchMessages(String conversationId) =>
-      Stream.value(const []);
+  Stream<List<ChatMessage>> watchMessages(
+    String conversationId, {
+    String? readerId,
+  }) => Stream.value(const []);
+
+  @override
+  Future<void> deleteConversationsForCoach(String coachId) async {}
+
+  @override
+  Stream<String> get onConversationsChanged => const Stream<String>.empty();
 }
 
 Widget _wrap(AppDependencies deps, Widget child) {

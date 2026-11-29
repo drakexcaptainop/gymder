@@ -6,6 +6,7 @@ import '../../../domain/models/coach_profile.dart';
 import '../../../domain/models/plan.dart';
 import '../../../domain/models/review.dart';
 import '../../../ui/ui.dart';
+import '../../messages/utils/adaptive_route.dart';
 import '../widgets/coach_catalog_constants.dart';
 import '../widgets/coach_photo_box.dart';
 import '../widgets/segmented_selector.dart';
@@ -38,6 +39,20 @@ class CoachStudentPreviewPage extends StatefulWidget {
 class _CoachStudentPreviewPageState extends State<CoachStudentPreviewPage> {
   _PreviewMode _mode = _PreviewMode.swipeCard;
   int _photoIndex = 0;
+  int _publicSlideIndex = 0;
+
+  List<({String? url, bool isVideo})> _buildMediaItems(CoachProfile p) {
+    final photos = p.gallery.isNotEmpty
+        ? p.gallery
+        : [if (p.avatarUrl != null) p.avatarUrl!];
+    final items = <({String? url, bool isVideo})>[
+      for (final photo in photos) (url: photo, isVideo: false),
+    ];
+    if (p.shortVideoUrl != null && p.shortVideoUrl!.trim().isNotEmpty) {
+      items.add((url: p.shortVideoUrl, isVideo: true));
+    }
+    return items;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -87,13 +102,11 @@ class _CoachStudentPreviewPageState extends State<CoachStudentPreviewPage> {
 
   Widget _buildSwipeCardPreview() {
     final p = widget.profile;
-    final photos = p.gallery.isNotEmpty
-        ? p.gallery
-        : [if (p.avatarUrl != null) p.avatarUrl!];
-    final photoCount = photos.isEmpty ? 1 : photos.length;
-    final currentPhoto = photos.isEmpty
-        ? null
-        : photos[_photoIndex.clamp(0, photos.length - 1)];
+    final mediaItems = _buildMediaItems(p);
+    final slideCount = mediaItems.isEmpty ? 1 : mediaItems.length;
+    final currentSlide = mediaItems.isEmpty
+        ? (url: null, isVideo: false)
+        : mediaItems[_photoIndex.clamp(0, mediaItems.length - 1)];
     final priceText = p.startingPrice != null
         ? 'desde ${CoachCatalog.formatPrice(p.startingPrice!, p.currencyCode)} / mes'
         : 'Consulta tarifas';
@@ -110,19 +123,26 @@ class _CoachStudentPreviewPageState extends State<CoachStudentPreviewPage> {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            CoachPhotoBox(
-              url: currentPhoto,
-              fallbackLabel: p.publicName,
-              borderRadius: AppRadii.swipe,
-            ),
-            // Barras de progreso de fotos arriba
+            if (currentSlide.isVideo)
+              _VideoPreviewSlide(
+                coverUrl: p.coverPhotoUrl,
+                fallbackLabel: p.publicName,
+                borderRadius: AppRadii.swipe,
+              )
+            else
+              CoachPhotoBox(
+                url: currentSlide.url,
+                fallbackLabel: p.publicName,
+                borderRadius: AppRadii.swipe,
+              ),
+            // Barras de progreso de fotos/video arriba
             Positioned(
               top: 12,
               left: 16,
               right: 16,
               child: Row(
                 children: [
-                  for (var i = 0; i < photoCount; i++) ...[
+                  for (var i = 0; i < slideCount; i++) ...[
                     if (i > 0) const SizedBox(width: 4),
                     Expanded(
                       child: Container(
@@ -139,7 +159,7 @@ class _CoachStudentPreviewPageState extends State<CoachStudentPreviewPage> {
                 ],
               ),
             ),
-            // Zonas táctiles izquierda/derecha para cambiar foto
+            // Zonas táctiles izquierda/derecha para cambiar foto o video
             Positioned.fill(
               bottom: 180,
               child: Row(
@@ -149,11 +169,11 @@ class _CoachStudentPreviewPageState extends State<CoachStudentPreviewPage> {
                       button: true,
                       label: 'Foto anterior',
                       child: GestureDetector(
-                        behavior: HitTestBehavior.translucent,
+                        behavior: HitTestBehavior.opaque,
                         onTap: () => setState(() {
                           _photoIndex = (_photoIndex - 1).clamp(
                             0,
-                            photoCount - 1,
+                            slideCount - 1,
                           );
                         }),
                       ),
@@ -164,11 +184,11 @@ class _CoachStudentPreviewPageState extends State<CoachStudentPreviewPage> {
                       button: true,
                       label: 'Foto siguiente',
                       child: GestureDetector(
-                        behavior: HitTestBehavior.translucent,
+                        behavior: HitTestBehavior.opaque,
                         onTap: () => setState(() {
                           _photoIndex = (_photoIndex + 1).clamp(
                             0,
-                            photoCount - 1,
+                            slideCount - 1,
                           );
                         }),
                       ),
@@ -182,6 +202,16 @@ class _CoachStudentPreviewPageState extends State<CoachStudentPreviewPage> {
               left: 16,
               child: CompatPill(percentage: 94),
             ),
+            if (p.shortVideoUrl != null && p.shortVideoUrl!.trim().isNotEmpty)
+              const Positioned(
+                top: 26,
+                right: 16,
+                child: AppBadge(
+                  label: 'Video corto',
+                  background: AppColors.navy,
+                  foreground: AppColors.white,
+                ),
+              ),
             Positioned(
               left: 0,
               right: 0,
@@ -263,7 +293,10 @@ class _CoachStudentPreviewPageState extends State<CoachStudentPreviewPage> {
                       ),
                     ),
                     const SizedBox(height: 6),
-                    Row(
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         RatingStars(
                           rating: widget.reviewsCount > 0
@@ -275,7 +308,6 @@ class _CoachStudentPreviewPageState extends State<CoachStudentPreviewPage> {
                           compact: true,
                           onDark: true,
                         ),
-                        const SizedBox(width: 8),
                         Text(
                           '· $priceText',
                           style: AppTypography.secondary.copyWith(
@@ -297,15 +329,68 @@ class _CoachStudentPreviewPageState extends State<CoachStudentPreviewPage> {
 
   Widget _buildPublicProfilePreview(List<Plan> activePlans) {
     final p = widget.profile;
+    final mediaItems = _buildMediaItems(p);
+    final slideCount = mediaItems.isEmpty ? 1 : mediaItems.length;
     return ListView(
       padding: const EdgeInsets.only(bottom: AppSpacing.xl),
       children: [
         AspectRatio(
-          aspectRatio: 4 / 3,
-          child: CoachPhotoBox(
-            url: p.coverPhotoUrl,
-            fallbackLabel: p.publicName,
-            borderRadius: 0,
+          aspectRatio: 4 / 5,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              PageView.builder(
+                itemCount: slideCount,
+                onPageChanged: (index) =>
+                    setState(() => _publicSlideIndex = index),
+                itemBuilder: (context, index) {
+                  if (mediaItems.isEmpty) {
+                    return CoachPhotoBox(
+                      url: p.coverPhotoUrl,
+                      fallbackLabel: p.publicName,
+                      borderRadius: 0,
+                    );
+                  }
+                  final item = mediaItems[index];
+                  if (item.isVideo) {
+                    return _VideoPreviewSlide(
+                      coverUrl: p.coverPhotoUrl,
+                      fallbackLabel: p.publicName,
+                      borderRadius: 0,
+                    );
+                  }
+                  return CoachPhotoBox(
+                    url: item.url,
+                    fallbackLabel: p.publicName,
+                    borderRadius: 0,
+                  );
+                },
+              ),
+              if (slideCount > 1)
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 12,
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      for (var i = 0; i < slideCount; i++) ...[
+                        if (i > 0) const SizedBox(width: 6),
+                        Container(
+                          width: i == _publicSlideIndex ? 18 : 6,
+                          height: 6,
+                          decoration: BoxDecoration(
+                            color: i == _publicSlideIndex
+                                ? AppColors.lime
+                                : AppColors.white.withValues(alpha: 0.7),
+                            borderRadius: BorderRadius.circular(AppRadii.pill),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+            ],
           ),
         ),
         Padding(
@@ -477,15 +562,22 @@ class _CoachStudentPreviewPageState extends State<CoachStudentPreviewPage> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            Text(
-                              r.studentName,
-                              style: AppTypography.body.copyWith(
-                                fontWeight: FontWeight.w600,
+                            Expanded(
+                              child: Text(
+                                r.studentName,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: AppTypography.body.copyWith(
+                                  fontWeight: FontWeight.w600,
+                                ),
                               ),
                             ),
-                            RatingStars(rating: r.rating.toDouble()),
+                            const SizedBox(width: AppSpacing.sm),
+                            RatingStars(
+                              rating: r.rating.toDouble(),
+                              compact: true,
+                            ),
                           ],
                         ),
                         if (r.comment != null) ...[
@@ -516,6 +608,59 @@ class _CoachStudentPreviewPageState extends State<CoachStudentPreviewPage> {
                   const SizedBox(height: AppSpacing.sm),
                 ],
               ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _VideoPreviewSlide extends StatelessWidget {
+  const _VideoPreviewSlide({
+    required this.coverUrl,
+    required this.fallbackLabel,
+    required this.borderRadius,
+  });
+
+  final String? coverUrl;
+  final String fallbackLabel;
+  final double borderRadius;
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        CoachPhotoBox(
+          url: coverUrl,
+          fallbackLabel: fallbackLabel,
+          borderRadius: borderRadius,
+        ),
+        Container(color: AppColors.navy.withValues(alpha: 0.52)),
+        Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 56,
+                height: 56,
+                decoration: const BoxDecoration(
+                  color: AppColors.lime,
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
+                  LucideIcons.play,
+                  size: 26,
+                  color: AppColors.navy,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              const AppBadge(
+                label: 'Video corto de presentación',
+                background: AppColors.navy,
+                foreground: AppColors.white,
+              ),
             ],
           ),
         ),
@@ -635,8 +780,9 @@ class _StudentPlanPreviewCard extends StatelessWidget {
             PrimaryButton(
               label: 'Ver detalle',
               onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) =>
+                adaptivePageRoute<void>(
+                  context,
+                  (_) =>
                       CoachPlanPreviewPage(plan: plan, coachName: coachName),
                 ),
               ),
@@ -645,8 +791,9 @@ class _StudentPlanPreviewCard extends StatelessWidget {
             SecondaryButton(
               label: 'Ver detalle',
               onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) =>
+                adaptivePageRoute<void>(
+                  context,
+                  (_) =>
                       CoachPlanPreviewPage(plan: plan, coachName: coachName),
                 ),
               ),

@@ -91,5 +91,15 @@ class Fixture {
       kMockStudentDistancesKm[studentId];
 
   Fixture({DateTime? initialNow})
-    : now = (initialNow ?? DateTime.utc(2026, 11, 28, 12, 0)).toUtc();
+    : now = (initialNow ?? DateTime.utc(2026, 11, 28, 12, 0)).toUtc() {
+    chat.attachRepositories(
+      coaches: coaches,
+      studentProfiles: studentProfiles,
+      moderation: moderation,
+    );
+    moderation.attachValidators(
+      messageExists: chat.hasMessage,
+      conversationExists: chat.hasConversation,
+    );
+  }
 }

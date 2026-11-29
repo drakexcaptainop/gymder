@@ -4,6 +4,17 @@ import '../models/coach_profile.dart';
 /// Supabase: tablas `coaches`, `profiles`, `coach_media` (orden de galería),
 /// `coach_certifications` y `coach_verifications` (SELECT, UPDATE, UPSERT).
 abstract class CoachProfileRepository {
+  /// Obtiene el `coachId` asociado a un `profileId`, o `null` si aún no existe ficha.
+  Future<String?> getCoachIdForProfile(String profileId);
+
+  /// Provisiona de forma idempotente la ficha profesional de un perfil de coach
+  /// y devuelve su `coachId`. Si ya existe una ficha para [profileId], la reutiliza.
+  Future<String> ensureCoachProfile({
+    required String profileId,
+    required String displayName,
+    String? city,
+  });
+
   /// Obtiene el perfil editable del coach o `null` si no existe.
   Future<CoachProfile?> getCoachProfile(String coachId);
 
@@ -39,4 +50,10 @@ abstract class CoachProfileRepository {
     required String idDocumentUrl,
     required String certificationDocumentUrl,
   });
+
+  /// Elimina de forma idempotente la ficha del coach y la retira del catálogo.
+  Future<void> deleteCoachProfile(String coachId);
+
+  /// Emite el `coachId` cada vez que cambia una ficha profesional.
+  Stream<String> get onProfileChanged => const Stream<String>.empty();
 }

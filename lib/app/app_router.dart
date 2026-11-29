@@ -70,7 +70,13 @@ GoRouter buildAppRouter(SessionController session) => GoRouter(
     _page(
       _coachOnboarding,
       AppRoutes.coachOnboarding,
-      const CoachOnboardingPage(),
+      _asCoach(
+        (context, user) => CoachOnboardingPage(
+          profileId: user.id,
+          displayName: user.name,
+          preferences: context.read<AppPreferences>(),
+        ),
+      ),
     ),
     StatefulShellRoute.indexedStack(
       builder: (context, state, shell) => StudentShell(navigationShell: shell),
@@ -146,8 +152,11 @@ GoRouter buildAppRouter(SessionController session) => GoRouter(
           if (user == null) return const SizedBox.shrink();
           if (user.role == UserRole.coach) {
             return ChatPage(
+              key: ValueKey((user.id, id)),
               conversationId: id,
               role: UserRole.coach,
+              profileId: user.id,
+              preferences: context.read<AppPreferences>(),
               initialDraft: intent?.draft,
             );
           }
@@ -169,8 +178,11 @@ GoRouter buildAppRouter(SessionController session) => GoRouter(
         _branch(
           _coachHome,
           AppRoutes.coachDashboard,
-          Builder(
-            builder: (context) => CoachDashboardTab(
+          _asCoach(
+            (context, user) => CoachDashboardTab(
+              coachProfileId: user.id,
+              displayName: user.name,
+              preferences: context.read<AppPreferences>(),
               onViewAllInterested: () =>
                   context.goNamed(AppRoutes.coachInterested),
               onOpenProfileEditor: () =>
@@ -181,17 +193,35 @@ GoRouter buildAppRouter(SessionController session) => GoRouter(
         _branch(
           '$_coachRoot/interesados',
           AppRoutes.coachInterested,
-          const CoachInterestedTab(),
+          _asCoach(
+            (context, user) => CoachInterestedTab(
+              coachProfileId: user.id,
+              displayName: user.name,
+              preferences: context.read<AppPreferences>(),
+            ),
+          ),
         ),
         _branch(
           '$_coachRoot/mensajes',
           AppRoutes.coachMessages,
-          const MessagesTab(role: UserRole.coach),
+          _asCoach(
+            (context, user) => MessagesTab(
+              role: UserRole.coach,
+              profileId: user.id,
+              preferences: context.read<AppPreferences>(),
+            ),
+          ),
         ),
         _branch(
           '$_coachRoot/mi-perfil',
           AppRoutes.coachProfile,
-          const CoachProfileTab(),
+          _asCoach(
+            (context, user) => CoachProfileTab(
+              coachProfileId: user.id,
+              displayName: user.name,
+              preferences: context.read<AppPreferences>(),
+            ),
+          ),
         ),
       ],
     ),
@@ -294,3 +324,19 @@ GoRoute _dynamicPage(
 
 StatefulShellBranch _branch(String path, String name, Widget child) =>
     StatefulShellBranch(routes: [_page(path, name, child)]);
+
+/// Construye una pestaña del coach con la identidad de la sesión, nunca la del
+/// seed: cada coach registrado obtiene su propia ficha, planes y buzón.
+Widget _asCoach(Widget Function(BuildContext context, AppUser user) build) =>
+    Builder(
+      builder: (context) {
+        final user = context.watch<SessionController>().user;
+        if (user == null || user.role != UserRole.coach) {
+          return const SizedBox.shrink();
+        }
+        return KeyedSubtree(
+          key: ValueKey(user.id),
+          child: build(context, user),
+        );
+      },
+    );
