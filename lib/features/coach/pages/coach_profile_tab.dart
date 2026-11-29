@@ -383,105 +383,122 @@ class _CoachProfileTabState extends State<CoachProfileTab> {
     PickedMediaFile? certDoc;
     String? sheetError;
     bool submitting = false;
+    bool pickingFile = false;
 
     final sent = await showAppBottomSheet<bool>(
       context,
       builder: (sheetCtx) => StatefulBuilder(
-        builder: (sheetCtx, setSheetState) => Padding(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.page,
-            AppSpacing.sm,
-            AppSpacing.page,
-            AppSpacing.xl,
-          ),
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const Text(
-                  'Verificación de coach',
-                  style: AppTypography.section,
-                ),
-                const SizedBox(height: AppSpacing.xs),
-                const Text(
-                  'Sube tu documento de identidad y una certificación vigente para obtener el badge Verificado.',
-                  style: AppTypography.secondary,
-                ),
-                const SizedBox(height: AppSpacing.lg),
-                SecondaryButton(
-                  label: idDoc == null
-                      ? 'Subir documento de identidad'
-                      : 'Identidad: ${idDoc!.fileName}',
-                  icon: LucideIcons.fileText,
-                  enabled: !submitting,
-                  onPressed: () async {
-                    final picked = await _pickMedia();
-                    if (picked != null) {
-                      setSheetState(() {
-                        idDoc = picked;
-                        sheetError = null;
-                      });
-                    }
-                  },
-                ),
-                const SizedBox(height: AppSpacing.md),
-                SecondaryButton(
-                  label: certDoc == null
-                      ? 'Subir certificación profesional'
-                      : 'Certificación: ${certDoc!.fileName}',
-                  icon: LucideIcons.award,
-                  enabled: !submitting,
-                  onPressed: () async {
-                    final picked = await _pickMedia();
-                    if (picked != null) {
-                      setSheetState(() {
-                        certDoc = picked;
-                        sheetError = null;
-                      });
-                    }
-                  },
-                ),
-                if (sheetError != null) ...[
-                  const SizedBox(height: AppSpacing.sm),
-                  Text(
-                    sheetError!,
-                    style: AppTypography.secondary.copyWith(
-                      color: AppColors.errorText,
+        builder: (sheetCtx, setSheetState) {
+          Future<void> pickDocument({required bool isIdentity}) async {
+            if (pickingFile || submitting) return;
+            setSheetState(() {
+              pickingFile = true;
+              sheetError = null;
+            });
+            try {
+              final picked = await _pickMedia();
+              if (!sheetCtx.mounted) return;
+              setSheetState(() {
+                pickingFile = false;
+                if (picked != null) {
+                  if (isIdentity) {
+                    idDoc = picked;
+                  } else {
+                    certDoc = picked;
+                  }
+                }
+              });
+            } catch (_) {
+              if (!sheetCtx.mounted) return;
+              setSheetState(() {
+                pickingFile = false;
+                sheetError =
+                    'No pudimos seleccionar el archivo. Intenta nuevamente.';
+              });
+            }
+          }
+
+          return Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.page,
+              AppSpacing.sm,
+              AppSpacing.page,
+              AppSpacing.xl,
+            ),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Text(
+                    'Verificación de coach',
+                    style: AppTypography.section,
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                  const Text(
+                    'Sube tu documento de identidad y una certificación vigente para obtener el badge Verificado.',
+                    style: AppTypography.secondary,
+                  ),
+                  const SizedBox(height: AppSpacing.lg),
+                  SecondaryButton(
+                    label: idDoc == null
+                        ? 'Subir documento de identidad'
+                        : 'Identidad: ${idDoc!.fileName}',
+                    icon: LucideIcons.fileText,
+                    enabled: !submitting && !pickingFile,
+                    onPressed: () => pickDocument(isIdentity: true),
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  SecondaryButton(
+                    label: certDoc == null
+                        ? 'Subir certificación profesional'
+                        : 'Certificación: ${certDoc!.fileName}',
+                    icon: LucideIcons.award,
+                    enabled: !submitting && !pickingFile,
+                    onPressed: () => pickDocument(isIdentity: false),
+                  ),
+                  if (sheetError != null) ...[
+                    const SizedBox(height: AppSpacing.sm),
+                    Text(
+                      sheetError!,
+                      style: AppTypography.secondary.copyWith(
+                        color: AppColors.errorText,
+                      ),
                     ),
+                  ],
+                  const SizedBox(height: AppSpacing.lg),
+                  PrimaryButton(
+                    label: 'Enviar a revisión',
+                    isLoading: submitting,
+                    enabled: !pickingFile,
+                    onPressed: () async {
+                      if (idDoc == null || certDoc == null) {
+                        setSheetState(() {
+                          sheetError = 'Debes adjuntar ambos documentos.';
+                        });
+                        return;
+                      }
+                      setSheetState(() => submitting = true);
+                      final err = await _controller.submitVerification(
+                        idDocument: idDoc!,
+                        certificationDocument: certDoc!,
+                      );
+                      if (!sheetCtx.mounted) return;
+                      if (err != null) {
+                        setSheetState(() {
+                          submitting = false;
+                          sheetError = err;
+                        });
+                        return;
+                      }
+                      Navigator.of(sheetCtx).pop(true);
+                    },
                   ),
                 ],
-                const SizedBox(height: AppSpacing.lg),
-                PrimaryButton(
-                  label: 'Enviar a revisión',
-                  isLoading: submitting,
-                  onPressed: () async {
-                    if (idDoc == null || certDoc == null) {
-                      setSheetState(() {
-                        sheetError = 'Debes adjuntar ambos documentos.';
-                      });
-                      return;
-                    }
-                    setSheetState(() => submitting = true);
-                    final err = await _controller.submitVerification(
-                      idDocument: idDoc!,
-                      certificationDocument: certDoc!,
-                    );
-                    if (!sheetCtx.mounted) return;
-                    if (err != null) {
-                      setSheetState(() {
-                        submitting = false;
-                        sheetError = err;
-                      });
-                      return;
-                    }
-                    Navigator.of(sheetCtx).pop(true);
-                  },
-                ),
-              ],
+              ),
             ),
-          ),
-        ),
+          );
+        },
       ),
     );
     if (sent == true && mounted) {
