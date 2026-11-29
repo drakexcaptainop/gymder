@@ -26,8 +26,10 @@ class _StubChatRepository implements ChatRepository {
       onSummaries != null ? onSummaries!(profileId) : Future.value(const []);
 
   @override
-  Future<Conversation?> getConversation(String conversationId) =>
-      onGetConv != null ? onGetConv!(conversationId) : Future.value(null);
+  Future<Conversation?> getConversation(
+    String conversationId, {
+    String? readerId,
+  }) => onGetConv != null ? onGetConv!(conversationId) : Future.value(null);
 
   @override
   Future<Conversation?> findConversationBetween({
@@ -40,8 +42,10 @@ class _StubChatRepository implements ChatRepository {
       const [];
 
   @override
-  Future<List<ChatMessage>> getMessages(String conversationId) async =>
-      const [];
+  Future<List<ChatMessage>> getMessages(
+    String conversationId, {
+    String? readerId,
+  }) async => const [];
 
   @override
   Future<int> markMessagesAsRead({
@@ -58,8 +62,10 @@ class _StubChatRepository implements ChatRepository {
   }) => Future.error(Exception('fallo de red'));
 
   @override
-  Stream<List<ChatMessage>> watchMessages(String conversationId) =>
-      Stream.value(const []);
+  Stream<List<ChatMessage>> watchMessages(
+    String conversationId, {
+    String? readerId,
+  }) => Stream.value(const []);
 }
 
 Widget _wrap(AppDependencies deps, Widget child) {

@@ -13,14 +13,14 @@ class GetConversations {
       _repository.getConversations(studentId);
 }
 
-/// Busca una conversación por ID.
+/// Busca una conversación por ID. Si se proporciona [readerId], valida participación.
 class GetConversation {
   final ChatRepository _repository;
 
   const GetConversation(this._repository);
 
-  Future<Conversation?> call(String conversationId) =>
-      _repository.getConversation(conversationId);
+  Future<Conversation?> call(String conversationId, {String? readerId}) =>
+      _repository.getConversation(conversationId, readerId: readerId);
 }
 
 /// Busca la conversación abierta entre un estudiante y un coach.
@@ -48,14 +48,14 @@ class GetConversationSummaries {
       _repository.getConversationSummaries(profileId);
 }
 
-/// Historial de una conversación.
+/// Historial de una conversación. Si se proporciona [readerId], valida participación.
 class GetChatMessages {
   final ChatRepository _repository;
 
   const GetChatMessages(this._repository);
 
-  Future<List<ChatMessage>> call(String conversationId) =>
-      _repository.getMessages(conversationId);
+  Future<List<ChatMessage>> call(String conversationId, {String? readerId}) =>
+      _repository.getMessages(conversationId, readerId: readerId);
 }
 
 /// Envía un mensaje de texto (o con [imageUrl] ya subido).
@@ -132,12 +132,12 @@ class MarkChatMessagesRead {
   );
 }
 
-/// Mensajes en tiempo real.
+/// Mensajes en tiempo real. Si se proporciona [readerId], valida participación.
 class WatchChatMessages {
   final ChatRepository _repository;
 
   const WatchChatMessages(this._repository);
 
-  Stream<List<ChatMessage>> call(String conversationId) =>
-      _repository.watchMessages(conversationId);
+  Stream<List<ChatMessage>> call(String conversationId, {String? readerId}) =>
+      _repository.watchMessages(conversationId, readerId: readerId);
 }

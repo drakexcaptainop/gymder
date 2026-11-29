@@ -6,7 +6,11 @@ abstract class ChatRepository {
   Future<List<Conversation>> getConversations(String studentId);
 
   /// Busca una conversación por su identificador.
-  Future<Conversation?> getConversation(String conversationId);
+  /// Si se proporciona [readerId], exige que pertenezca a la conversación.
+  Future<Conversation?> getConversation(
+    String conversationId, {
+    String? readerId,
+  });
 
   /// Busca la conversación abierta entre un estudiante y un coach, si existe.
   Future<Conversation?> findConversationBetween({
@@ -18,7 +22,11 @@ abstract class ChatRepository {
   Future<List<ConversationSummary>> getConversationSummaries(String profileId);
 
   /// Historial ascendente por fecha.
-  Future<List<ChatMessage>> getMessages(String conversationId);
+  /// Si se proporciona [readerId], exige que pertenezca a la conversación.
+  Future<List<ChatMessage>> getMessages(
+    String conversationId, {
+    String? readerId,
+  });
 
   /// Devuelve el mensaje ya guardado (con id y fecha definitivos).
   /// Acepta texto, imagen ([imageUrl]) o ambos.
@@ -36,5 +44,9 @@ abstract class ChatRepository {
   });
 
   /// Emite la lista completa al conectar y de nuevo en cada cambio.
-  Stream<List<ChatMessage>> watchMessages(String conversationId);
+  /// Si se proporciona [readerId], exige que pertenezca a la conversación.
+  Stream<List<ChatMessage>> watchMessages(
+    String conversationId, {
+    String? readerId,
+  });
 }

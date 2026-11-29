@@ -97,7 +97,7 @@ class ChatController extends ChangeNotifier {
   String? _otherAvatarPath;
   String? _otherProfileId;
   bool _showSafetyNotice = false;
-  bool _canSend = true;
+  bool _canSend = false;
   String? _disabledReason;
   bool _isSending = false;
   String? _sendError;
@@ -115,7 +115,8 @@ class ChatController extends ChangeNotifier {
   String? get otherAvatarPath => _otherAvatarPath;
   String? get otherProfileId => _otherProfileId;
   bool get showSafetyNotice => _showSafetyNotice;
-  bool get canSend => _canSend && !_isBlocked;
+  bool get canSend =>
+      !_isLoading && _errorMessage == null && _canSend && !_isBlocked;
   String? get disabledReason =>
       _isBlocked ? 'Bloqueaste a este usuario. No puedes enviar mensajes.' : _disabledReason;
   bool get isSending => _isSending;
@@ -144,7 +145,10 @@ class ChatController extends ChangeNotifier {
       );
       _showSafetyNotice = !noticeSeen;
 
-      final conv = await _getConversation(conversationId);
+      final conv = await _getConversation(
+        conversationId,
+        readerId: currentProfileId,
+      );
       _conversation = conv;
 
       if (role == UserRole.coach &&
@@ -154,12 +158,34 @@ class ChatController extends ChangeNotifier {
       }
 
       final summaries = await _getSummaries(currentProfileId);
+      ConversationSummary? matchingSummary;
       for (final s in summaries) {
         if (s.conversationId == conversationId) {
+          matchingSummary = s;
           _otherDisplayName ??= s.otherDisplayName;
           _otherAvatarPath ??= s.otherAvatarPath;
           _otherProfileId ??= s.otherProfileId;
           break;
+        }
+      }
+
+      if (conv != null &&
+          matchingSummary == null &&
+          conv.studentId != currentProfileId) {
+        // Doble verificación de participante incluso con adaptadores sin filtro propio.
+        final isCoachOwner =
+            role == UserRole.coach &&
+            _coachId != null &&
+            conv.coachId == _coachId;
+        if (!isCoachOwner) {
+          await _subscription?.cancel();
+          _subscription = null;
+          _messages = const [];
+          _canSend = false;
+          _isLoading = false;
+          _errorMessage = 'No tienes permiso para acceder a esta conversación.';
+          _safeNotify();
+          return;
         }
       }
 
@@ -174,6 +200,10 @@ class ChatController extends ChangeNotifier {
         _disabledReason = openMessages
             ? null
             : 'Solo puedes escribir cuando haya match o si el coach activa mensajes abiertos.';
+        _messages = const [];
+        _isLoading = false;
+        _safeNotify();
+        return;
       } else {
         _canSend = true;
         _disabledReason = null;
@@ -190,13 +220,14 @@ class ChatController extends ChangeNotifier {
         _quickReplies = await _getQuickReplies(coachId!);
       }
 
-      if (conv != null) {
-        await _markReadSafely();
-      }
+      await _markReadSafely();
 
       await _subscription?.cancel();
       final firstEmission = Completer<void>();
-      _subscription = _watchMessages(conversationId).listen(
+      _subscription = _watchMessages(
+        conversationId,
+        readerId: currentProfileId,
+      ).listen(
         (list) {
           _messages = list;
           _isLoading = false;
@@ -206,16 +237,27 @@ class ChatController extends ChangeNotifier {
             unawaited(_markReadSafely());
           }
         },
-        onError: (_) {
+        onError: (Object error, StackTrace _) {
           _isLoading = false;
-          _errorMessage = 'No pudimos cargar los mensajes. Intenta de nuevo.';
+          _canSend = false;
+          _messages = const [];
+          _errorMessage = error is StateError
+              ? 'No tienes permiso para acceder a esta conversación.'
+              : 'No pudimos cargar los mensajes. Intenta de nuevo.';
           if (!firstEmission.isCompleted) firstEmission.complete();
           _safeNotify();
         },
       );
       await firstEmission.future;
+    } on StateError {
+      _isLoading = false;
+      _canSend = false;
+      _messages = const [];
+      _errorMessage = 'No tienes permiso para acceder a esta conversación.';
+      _safeNotify();
     } catch (_) {
       _isLoading = false;
+      _canSend = false;
       _errorMessage = 'No pudimos abrir esta conversación. Intenta de nuevo.';
       _safeNotify();
     }

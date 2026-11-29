@@ -80,10 +80,18 @@ class MockChatRepository implements ChatRepository {
   }
 
   @override
-  Future<Conversation?> getConversation(String conversationId) async {
+  Future<Conversation?> getConversation(
+    String conversationId, {
+    String? readerId,
+  }) async {
     await Future.delayed(const Duration(milliseconds: 30));
     for (final c in _conversations) {
-      if (c.id == conversationId) return c;
+      if (c.id == conversationId) {
+        if (readerId != null && !_isParticipant(conversationId, readerId)) {
+          throw StateError('No tienes permiso para acceder a esta conversación');
+        }
+        return c;
+      }
     }
     return null;
   }
@@ -150,8 +158,14 @@ class MockChatRepository implements ChatRepository {
   }
 
   @override
-  Future<List<ChatMessage>> getMessages(String conversationId) async {
+  Future<List<ChatMessage>> getMessages(
+    String conversationId, {
+    String? readerId,
+  }) async {
     await Future.delayed(const Duration(milliseconds: 50));
+    if (readerId != null && !_isParticipant(conversationId, readerId)) {
+      throw StateError('No tienes permiso para leer esta conversación');
+    }
     return _forConversation(conversationId);
   }
 
@@ -216,12 +230,36 @@ class MockChatRepository implements ChatRepository {
   }
 
   @override
-  Stream<List<ChatMessage>> watchMessages(String conversationId) {
+  Stream<List<ChatMessage>> watchMessages(
+    String conversationId, {
+    String? readerId,
+  }) {
+    if (readerId != null && !_isParticipant(conversationId, readerId)) {
+      return Stream<List<ChatMessage>>.error(
+        StateError('No tienes permiso para leer esta conversación'),
+      );
+    }
     return Stream.multi((controller) {
+      if (readerId != null && !_isParticipant(conversationId, readerId)) {
+        controller.addError(
+          StateError('No tienes permiso para leer esta conversación'),
+        );
+        controller.close();
+        return;
+      }
       controller.add(_forConversation(conversationId));
       final subscription = _changes.stream
           .where((changedId) => changedId == conversationId)
-          .listen((_) => controller.add(_forConversation(conversationId)));
+          .listen((_) {
+            if (readerId != null && !_isParticipant(conversationId, readerId)) {
+              controller.addError(
+                StateError('No tienes permiso para leer esta conversación'),
+              );
+              controller.close();
+              return;
+            }
+            controller.add(_forConversation(conversationId));
+          });
       controller.onCancel = subscription.cancel;
     });
   }
