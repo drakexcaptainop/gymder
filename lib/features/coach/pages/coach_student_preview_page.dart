@@ -6,6 +6,7 @@ import '../../../domain/models/coach_profile.dart';
 import '../../../domain/models/plan.dart';
 import '../../../domain/models/review.dart';
 import '../../../ui/ui.dart';
+import '../../messages/utils/adaptive_route.dart';
 import '../widgets/coach_catalog_constants.dart';
 import '../widgets/coach_photo_box.dart';
 import '../widgets/segmented_selector.dart';
@@ -635,8 +636,9 @@ class _StudentPlanPreviewCard extends StatelessWidget {
             PrimaryButton(
               label: 'Ver detalle',
               onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) =>
+                adaptivePageRoute<void>(
+                  context,
+                  (_) =>
                       CoachPlanPreviewPage(plan: plan, coachName: coachName),
                 ),
               ),
@@ -645,8 +647,9 @@ class _StudentPlanPreviewCard extends StatelessWidget {
             SecondaryButton(
               label: 'Ver detalle',
               onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) =>
+                adaptivePageRoute<void>(
+                  context,
+                  (_) =>
                       CoachPlanPreviewPage(plan: plan, coachName: coachName),
                 ),
               ),

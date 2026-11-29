@@ -8,6 +8,7 @@ import '../../../domain/auth/app_user.dart';
 import '../../../domain/models/coach_dashboard.dart';
 import '../../../ui/ui.dart';
 import '../../messages/pages/chat_page.dart';
+import '../../messages/utils/adaptive_route.dart';
 import '../../messages/widgets/moderation_sheet.dart';
 import '../controllers/coach_interested_controller.dart';
 import '../widgets/coach_catalog_constants.dart';
@@ -84,8 +85,9 @@ class _CoachInterestedTabState extends State<CoachInterestedTab> {
       AppSnack.show(context, 'Match creado con ${student.studentName}');
       if (conversationId != null) {
         await Navigator.of(context).push(
-          MaterialPageRoute<void>(
-            builder: (_) => ChatPage(
+          adaptivePageRoute<void>(
+            context,
+            (_) => ChatPage(
               conversationId: conversationId,
               role: UserRole.coach,
               inquiredPlanTitle: student.inquiredPlanTitle,
@@ -178,8 +180,9 @@ class _CoachInterestedTabState extends State<CoachInterestedTab> {
       AppSnack.show(context, 'Match creado con ${student.studentName}');
       if (openedConvId != null) {
         await Navigator.of(context).push(
-          MaterialPageRoute<void>(
-            builder: (_) => ChatPage(
+          adaptivePageRoute<void>(
+            context,
+            (_) => ChatPage(
               conversationId: openedConvId!,
               role: UserRole.coach,
               inquiredPlanTitle: student.inquiredPlanTitle,

@@ -8,6 +8,7 @@ import '../../../domain/auth/app_user.dart';
 import '../../../domain/models/coach_dashboard.dart';
 import '../../../ui/ui.dart';
 import '../../messages/pages/chat_page.dart';
+import '../../messages/utils/adaptive_route.dart';
 import '../../messages/widgets/moderation_sheet.dart';
 import '../controllers/coach_dashboard_controller.dart';
 import '../widgets/coach_catalog_constants.dart';
@@ -100,8 +101,9 @@ class _CoachDashboardTabState extends State<CoachDashboardTab> {
       return;
     }
     Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => Scaffold(
+      adaptivePageRoute<void>(
+        context,
+        (_) => Scaffold(
           appBar: AppBar(
             leading: IconButton(
               tooltip: 'Volver',
@@ -122,8 +124,9 @@ class _CoachDashboardTabState extends State<CoachDashboardTab> {
 
   Future<void> _resumeOnboardingDraft() async {
     await Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (routeContext) => CoachOnboardingPage(
+      adaptivePageRoute<void>(
+        context,
+        (routeContext) => CoachOnboardingPage(
           coachId: _controller.coachId,
           profileId: _controller.effectiveProfileId,
           displayName: _controller.profile?.publicName ?? widget.displayName,
@@ -139,8 +142,9 @@ class _CoachDashboardTabState extends State<CoachDashboardTab> {
     final profile = _controller.profile;
     if (profile == null) return;
     await Navigator.of(context).push(
-      MaterialPageRoute<bool>(
-        builder: (_) => CoachProfileReviewPage(
+      adaptivePageRoute<bool>(
+        context,
+        (_) => CoachProfileReviewPage(
           profile: profile,
           onResumeOrShow: () => _controller.toggleVisibility(true),
           onEditProfile: widget.onOpenProfileEditor,
@@ -201,8 +205,9 @@ class _CoachDashboardTabState extends State<CoachDashboardTab> {
       AppSnack.show(context, 'Match creado con ${student.studentName}');
       if (openedConvId != null) {
         await Navigator.of(context).push(
-          MaterialPageRoute<void>(
-            builder: (_) => ChatPage(
+          adaptivePageRoute<void>(
+            context,
+            (_) => ChatPage(
               conversationId: openedConvId!,
               role: UserRole.coach,
               inquiredPlanTitle: student.inquiredPlanTitle,

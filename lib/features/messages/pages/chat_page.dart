@@ -6,6 +6,7 @@ import '../../../core/preferences/app_preferences.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../domain/auth/app_user.dart';
 import '../../../domain/models/chat_message.dart';
+import '../../../ui/busy_indicator.dart';
 import '../../../ui/ui.dart';
 import '../../coach/widgets/coach_photo_box.dart';
 import '../controllers/chat_controller.dart';
@@ -733,14 +734,7 @@ class _ComposerBarState extends State<_ComposerBar> {
                 ),
               ),
               icon: widget.isSending
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: AppColors.navy,
-                      ),
-                    )
+                  ? const BusyIndicator(size: 18, color: AppColors.navy)
                   : const Icon(LucideIcons.send, size: 18),
             ),
           ),
@@ -823,14 +817,20 @@ class _MessageBubble extends StatelessWidget {
                   ),
                   if (isMine) ...[
                     const SizedBox(width: 4),
-                    Icon(
-                      message.isRead
-                          ? LucideIcons.checkCheck
-                          : LucideIcons.check,
-                      size: 13,
-                      color: message.isRead
-                          ? AppColors.lime
-                          : foreground.withValues(alpha: 0.7),
+                    Semantics(
+                      container: true,
+                      label: message.isRead ? 'Leído' : 'Enviado',
+                      child: ExcludeSemantics(
+                        child: Icon(
+                          message.isRead
+                              ? LucideIcons.checkCheck
+                              : LucideIcons.check,
+                          size: 13,
+                          color: message.isRead
+                              ? AppColors.lime
+                              : foreground.withValues(alpha: 0.7),
+                        ),
+                      ),
                     ),
                   ],
                 ],

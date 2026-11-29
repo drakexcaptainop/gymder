@@ -8,6 +8,7 @@ import '../../../domain/auth/app_user.dart';
 import '../../../domain/models/conversation.dart';
 import '../../../ui/ui.dart';
 import '../controllers/messages_list_controller.dart';
+import '../utils/adaptive_route.dart';
 import '../utils/media_picker_helper.dart';
 import 'chat_page.dart';
 
@@ -94,8 +95,9 @@ class _MessagesTabState extends State<MessagesTab> {
       return;
     }
     await Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => ChatPage(
+      adaptivePageRoute<void>(
+        context,
+        (_) => ChatPage(
           conversationId: summary.conversationId,
           role: widget.role,
           inquiredPlanTitle: summary.inquiredPlanTitle,

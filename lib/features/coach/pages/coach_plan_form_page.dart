@@ -5,6 +5,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../domain/models/coach.dart';
 import '../../../domain/models/plan.dart';
 import '../../../ui/ui.dart';
+import '../../messages/utils/adaptive_route.dart';
 import '../widgets/coach_catalog_constants.dart';
 import '../widgets/coach_toggle_row.dart';
 import '../widgets/segmented_selector.dart';
@@ -138,8 +139,9 @@ class _CoachPlanFormPageState extends State<CoachPlanFormPage> {
 
   void _openPreview() {
     Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => CoachPlanPreviewPage(
+      adaptivePageRoute<void>(
+        context,
+        (_) => CoachPlanPreviewPage(
           plan: _buildDraftPlan(),
           coachName: widget.coachName,
         ),

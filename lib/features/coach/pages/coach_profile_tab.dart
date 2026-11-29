@@ -11,6 +11,7 @@ import '../../../domain/models/coach_profile.dart';
 import '../../../domain/models/plan.dart';
 import '../../../domain/models/review.dart';
 import '../../../ui/ui.dart';
+import '../../messages/utils/adaptive_route.dart';
 import '../../messages/utils/media_picker_helper.dart';
 import '../controllers/coach_profile_controller.dart';
 import '../widgets/coach_catalog_constants.dart';
@@ -203,8 +204,9 @@ class _CoachProfileTabState extends State<CoachProfileTab> {
     final p = _controller.profile;
     if (p == null) return;
     await Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => CoachStudentPreviewPage(
+      adaptivePageRoute<void>(
+        context,
+        (_) => CoachStudentPreviewPage(
           profile: p,
           plans: _controller.plans,
           reviews: _controller.reviews,
@@ -219,8 +221,9 @@ class _CoachProfileTabState extends State<CoachProfileTab> {
     final p = _controller.profile;
     if (p == null) return;
     final saved = await Navigator.of(context).push<bool>(
-      MaterialPageRoute<bool>(
-        builder: (_) => CoachPlanFormPage(
+      adaptivePageRoute<bool>(
+        context,
+        (_) => CoachPlanFormPage(
           coachId: _controller.coachId,
           coachName: p.publicName,
           existingPlan: existing,
@@ -654,8 +657,9 @@ class _CoachProfileTabState extends State<CoachProfileTab> {
                   if (!profile.isLiveInFeed) ...[
                     AppCard(
                       onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => CoachProfileReviewPage(
+                        adaptivePageRoute<void>(
+                          context,
+                          (_) => CoachProfileReviewPage(
                             profile: profile,
                             onResumeOrShow: () async =>
                                 (await controller.setPaused(false)) == null,
