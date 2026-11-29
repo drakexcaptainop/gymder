@@ -169,7 +169,6 @@ class MockCoachProfileRepository implements CoachProfileRepository {
     }
     final updated = current.copyWith(
       gallery: List.unmodifiable(orderedUrls),
-      avatarUrl: orderedUrls.isNotEmpty ? orderedUrls.first : current.avatarUrl,
     );
     _profiles[coachId] = updated;
     _syncToCoachRepository(updated);
