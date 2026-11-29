@@ -14,6 +14,7 @@ class StudentVideo extends StatefulWidget {
     this.autoplay = false,
     this.active = true,
     this.cover = false,
+    this.createPlayer,
   });
 
   final Uri uri;
@@ -21,6 +22,7 @@ class StudentVideo extends StatefulWidget {
   final bool autoplay;
   final bool active;
   final bool cover;
+  final VideoPlayerController Function(Uri)? createPlayer;
 
   @override
   State<StudentVideo> createState() => _StudentVideoState();
@@ -31,16 +33,25 @@ class _StudentVideoState extends State<StudentVideo> {
   bool _failed = false;
   bool _ready = false;
   bool _started = false;
+  bool _pausedByUser = false;
+  bool _reduceMotion = false;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_player == null) unawaited(_prepare());
+    final wasReduced = _reduceMotion;
+    _reduceMotion = MediaQuery.disableAnimationsOf(context);
+    if (_player == null) {
+      unawaited(_prepare());
+    } else if (wasReduced != _reduceMotion && !_started) {
+      _resumeVideo();
+    }
   }
 
   Future<void> _prepare() async {
-    final player = VideoPlayerController.networkUrl(widget.uri);
-    final reduce = MediaQuery.disableAnimationsOf(context);
+    final player =
+        widget.createPlayer?.call(widget.uri) ??
+        VideoPlayerController.networkUrl(widget.uri);
     _player = player;
     player.addListener(_checkLength);
     try {
@@ -49,10 +60,7 @@ class _StudentVideoState extends State<StudentVideo> {
       await player.setVolume(0);
       if (!mounted || player != _player) return;
       setState(() => _ready = true);
-      if (widget.autoplay && widget.active && !reduce) {
-        _started = true;
-        await player.play();
-      }
+      _resumeVideo();
     } catch (_) {
       if (mounted && player == _player) setState(() => _failed = true);
     }
@@ -61,15 +69,45 @@ class _StudentVideoState extends State<StudentVideo> {
   @override
   void didUpdateWidget(StudentVideo oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.uri != oldWidget.uri) {
+      _releasePlayer();
+      _ready = false;
+      _failed = false;
+      _started = false;
+      _pausedByUser = false;
+      unawaited(_prepare());
+      return;
+    }
     final player = _player;
     if (player == null || !_ready) return;
-    if (!widget.active && oldWidget.active) unawaited(player.pause());
-    if (widget.active &&
-        !oldWidget.active &&
-        _started &&
-        player.value.position < Duration(seconds: widget.maxSeconds) &&
-        player.value.position < player.value.duration) {
-      unawaited(player.play());
+    if (!widget.active && oldWidget.active) {
+      unawaited(player.pause());
+    } else if (widget.active &&
+        (!oldWidget.active || widget.autoplay != oldWidget.autoplay)) {
+      _resumeVideo();
+    }
+  }
+
+  void _resumeVideo() {
+    final player = _player;
+    if (player == null ||
+        !_ready ||
+        !widget.active ||
+        _pausedByUser ||
+        (!_started && (!widget.autoplay || _reduceMotion)) ||
+        player.value.position >= Duration(seconds: widget.maxSeconds) ||
+        player.value.position >= player.value.duration) {
+      return;
+    }
+    _started = true;
+    unawaited(_play(player));
+  }
+
+  Future<void> _play(VideoPlayerController player) async {
+    try {
+      await player.play();
+    } catch (_) {
+      if (mounted && player == _player) setState(() => _failed = true);
     }
   }
 
@@ -86,37 +124,46 @@ class _StudentVideoState extends State<StudentVideo> {
     final player = _player!;
     if (player.value.isPlaying) {
       _started = false;
+      _pausedByUser = true;
       await player.pause();
     } else {
       _started = true;
+      _pausedByUser = false;
       if (player.value.position >= Duration(seconds: widget.maxSeconds) ||
           player.value.position >= player.value.duration) {
         await player.seekTo(Duration.zero);
       }
-      await player.play();
+      await _play(player);
     }
   }
 
   @override
   void dispose() {
-    _player?.removeListener(_checkLength);
-    unawaited(_player?.dispose());
+    _releasePlayer();
     super.dispose();
+  }
+
+  void _releasePlayer() {
+    final player = _player;
+    _player = null;
+    player?.removeListener(_checkLength);
+    unawaited(player?.dispose());
   }
 
   @override
   Widget build(BuildContext context) {
     if (_failed) {
-      return const Center(
+      return Center(
         child: Text(
           'Video no disponible',
-          style: TextStyle(color: AppColors.white),
+          style: AppTypography.secondary.copyWith(color: AppColors.white),
         ),
       );
     }
     if (!_ready) return const SkeletonBox(height: double.infinity);
     final player = _player!;
     final video = VideoPlayer(player);
+    final size = player.value.size;
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -125,8 +172,8 @@ class _StudentVideoState extends State<StudentVideo> {
             child: FittedBox(
               fit: BoxFit.cover,
               child: SizedBox(
-                width: player.value.size.width,
-                height: player.value.size.height,
+                width: size.isEmpty ? player.value.aspectRatio : size.width,
+                height: size.isEmpty ? 1 : size.height,
                 child: video,
               ),
             ),
