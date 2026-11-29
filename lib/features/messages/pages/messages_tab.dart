@@ -64,6 +64,8 @@ class _MessagesTabState extends State<MessagesTab> {
     _controller = MessagesListController(
       getSummaries: deps.getConversationSummaries,
       getBlockedUsers: deps.getBlockedUsers,
+      getMutuallyBlockedUsers: deps.getMutuallyBlockedUsers,
+      onBlocksChanged: deps.moderationService.onBlocksChanged,
       profileId: effectiveProfileId,
     );
     _controller.load();

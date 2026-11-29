@@ -1,13 +1,20 @@
+import 'dart:async';
+
 import '../../domain/services/moderation_service.dart';
 
 class MockModerationService implements ModerationService {
   final DateTime Function() _clock;
   final List<ModerationReport> _reports = [];
   final Map<String, Set<String>> _blockedByUser = {};
+  final StreamController<void> _blocksChanged =
+      StreamController<void>.broadcast();
   int _reportSequence = 0;
 
   MockModerationService({DateTime Function()? clock})
     : _clock = clock ?? (() => DateTime.now().toUtc());
+
+  @override
+  Stream<void> get onBlocksChanged => _blocksChanged.stream;
 
   @override
   Future<ModerationReport> reportContent({
@@ -53,6 +60,7 @@ class MockModerationService implements ModerationService {
       throw ArgumentError('No puedes bloquearte a ti mismo');
     }
     _blockedByUser.putIfAbsent(blockerId, () => <String>{}).add(blockedUserId);
+    _blocksChanged.add(null);
   }
 
   @override
@@ -60,7 +68,8 @@ class MockModerationService implements ModerationService {
     required String blockerId,
     required String blockedUserId,
   }) async {
-    _blockedByUser[blockerId]?.remove(blockedUserId);
+    final removed = _blockedByUser[blockerId]?.remove(blockedUserId) ?? false;
+    if (removed) _blocksChanged.add(null);
   }
 
   @override
@@ -69,11 +78,31 @@ class MockModerationService implements ModerationService {
   }
 
   @override
+  Future<Set<String>> getMutuallyBlockedUserIds(String userId) async {
+    final result = <String>{...?_blockedByUser[userId]};
+    for (final entry in _blockedByUser.entries) {
+      if (entry.value.contains(userId)) {
+        result.add(entry.key);
+      }
+    }
+    return Set.unmodifiable(result);
+  }
+
+  @override
   Future<bool> isBlocked({
     required String blockerId,
     required String targetUserId,
   }) async {
     return _blockedByUser[blockerId]?.contains(targetUserId) ?? false;
+  }
+
+  @override
+  Future<bool> isBlockedBetween({
+    required String userA,
+    required String userB,
+  }) async {
+    return (_blockedByUser[userA]?.contains(userB) ?? false) ||
+        (_blockedByUser[userB]?.contains(userA) ?? false);
   }
 
   @override

@@ -4,6 +4,7 @@ import '../../domain/models/chat_message.dart';
 import '../../domain/models/coach.dart';
 import '../../domain/models/conversation.dart';
 import '../../domain/repositories/chat_repository.dart';
+import '../../domain/services/moderation_service.dart';
 import '../datasources/mock/mock_catalog_data.dart';
 import '../datasources/mock/mock_coaches_data.dart';
 import 'mock_coach_repository.dart';
@@ -14,19 +15,22 @@ class MockChatRepository implements ChatRepository {
   final List<ChatMessage> _messages = List.of(kMockMessages);
   MockCoachRepository? _coaches;
   MockStudentProfileRepository? _studentProfiles;
+  ModerationService? _moderation;
 
   // Emite el id de la conversación que cambió.
   final StreamController<String> _changes =
       StreamController<String>.broadcast();
 
-  /// Conecta repositorios vivos para resolver coaches recién provisionados
-  /// y reflejar nombres/avatares actualizados en los resúmenes.
+  /// Conecta repositorios vivos para resolver coaches recién provisionados,
+  /// reflejar nombres/avatares actualizados y validar bloqueos bilaterales.
   void attachRepositories({
     MockCoachRepository? coaches,
     MockStudentProfileRepository? studentProfiles,
+    ModerationService? moderation,
   }) {
     _coaches = coaches;
     _studentProfiles = studentProfiles;
+    _moderation = moderation;
   }
 
   Coach? _findCoach(String coachId) {
@@ -190,6 +194,18 @@ class MockChatRepository implements ChatRepository {
     if (!_isParticipant(conversationId, senderId)) {
       throw StateError('El remitente no pertenece a esta conversación');
     }
+    final otherProfileId = _otherParticipantProfileId(conversationId, senderId);
+    if (otherProfileId != null && _moderation != null) {
+      final blocked = await _moderation!.isBlockedBetween(
+        userA: senderId,
+        userB: otherProfileId,
+      );
+      if (blocked) {
+        throw StateError(
+          'No puedes enviar mensajes en esta conversación por un bloqueo activo',
+        );
+      }
+    }
 
     final message = ChatMessage(
       id: 'msg_${DateTime.now().microsecondsSinceEpoch}',
@@ -282,5 +298,15 @@ class MockChatRepository implements ChatRepository {
       if (coach != null && coach.profileId == senderId) return true;
     }
     return false;
+  }
+
+  String? _otherParticipantProfileId(String conversationId, String profileId) {
+    for (final c in _conversations) {
+      if (c.id != conversationId) continue;
+      final coach = _findCoach(c.coachId);
+      if (c.studentId == profileId) return coach?.profileId;
+      if (coach != null && coach.profileId == profileId) return c.studentId;
+    }
+    return null;
   }
 }

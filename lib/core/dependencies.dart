@@ -204,6 +204,8 @@ class AppDependencies {
   late final BlockUser blockUser;
   late final UnblockUser unblockUser;
   late final GetBlockedUsers getBlockedUsers;
+  late final GetMutuallyBlockedUsers getMutuallyBlockedUsers;
+  late final IsBlockedBetween isBlockedBetween;
 
   // Estudiante en sesión (simulado: Jorge Barahona del seed). Luego vendrá del login.
   final String currentStudentId = kMockStudentId;
@@ -269,6 +271,11 @@ class AppDependencies {
     moderationService = MockModerationService();
     pushNotificationService = MockPushNotificationService();
     consentService = MockConsentService();
+    chat.attachRepositories(
+      coaches: coaches,
+      studentProfiles: studentProfiles,
+      moderation: moderationService,
+    );
 
     getDiscoveryCoaches = GetDiscoveryCoaches(coachRepository);
     getCoachDetail = GetCoachDetail(coachRepository);
@@ -366,5 +373,7 @@ class AppDependencies {
     blockUser = BlockUser(moderationService);
     unblockUser = UnblockUser(moderationService);
     getBlockedUsers = GetBlockedUsers(moderationService);
+    getMutuallyBlockedUsers = GetMutuallyBlockedUsers(moderationService);
+    isBlockedBetween = IsBlockedBetween(moderationService);
   }
 }

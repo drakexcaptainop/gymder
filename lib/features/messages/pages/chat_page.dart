@@ -104,6 +104,8 @@ class _ChatPageState extends State<ChatPage> {
       reportContent: deps.reportContent,
       blockUser: deps.blockUser,
       getBlockedUsers: deps.getBlockedUsers,
+      isBlockedBetween: deps.isBlockedBetween,
+      onBlocksChanged: deps.moderationService.onBlocksChanged,
       preferences: widget.preferences ?? deps.preferences,
     );
     _controller.addListener(_onControllerUpdate);
@@ -172,6 +174,7 @@ class _ChatPageState extends State<ChatPage> {
   }
 
   Future<void> _confirmBlock() async {
+    if (!_controller.canBlock) return;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -192,10 +195,26 @@ class _ChatPageState extends State<ChatPage> {
         ],
       ),
     );
-    if (confirmed == true && mounted) {
-      await _controller.blockOtherUser();
-      if (mounted) {
+    if (confirmed != true || !mounted) return;
+    try {
+      final blocked = await _controller.blockOtherUser();
+      if (!mounted) return;
+      if (blocked) {
         AppSnack.show(context, 'Usuario bloqueado.');
+      } else {
+        AppSnack.show(
+          context,
+          'No pudimos bloquear a este usuario en este momento.',
+          isError: true,
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        AppSnack.show(
+          context,
+          'No pudimos bloquear a este usuario. Intenta de nuevo.',
+          isError: true,
+        );
       }
     }
   }
@@ -262,8 +281,8 @@ class _ChatPageState extends State<ChatPage> {
                     if (value == 'report') _openReport();
                     if (value == 'block') _confirmBlock();
                   },
-                  itemBuilder: (_) => const [
-                    PopupMenuItem(
+                  itemBuilder: (_) => [
+                    const PopupMenuItem(
                       value: 'report',
                       child: Row(
                         children: [
@@ -275,17 +294,24 @@ class _ChatPageState extends State<ChatPage> {
                     ),
                     PopupMenuItem(
                       value: 'block',
+                      enabled: controller.canBlock,
                       child: Row(
                         children: [
                           Icon(
                             LucideIcons.ban,
                             size: 18,
-                            color: AppColors.errorText,
+                            color: controller.canBlock
+                                ? AppColors.errorText
+                                : AppColors.blueGray,
                           ),
-                          SizedBox(width: AppSpacing.sm),
+                          const SizedBox(width: AppSpacing.sm),
                           Text(
                             'Bloquear usuario',
-                            style: TextStyle(color: AppColors.errorText),
+                            style: TextStyle(
+                              color: controller.canBlock
+                                  ? AppColors.errorText
+                                  : AppColors.blueGray,
+                            ),
                           ),
                         ],
                       ),

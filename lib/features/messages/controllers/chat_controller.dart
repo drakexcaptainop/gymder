@@ -37,6 +37,8 @@ class ChatController extends ChangeNotifier {
   final ReportContent _reportContent;
   final BlockUser _blockUser;
   final GetBlockedUsers _getBlockedUsers;
+  final IsBlockedBetween? _isBlockedBetween;
+  final Stream<void>? _onBlocksChanged;
   final AppPreferences _preferences;
 
   ChatController({
@@ -63,6 +65,8 @@ class ChatController extends ChangeNotifier {
     required ReportContent reportContent,
     required BlockUser blockUser,
     required GetBlockedUsers getBlockedUsers,
+    IsBlockedBetween? isBlockedBetween,
+    Stream<void>? onBlocksChanged,
     required AppPreferences preferences,
   }) : _coachId = coachId,
        _getCoachIdForProfile = getCoachIdForProfile,
@@ -84,9 +88,12 @@ class ChatController extends ChangeNotifier {
        _reportContent = reportContent,
        _blockUser = blockUser,
        _getBlockedUsers = getBlockedUsers,
+       _isBlockedBetween = isBlockedBetween,
+       _onBlocksChanged = onBlocksChanged,
        _preferences = preferences;
 
   StreamSubscription<List<ChatMessage>>? _subscription;
+  StreamSubscription<void>? _blocksSubscription;
   bool _disposed = false;
 
   bool _isLoading = true;
@@ -104,7 +111,8 @@ class ChatController extends ChangeNotifier {
   String? _failedTextDraft;
   PickedMediaFile? _failedImageDraft;
   List<QuickReplyTemplate> _quickReplies = const [];
-  bool _isBlocked = false;
+  bool _blockedByMe = false;
+  bool _blockedByOther = false;
 
   String? get coachId => _coachId;
   bool get isLoading => _isLoading;
@@ -115,17 +123,29 @@ class ChatController extends ChangeNotifier {
   String? get otherAvatarPath => _otherAvatarPath;
   String? get otherProfileId => _otherProfileId;
   bool get showSafetyNotice => _showSafetyNotice;
+  bool get isBlocked => _blockedByMe || _blockedByOther;
+  bool get canBlock =>
+      !_isLoading &&
+      _errorMessage == null &&
+      _otherProfileId != null &&
+      !_blockedByMe;
   bool get canSend =>
-      !_isLoading && _errorMessage == null && _canSend && !_isBlocked;
-  String? get disabledReason =>
-      _isBlocked ? 'Bloqueaste a este usuario. No puedes enviar mensajes.' : _disabledReason;
+      !_isLoading && _errorMessage == null && _canSend && !isBlocked;
+  String? get disabledReason {
+    if (_blockedByMe) {
+      return 'Bloqueaste a este usuario. No puedes enviar mensajes.';
+    }
+    if (_blockedByOther) {
+      return 'No puedes enviar mensajes en esta conversación.';
+    }
+    return _disabledReason;
+  }
   bool get isSending => _isSending;
   String? get sendError => _sendError;
   bool get hasRetryableSendError =>
       _sendError != null &&
       (_failedTextDraft != null || _failedImageDraft != null);
   List<QuickReplyTemplate> get quickReplies => _quickReplies;
-  bool get isBlocked => _isBlocked;
 
   String? get inquiredPlanTitle {
     final explicit = _explicitPlanTitle?.trim();
@@ -209,9 +229,12 @@ class ChatController extends ChangeNotifier {
         _disabledReason = null;
       }
 
-      final blockedIds = await _getBlockedUsers(currentProfileId);
-      if (_otherProfileId != null && blockedIds.contains(_otherProfileId)) {
-        _isBlocked = true;
+      await _refreshBlockStatus();
+      await _blocksSubscription?.cancel();
+      if (_onBlocksChanged != null) {
+        _blocksSubscription = _onBlocksChanged.listen((_) {
+          if (!_disposed) unawaited(_refreshBlockStatus());
+        });
       }
 
       if (role == UserRole.coach &&
@@ -419,12 +442,40 @@ class ChatController extends ChangeNotifier {
     );
   }
 
-  Future<void> blockOtherUser() async {
+  Future<void> _refreshBlockStatus() async {
+    final other = _otherProfileId;
+    if (other == null) {
+      _blockedByMe = false;
+      _blockedByOther = false;
+      return;
+    }
+    try {
+      final myBlocked = await _getBlockedUsers(currentProfileId);
+      final blockedByMe = myBlocked.contains(other);
+      var blockedByOther = false;
+      if (!blockedByMe && _isBlockedBetween != null) {
+        blockedByOther = await _isBlockedBetween(
+          userA: currentProfileId,
+          userB: other,
+        );
+      }
+      if (blockedByMe != _blockedByMe || blockedByOther != _blockedByOther) {
+        _blockedByMe = blockedByMe;
+        _blockedByOther = blockedByOther;
+        _safeNotify();
+      }
+    } catch (_) {
+      // Mantiene el último estado de bloqueo conocido si falla una actualización.
+    }
+  }
+
+  Future<bool> blockOtherUser() async {
     final targetId = _otherProfileId;
-    if (targetId == null) return;
+    if (targetId == null || _blockedByMe) return false;
     await _blockUser(blockerId: currentProfileId, blockedUserId: targetId);
-    _isBlocked = true;
+    _blockedByMe = true;
     _safeNotify();
+    return true;
   }
 
   void _safeNotify() {
@@ -435,6 +486,7 @@ class ChatController extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     unawaited(_subscription?.cancel());
+    unawaited(_blocksSubscription?.cancel());
     super.dispose();
   }
 }

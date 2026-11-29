@@ -55,3 +55,23 @@ class GetBlockedUsers {
   Future<Set<String>> call(String blockerId) =>
       _service.getBlockedUserIds(blockerId);
 }
+
+/// Lista los IDs con bloqueo bilateral respecto a un usuario.
+class GetMutuallyBlockedUsers {
+  final ModerationService _service;
+
+  const GetMutuallyBlockedUsers(this._service);
+
+  Future<Set<String>> call(String userId) =>
+      _service.getMutuallyBlockedUserIds(userId);
+}
+
+/// Verifica si existe bloqueo en cualquiera de los dos sentidos entre dos perfiles.
+class IsBlockedBetween {
+  final ModerationService _service;
+
+  const IsBlockedBetween(this._service);
+
+  Future<bool> call({required String userA, required String userB}) =>
+      _service.isBlockedBetween(userA: userA, userB: userB);
+}
