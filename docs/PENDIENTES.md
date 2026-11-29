@@ -55,7 +55,7 @@ Nada de esto se pudo verificar: esta Mac solo tiene las herramientas de línea d
 1. Instalar Xcode completo y CocoaPods; correr `flutter doctor -v`.
 2. `flutter pub get`, `pod install` y compilar (`flutter build ios --no-codesign`), luego `flutter build ipa`.
 3. Confirmar el bundle id `com.gymder.gymder` con la cuenta de Apple Developer y activar las capacidades (Sign in with Apple).
-4. **Ícono de la app**: sigue el de Flutter por defecto; falta arte definitivo de 1024×1024 sin transparencia.
+4. **Ícono de la app**: hecho. Logo propio (`lib/ui/app_logo.dart`, fuente `tool/app_icon.svg`) con íconos de iOS sin transparencia, ícono adaptativo de Android y pantallas de lanzamiento. Se regeneran con `tool/render_icons.js`. Falta verlo en un dispositivo.
 5. Probar en dispositivo: selector de imágenes y video, ubicación aproximada, Sign in with Apple, el aviso de ATT (App Tracking Transparency) y el enlace profundo.
 6. App Store Connect: metadatos, capturas, cuestionario de privacidad, URL de Términos y de Privacidad reales, TestFlight.
 7. Requisitos de revisión de Apple a comprobar en dispositivo: eliminar cuenta dentro de la app (5.1.1(v)), reportar y bloquear (1.2), Sign in with Apple junto a Google (4.8).
@@ -65,7 +65,7 @@ Nada de esto se pudo verificar: esta Mac solo tiene las herramientas de línea d
 
 - Galería opcional de resultados antes/después con consentimiento (§7.3 punto 10).
 - Cambio de correo y de contraseña desde Cuenta (requiere soporte en `AuthRepository`).
-- Publicidad real: hoy los anuncios son mock. Falta elegir red (por ejemplo AdMob nativo) o servidor propio de campañas, con anuncio de relleno.
+- Publicidad real: hoy los anuncios son mock. La comparación de redes y la recomendación (AdMob nativo, luego mediación, más patrocinios directos) están en `docs/MONETIZACION_PUBLICIDAD.md`.
 - Ubicación real y cálculo de distancia (hoy es mock), y precarga de imágenes con caché en disco.
 - Notificaciones push reales (hoy es un servicio sin efecto).
 - Plan "Sin anuncios" (existe la bandera `adFree`; la opción está deshabilitada como "Próximamente").
@@ -76,7 +76,7 @@ Nada de esto se pudo verificar: esta Mac solo tiene las herramientas de línea d
 ## 7. Decisiones que necesita el equipo
 
 1. Backend: Supabase fue la recomendación; falta confirmarlo con el equipo.
-2. Red publicitaria: AdMob u otro, y política de anuncios personalizados.
+2. Red publicitaria: la propuesta es AdMob nativo con mediación posterior (ver `docs/MONETIZACION_PUBLICIDAD.md`); falta confirmarla y definir la política de anuncios personalizados.
 3. Bundle id y nombre comercial definitivos.
 4. Quién provee el arte del ícono y las capturas.
 5. Si se publica primero en iOS o también en Android (el proyecto Android está configurado en paridad mínima, sin verificar la firma de release).
