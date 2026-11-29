@@ -138,9 +138,17 @@ void main() {
       await controller.setNotifications(true);
       await controller.setPrivacy('coaches');
       await prefs.setString(studentConsentKey(user.id), '10');
+      await deps.consentService.updateConsent(
+        userId: user.id,
+        policyVersion: studentConsentPolicyVersion,
+        dataProcessingAccepted: true,
+      );
       await controller.deleteAccount();
       expect(await auth.currentUser, isNull);
       expect(await prefs.getString(studentConsentKey(user.id)), isNull);
+      final consent = await deps.consentService.getConsent(user.id);
+      expect(consent.dataProcessingAccepted, isFalse);
+      expect(consent.policyVersion, isEmpty);
       expect(
         await prefs.getString('${PrefKeys.messagePrivacy}_${user.id}'),
         isNull,

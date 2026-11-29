@@ -138,6 +138,7 @@ class StudentSettingsController extends ChangeNotifier {
     await _revokePush();
     await auth.deleteAccount();
     await Future.wait([
+      dependencies.consentService.clearConsent(userId),
       for (final key in [
         _notificationsKey,
         _privacyKey,

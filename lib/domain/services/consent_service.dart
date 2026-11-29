@@ -71,4 +71,8 @@ abstract class ConsentService {
   });
 
   Future<bool> canShowPersonalizedAds(String userId);
+
+  /// Limpia el consentimiento local tras eliminar la cuenta. En el servidor,
+  /// los registros se eliminan con la cuenta en la misma operación.
+  Future<void> clearConsent(String userId);
 }

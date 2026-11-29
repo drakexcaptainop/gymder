@@ -49,4 +49,9 @@ class MockConsentService implements ConsentService {
     final consent = await getConsent(userId);
     return consent.canServePersonalizedAds;
   }
+
+  @override
+  Future<void> clearConsent(String userId) async {
+    _consents.remove(userId);
+  }
 }
