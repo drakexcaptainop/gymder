@@ -37,6 +37,7 @@ class _RegisterPageState extends State<RegisterPage> {
   final _password = TextEditingController();
   final _code = TextEditingController();
   final _resendSeconds = ValueNotifier(0);
+  final _verificationEmails = <String>{};
   int _step = 1;
   UserRole? _role;
   bool _terms = false;
@@ -122,7 +123,7 @@ class _RegisterPageState extends State<RegisterPage> {
     final auth = context.read<AuthRepository>();
     setState(() => _pending = _RegistrationAction.register);
     try {
-      final submit = _submitted?.email == draft.email
+      final submit = _verificationEmails.contains(draft.email)
           ? auth.updatePendingRegistration
           : auth.signUp;
       await submit(
@@ -135,6 +136,7 @@ class _RegisterPageState extends State<RegisterPage> {
       _code.clear();
       _startCooldown();
       setState(() {
+        _verificationEmails.add(draft.email);
         _submitted = draft;
         _codeError = null;
         _step = 3;

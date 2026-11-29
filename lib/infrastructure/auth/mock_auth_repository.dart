@@ -115,6 +115,14 @@ class MockAuthRepository implements AuthRepository {
     await _wait();
     final normalized = _normalize(email);
     final previous = _accounts[normalized];
+    if (!update &&
+        previous != null &&
+        !previous.verified &&
+        previous.user.role == role &&
+        previous.user.name == name.trim() &&
+        previous.matches(password)) {
+      return;
+    }
     if ((!update && previous != null) || previous?.verified == true) {
       throw const AuthFailure(AuthFailureCode.correoEnUso);
     }

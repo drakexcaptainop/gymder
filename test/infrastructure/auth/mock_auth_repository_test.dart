@@ -35,6 +35,32 @@ void main() {
   );
 
   test(
+    'reanuda un registro pendiente tras reiniciar con los mismos datos',
+    () async {
+      final storage = _TestPreferences();
+      MockAuthRepository instance() =>
+          MockAuthRepository(latency: Duration.zero, preferences: storage);
+      Future<void> signUp(MockAuthRepository auth) => auth.signUp(
+        role: UserRole.student,
+        name: 'Ana Pendiente',
+        email: 'pendiente@example.org',
+        password: 'Password123!',
+      );
+      final first = instance();
+      addTearDown(first.dispose);
+      await signUp(first);
+      final restored = instance();
+      addTearDown(restored.dispose);
+      await signUp(restored);
+      await restored.verifyEmailCode(
+        email: 'pendiente@example.org',
+        code: '123456',
+      );
+      expect((await restored.currentUser)?.name, 'Ana Pendiente');
+    },
+  );
+
+  test(
     'empieza sin sesión y publica inicio y salida con el perfil de Jorge',
     () async {
       expect(await auth.currentUser, isNull);
