@@ -77,6 +77,9 @@ class _StubChatRepository implements ChatRepository {
 
   @override
   Future<void> deleteConversationsForCoach(String coachId) async {}
+
+  @override
+  Stream<String> get onConversationsChanged => const Stream<String>.empty();
 }
 
 Widget _wrap(AppDependencies deps, Widget child) {

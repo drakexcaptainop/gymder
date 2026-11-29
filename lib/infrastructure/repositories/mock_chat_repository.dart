@@ -21,6 +21,9 @@ class MockChatRepository implements ChatRepository {
   final StreamController<String> _changes =
       StreamController<String>.broadcast();
 
+  @override
+  Stream<String> get onConversationsChanged => _changes.stream;
+
   /// Conecta repositorios vivos para resolver coaches recién provisionados,
   /// reflejar nombres/avatares actualizados y validar bloqueos bilaterales.
   void attachRepositories({
@@ -67,6 +70,7 @@ class MockChatRepository implements ChatRepository {
             inquiredPlanTitle: inquiredPlanTitle,
           );
           _conversations[i] = updated;
+          _changes.add(updated.id);
           return updated;
         }
         return c;
@@ -82,6 +86,7 @@ class MockChatRepository implements ChatRepository {
       createdAt: DateTime.now().toUtc(),
     );
     _conversations.add(conversation);
+    _changes.add(conversation.id);
     return conversation;
   }
 

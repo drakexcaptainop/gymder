@@ -70,6 +70,7 @@ class _CoachDashboardTabState extends State<CoachDashboardTab> {
       findConversation: deps.findConversationBetween,
       analytics: deps.analyticsService,
       preferences: widget.preferences ?? deps.preferences,
+      onProfileChanged: deps.coachProfileRepository.onProfileChanged,
     );
     _controller.load();
   }

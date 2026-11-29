@@ -53,4 +53,7 @@ abstract class CoachProfileRepository {
 
   /// Elimina de forma idempotente la ficha del coach y la retira del catálogo.
   Future<void> deleteCoachProfile(String coachId);
+
+  /// Emite el `coachId` cada vez que cambia una ficha profesional.
+  Stream<String> get onProfileChanged => const Stream<String>.empty();
 }

@@ -66,6 +66,7 @@ class _MessagesTabState extends State<MessagesTab> {
       getBlockedUsers: deps.getBlockedUsers,
       getMutuallyBlockedUsers: deps.getMutuallyBlockedUsers,
       onBlocksChanged: deps.moderationService.onBlocksChanged,
+      onConversationsChanged: deps.chatRepository.onConversationsChanged,
       profileId: effectiveProfileId,
     );
     _controller.load();
@@ -147,11 +148,29 @@ class _MessagesTabState extends State<MessagesTab> {
                       );
                     }
                     if (controller.summaries.isEmpty) {
-                      return const Center(
-                        child: EmptyState(
-                          icon: LucideIcons.messageCircle,
-                          title: 'Sin conversaciones',
-                          message: 'Cuando haya match podrás escribir aquí',
+                      return RefreshIndicator(
+                        color: AppColors.navy,
+                        onRefresh: controller.load,
+                        child: LayoutBuilder(
+                          builder: (context, constraints) =>
+                              SingleChildScrollView(
+                                physics: const AlwaysScrollableScrollPhysics(),
+                                child: ConstrainedBox(
+                                  constraints: BoxConstraints(
+                                    minHeight: constraints.maxHeight,
+                                  ),
+                                  child: Center(
+                                    child: EmptyState(
+                                      icon: LucideIcons.messageCircle,
+                                      title: 'Sin conversaciones',
+                                      message:
+                                          'Cuando haya match podrás escribir aquí',
+                                      actionLabel: 'Actualizar',
+                                      onAction: controller.load,
+                                    ),
+                                  ),
+                                ),
+                              ),
                         ),
                       );
                     }

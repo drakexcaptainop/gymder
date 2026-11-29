@@ -122,6 +122,9 @@ class _StubProfileRepo implements CoachProfileRepository {
 
   @override
   Future<void> deleteCoachProfile(String coachId) async {}
+
+  @override
+  Stream<String> get onProfileChanged => const Stream<String>.empty();
 }
 
 Widget _wrapApp(

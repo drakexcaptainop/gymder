@@ -13,18 +13,25 @@ class MessagesListController extends ChangeNotifier {
   final GetMutuallyBlockedUsers? _getMutuallyBlockedUsers;
   final String profileId;
   StreamSubscription<void>? _blocksSub;
+  StreamSubscription<String>? _conversationsSub;
 
   MessagesListController({
     required GetConversationSummaries getSummaries,
     required GetBlockedUsers getBlockedUsers,
     GetMutuallyBlockedUsers? getMutuallyBlockedUsers,
     Stream<void>? onBlocksChanged,
+    Stream<String>? onConversationsChanged,
     required this.profileId,
   }) : _getSummaries = getSummaries,
        _getBlockedUsers = getBlockedUsers,
        _getMutuallyBlockedUsers = getMutuallyBlockedUsers {
     if (onBlocksChanged != null) {
       _blocksSub = onBlocksChanged.listen((_) {
+        if (!_disposed) unawaited(load());
+      });
+    }
+    if (onConversationsChanged != null) {
+      _conversationsSub = onConversationsChanged.listen((_) {
         if (!_disposed) unawaited(load());
       });
     }
@@ -75,6 +82,7 @@ class MessagesListController extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     unawaited(_blocksSub?.cancel());
+    unawaited(_conversationsSub?.cancel());
     super.dispose();
   }
 }

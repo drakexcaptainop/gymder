@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import '../../../application/coach/coach_use_cases.dart';
@@ -44,6 +46,7 @@ class CoachProfileController extends ChangeNotifier {
   final AnalyticsService _analyticsService;
   final AuthRepository _authRepository;
   final AppPreferences _preferences;
+  StreamSubscription<String>? _profileChangeSub;
 
   CoachProfileController({
     String? coachId,
@@ -72,6 +75,7 @@ class CoachProfileController extends ChangeNotifier {
     required AnalyticsService analyticsService,
     required AuthRepository authRepository,
     required AppPreferences preferences,
+    Stream<String>? onProfileChanged,
   }) : _coachId = coachId ?? '',
        _displayName = displayName,
        _ensureCoachProfile = ensureCoachProfile,
@@ -96,7 +100,18 @@ class CoachProfileController extends ChangeNotifier {
        _pushService = pushService,
        _analyticsService = analyticsService,
        _authRepository = authRepository,
-       _preferences = preferences;
+       _preferences = preferences {
+    if (onProfileChanged != null) {
+      _profileChangeSub = onProfileChanged.listen((changedCoachId) {
+        if (!_disposed &&
+            !_isSaving &&
+            _coachId.isNotEmpty &&
+            changedCoachId == _coachId) {
+          unawaited(_refreshProfileSilently());
+        }
+      });
+    }
+  }
 
   String get coachId => _coachId;
 
@@ -178,6 +193,28 @@ class CoachProfileController extends ChangeNotifier {
     }
   }
 
+  Future<void> _refreshProfileSilently() async {
+    try {
+      final latest = await _getCoachProfile(_coachId);
+      if (_disposed || latest == null) return;
+      _profile = latest;
+      _coachDetail = await _getCoachDetail(_coachId);
+      _safeNotify();
+    } catch (_) {}
+  }
+
+  /// Obtiene la versión más reciente del perfil antes de mutar una sección
+  /// específica para no sobrescribir cambios hechos desde otra pestaña (I9).
+  Future<CoachProfile?> _latestProfileForPatch() async {
+    final current = _profile;
+    if (current == null) return null;
+    try {
+      return await _getCoachProfile(coachId) ?? current;
+    } catch (_) {
+      return current;
+    }
+  }
+
   Future<String?> savePublicData({
     required String publicName,
     required String bio,
@@ -185,13 +222,14 @@ class CoachProfileController extends ChangeNotifier {
     required int experienceYears,
     required List<String> languages,
   }) async {
-    final current = _profile;
-    if (current == null) return 'Perfil no disponible.';
+    if (_profile == null) return 'Perfil no disponible.';
     _isSaving = true;
     _safeNotify();
     try {
+      final base = await _latestProfileForPatch();
+      if (base == null) return 'Perfil no disponible.';
       _profile = await _updateCoachProfile(
-        current.copyWith(
+        base.copyWith(
           publicName: publicName,
           bio: bio,
           city: city,
@@ -212,8 +250,7 @@ class CoachProfileController extends ChangeNotifier {
   }
 
   Future<String?> uploadAvatar(PickedMediaFile file) async {
-    final current = _profile;
-    if (current == null) return 'Perfil no disponible.';
+    if (_profile == null) return 'Perfil no disponible.';
     _isSaving = true;
     _safeNotify();
     try {
@@ -224,8 +261,10 @@ class CoachProfileController extends ChangeNotifier {
         bytes: file.bytes,
         folder: 'avatars',
       );
+      final base = await _latestProfileForPatch();
+      if (base == null) return 'Perfil no disponible.';
       _profile = await _updateCoachProfile(
-        current.copyWith(avatarUrl: upload.url),
+        base.copyWith(avatarUrl: upload.url),
       );
       return null;
     } catch (_) {
@@ -252,8 +291,10 @@ class CoachProfileController extends ChangeNotifier {
         bytes: file.bytes,
         folder: 'coach-gallery',
       );
+      final base = await _latestProfileForPatch();
+      if (base == null) return 'Perfil no disponible.';
       _profile = await _updateCoachProfile(
-        current.copyWith(gallery: [...current.gallery, upload.url]),
+        base.copyWith(gallery: [...base.gallery, upload.url]),
       );
       _coachDetail = await _getCoachDetail(coachId);
       return null;
@@ -273,8 +314,10 @@ class CoachProfileController extends ChangeNotifier {
     _isSaving = true;
     _safeNotify();
     try {
-      final next = List<String>.of(current.gallery)..removeAt(index);
-      _profile = await _updateCoachProfile(current.copyWith(gallery: next));
+      final base = await _latestProfileForPatch();
+      if (base == null || index >= base.gallery.length) return null;
+      final next = List<String>.of(base.gallery)..removeAt(index);
+      _profile = await _updateCoachProfile(base.copyWith(gallery: next));
       _coachDetail = await _getCoachDetail(coachId);
       return null;
     } catch (_) {
@@ -319,13 +362,14 @@ class CoachProfileController extends ChangeNotifier {
     required List<String> specialties,
     required List<CoachCertification> certifications,
   }) async {
-    final current = _profile;
-    if (current == null) return 'Perfil no disponible.';
+    if (_profile == null) return 'Perfil no disponible.';
     _isSaving = true;
     _safeNotify();
     try {
+      final base = await _latestProfileForPatch();
+      if (base == null) return 'Perfil no disponible.';
       _profile = await _updateCoachProfile(
-        current.copyWith(
+        base.copyWith(
           specialties: specialties,
           certifications: certifications,
         ),
@@ -348,13 +392,14 @@ class CoachProfileController extends ChangeNotifier {
     required String schedule,
     double? startingPrice,
   }) async {
-    final current = _profile;
-    if (current == null) return 'Perfil no disponible.';
+    if (_profile == null) return 'Perfil no disponible.';
     _isSaving = true;
     _safeNotify();
     try {
+      final base = await _latestProfileForPatch();
+      if (base == null) return 'Perfil no disponible.';
       _profile = await _updateCoachProfile(
-        current.copyWith(
+        base.copyWith(
           modality: modality,
           zone: zone,
           schedule: schedule,
@@ -553,13 +598,14 @@ class CoachProfileController extends ChangeNotifier {
   }
 
   Future<String?> setOpenMessages(bool openMessages) async {
-    final current = _profile;
-    if (current == null) return 'Perfil no disponible.';
+    if (_profile == null) return 'Perfil no disponible.';
     _isSaving = true;
     _safeNotify();
     try {
+      final base = await _latestProfileForPatch();
+      if (base == null) return 'Perfil no disponible.';
       _profile = await _updateCoachProfile(
-        current.copyWith(openMessages: openMessages),
+        base.copyWith(openMessages: openMessages),
       );
       return null;
     } catch (_) {
@@ -653,6 +699,7 @@ class CoachProfileController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    unawaited(_profileChangeSub?.cancel());
     super.dispose();
   }
 }

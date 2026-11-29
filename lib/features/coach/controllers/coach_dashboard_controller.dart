@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -27,6 +28,7 @@ class CoachDashboardController extends ChangeNotifier {
   final FindConversationBetween _findConversation;
   final AnalyticsService _analytics;
   final AppPreferences? _preferences;
+  StreamSubscription<String>? _profileChangeSub;
 
   CoachDashboardController({
     String? coachId,
@@ -42,6 +44,7 @@ class CoachDashboardController extends ChangeNotifier {
     required FindConversationBetween findConversation,
     required AnalyticsService analytics,
     AppPreferences? preferences,
+    Stream<String>? onProfileChanged,
   }) : _coachId = coachId ?? '',
        _displayName = displayName,
        _ensureCoachProfile = ensureCoachProfile,
@@ -53,7 +56,18 @@ class CoachDashboardController extends ChangeNotifier {
        _resolveContactRequest = resolveContactRequest,
        _findConversation = findConversation,
        _analytics = analytics,
-       _preferences = preferences;
+       _preferences = preferences {
+    if (onProfileChanged != null) {
+      _profileChangeSub = onProfileChanged.listen((changedCoachId) {
+        if (!_disposed &&
+            !_isTogglingVisibility &&
+            _coachId.isNotEmpty &&
+            changedCoachId == _coachId) {
+          unawaited(_refreshProfileSilently());
+        }
+      });
+    }
+  }
 
   String get coachId => _coachId;
   String? get effectiveProfileId => _profile?.profileId ?? coachProfileId;
@@ -241,9 +255,19 @@ class CoachDashboardController extends ChangeNotifier {
     if (!_disposed) notifyListeners();
   }
 
+  Future<void> _refreshProfileSilently() async {
+    try {
+      final latest = await _getCoachProfile(_coachId);
+      if (_disposed || latest == null) return;
+      _profile = latest;
+      _safeNotify();
+    } catch (_) {}
+  }
+
   @override
   void dispose() {
     _disposed = true;
+    unawaited(_profileChangeSub?.cancel());
     super.dispose();
   }
 }

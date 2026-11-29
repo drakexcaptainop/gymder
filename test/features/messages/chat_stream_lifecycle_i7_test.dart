@@ -61,6 +61,9 @@ class _CustomStreamChatRepo implements ChatRepository {
   Future<ChatMessage> sendMessage({required String conversationId, required String senderId, String text = '', String? imageUrl}) => throw UnimplementedError();
   @override
   Future<void> deleteConversationsForCoach(String coachId) async {}
+
+  @override
+  Stream<String> get onConversationsChanged => const Stream<String>.empty();
 }
 
 class _FailingQuickReplyRepo implements QuickReplyRepository {

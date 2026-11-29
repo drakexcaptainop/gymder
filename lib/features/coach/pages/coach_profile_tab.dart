@@ -103,6 +103,7 @@ class _CoachProfileTabState extends State<CoachProfileTab> {
       analyticsService: deps.analyticsService,
       authRepository: auth,
       preferences: widget.preferences ?? deps.preferences,
+      onProfileChanged: deps.coachProfileRepository.onProfileChanged,
     );
     _controller.addListener(_hydrateFromProfile);
     _controller.load();

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import '../../domain/models/coach.dart';
 import '../../domain/models/coach_profile.dart';
 import '../../domain/repositories/coach_profile_repository.dart';
@@ -7,12 +9,16 @@ import 'mock_coach_repository.dart';
 class MockCoachProfileRepository implements CoachProfileRepository {
   final MockCoachRepository _coachRepository;
   final Map<String, CoachProfile> _profiles;
+  final StreamController<String> _changes = StreamController<String>.broadcast();
 
   MockCoachProfileRepository(this._coachRepository)
     : _profiles = {
         for (final profile in buildInitialMockCoachProfiles())
           profile.coachId: profile,
       };
+
+  @override
+  Stream<String> get onProfileChanged => _changes.stream;
 
   void _validate(CoachProfile profile) {
     if (profile.publicName.trim().isEmpty) {
@@ -75,6 +81,7 @@ class MockCoachProfileRepository implements CoachProfileRepository {
               verificationStatus: profile.verificationStatus,
             );
     _coachRepository.upsertCoach(updatedCoach);
+    _changes.add(profile.coachId);
   }
 
   @override
@@ -229,5 +236,6 @@ class MockCoachProfileRepository implements CoachProfileRepository {
     await Future.delayed(const Duration(milliseconds: 20));
     _profiles.remove(coachId);
     _coachRepository.removeCoach(coachId);
+    _changes.add(coachId);
   }
 }

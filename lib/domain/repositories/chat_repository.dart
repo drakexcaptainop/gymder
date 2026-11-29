@@ -62,4 +62,7 @@ abstract class ChatRepository {
 
   /// Elimina de forma idempotente las conversaciones y mensajes de un coach.
   Future<void> deleteConversationsForCoach(String coachId);
+
+  /// Emite un identificador de conversación cada vez que se abre, modifica o elimina.
+  Stream<String> get onConversationsChanged => const Stream<String>.empty();
 }
