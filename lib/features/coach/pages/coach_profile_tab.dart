@@ -886,74 +886,124 @@ class _CoachProfileTabState extends State<CoachProfileTab> {
                       borderRadius: BorderRadius.circular(AppRadii.control),
                       border: Border.all(color: AppColors.lightGray),
                     ),
-                    child: Row(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        ReorderableDragStartListener(
-                          index: index,
-                          child: const Padding(
-                            padding: EdgeInsets.all(8),
-                            child: Icon(
-                              LucideIcons.gripVertical,
-                              size: 18,
-                              color: AppColors.blueGray,
-                            ),
-                          ),
-                        ),
-                        SizedBox(
-                          width: 48,
-                          height: 60,
-                          child: CoachPhotoBox(
-                            url: url,
-                            fallbackLabel: '${index + 1}',
-                            borderRadius: 8,
-                          ),
-                        ),
-                        const SizedBox(width: AppSpacing.md),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                index == 0 ? 'Portada' : 'Foto ${index + 1}',
-                                style: AppTypography.body.copyWith(
-                                  fontWeight: FontWeight.w600,
+                        Row(
+                          children: [
+                            ReorderableDragStartListener(
+                              index: index,
+                              enabled: !controller.isSaving,
+                              child: Semantics(
+                                container: true,
+                                label:
+                                    'Arrastrar foto ${index + 1} de ${photos.length} para reordenar',
+                                child: const SizedBox(
+                                  width: AppSpacing.minTouch,
+                                  height: AppSpacing.minTouch,
+                                  child: Center(
+                                    child: Icon(
+                                      LucideIcons.gripVertical,
+                                      size: 18,
+                                      color: AppColors.blueGray,
+                                    ),
+                                  ),
                                 ),
                               ),
-                              if (index == 0)
-                                const Text(
-                                  'Se muestra primero en tu tarjeta',
-                                  style: AppTypography.secondary,
-                                ),
-                            ],
-                          ),
+                            ),
+                            SizedBox(
+                              width: 48,
+                              height: 60,
+                              child: CoachPhotoBox(
+                                url: url,
+                                fallbackLabel: '${index + 1}',
+                                borderRadius: 8,
+                              ),
+                            ),
+                            const SizedBox(width: AppSpacing.md),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    index == 0
+                                        ? 'Portada'
+                                        : 'Foto ${index + 1}',
+                                    style: AppTypography.body.copyWith(
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                  Text(
+                                    index == 0
+                                        ? 'Posición 1 de ${photos.length} · Se muestra primero'
+                                        : 'Posición ${index + 1} de ${photos.length}',
+                                    style: AppTypography.secondary,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
                         ),
-                        if (index > 0)
-                          IconButton(
-                            tooltip: 'Mover a portada',
-                            onPressed: controller.isSaving
-                                ? null
-                                : () => controller.reorderGallery(index, 0),
-                            icon: const Icon(LucideIcons.arrowUp, size: 18),
-                          ),
-                        IconButton(
-                          tooltip: 'Eliminar foto ${index + 1}',
-                          onPressed: controller.isSaving
-                              ? null
-                              : () async {
-                                  final err = await controller
-                                      .removeGalleryPhoto(index);
-                                  if (!context.mounted) return;
-                                  AppSnack.show(
-                                    context,
-                                    err ?? 'Foto eliminada',
-                                    isError: err != null,
-                                  );
-                                },
-                          icon: const Icon(
-                            LucideIcons.trash2,
-                            size: 18,
-                            color: AppColors.errorText,
-                          ),
+                        const SizedBox(height: AppSpacing.xs),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.end,
+                          children: [
+                            _AccessibleIconAction(
+                              tooltip:
+                                  'Subir foto ${index + 1} a posición $index',
+                              icon: LucideIcons.arrowUp,
+                              onPressed: index > 0 && !controller.isSaving
+                                  ? () async {
+                                      final err = await controller
+                                          .reorderGallery(index, index - 1);
+                                      if (err != null && context.mounted) {
+                                        AppSnack.show(
+                                          context,
+                                          err,
+                                          isError: true,
+                                        );
+                                      }
+                                    }
+                                  : null,
+                            ),
+                            _AccessibleIconAction(
+                              tooltip:
+                                  'Bajar foto ${index + 1} a posición ${index + 2}',
+                              icon: LucideIcons.arrowDown,
+                              onPressed:
+                                  index < photos.length - 1 &&
+                                      !controller.isSaving
+                                  ? () async {
+                                      final err = await controller
+                                          .reorderGallery(index, index + 2);
+                                      if (err != null && context.mounted) {
+                                        AppSnack.show(
+                                          context,
+                                          err,
+                                          isError: true,
+                                        );
+                                      }
+                                    }
+                                  : null,
+                            ),
+                            _AccessibleIconAction(
+                              tooltip: 'Eliminar foto ${index + 1}',
+                              icon: LucideIcons.trash2,
+                              color: AppColors.errorText,
+                              onPressed: controller.isSaving
+                                  ? null
+                                  : () async {
+                                      final err = await controller
+                                          .removeGalleryPhoto(index);
+                                      if (!context.mounted) return;
+                                      AppSnack.show(
+                                        context,
+                                        err ?? 'Foto eliminada',
+                                        isError: err != null,
+                                      );
+                                    },
+                            ),
+                          ],
                         ),
                       ],
                     ),
@@ -1203,12 +1253,19 @@ class _CoachProfileTabState extends State<CoachProfileTab> {
                     children: [
                       ReorderableDragStartListener(
                         index: index,
-                        child: const Padding(
-                          padding: EdgeInsets.only(right: 6),
-                          child: Icon(
-                            LucideIcons.gripVertical,
-                            size: 18,
-                            color: AppColors.blueGray,
+                        enabled: !controller.isSaving,
+                        child: Semantics(
+                          label: 'Arrastrar plan ${plan.title} para reordenar',
+                          child: const SizedBox(
+                            width: AppSpacing.minTouch,
+                            height: AppSpacing.minTouch,
+                            child: Center(
+                              child: Icon(
+                                LucideIcons.gripVertical,
+                                size: 18,
+                                color: AppColors.blueGray,
+                              ),
+                            ),
                           ),
                         ),
                       ),
@@ -1535,6 +1592,49 @@ class _CoachProfileTabState extends State<CoachProfileTab> {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _AccessibleIconAction extends StatelessWidget {
+  const _AccessibleIconAction({
+    required this.tooltip,
+    required this.icon,
+    required this.onPressed,
+    this.color,
+  });
+
+  final String tooltip;
+  final IconData icon;
+  final VoidCallback? onPressed;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    return IconButton(
+      tooltip: tooltip,
+      onPressed: onPressed,
+      constraints: const BoxConstraints(
+        minWidth: AppSpacing.minTouch,
+        minHeight: AppSpacing.minTouch,
+      ),
+      style: ButtonStyle(
+        minimumSize: const WidgetStatePropertyAll(
+          Size(AppSpacing.minTouch, AppSpacing.minTouch),
+        ),
+        foregroundColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.disabled)) {
+            return AppColors.blueGray.withValues(alpha: 0.4);
+          }
+          return color ?? AppColors.navy;
+        }),
+        side: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.focused)
+              ? const BorderSide(color: AppColors.cyan, width: 2)
+              : BorderSide.none,
+        ),
+      ),
+      icon: Icon(icon, size: 18),
     );
   }
 }

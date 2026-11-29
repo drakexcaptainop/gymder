@@ -626,22 +626,36 @@ class _CoachOnboardingPageState extends State<CoachOnboardingPage> {
                       child: AppBadge(label: 'Portada', compact: true),
                     ),
                   Positioned(
-                    top: 4,
-                    right: 4,
+                    top: 0,
+                    right: 0,
                     child: SizedBox(
-                      width: 32,
-                      height: 32,
+                      width: AppSpacing.minTouch,
+                      height: AppSpacing.minTouch,
                       child: IconButton(
                         tooltip: 'Quitar foto ${index + 1}',
                         padding: EdgeInsets.zero,
-                        style: IconButton.styleFrom(
-                          backgroundColor: AppColors.white.withValues(
-                            alpha: 0.92,
+                        constraints: const BoxConstraints(
+                          minWidth: AppSpacing.minTouch,
+                          minHeight: AppSpacing.minTouch,
+                        ),
+                        style: ButtonStyle(
+                          backgroundColor: WidgetStatePropertyAll(
+                            AppColors.white.withValues(alpha: 0.92),
                           ),
-                          foregroundColor: AppColors.navy,
+                          foregroundColor: const WidgetStatePropertyAll(
+                            AppColors.navy,
+                          ),
+                          side: WidgetStateProperty.resolveWith(
+                            (states) => states.contains(WidgetState.focused)
+                                ? const BorderSide(
+                                    color: AppColors.cyan,
+                                    width: 2,
+                                  )
+                                : BorderSide.none,
+                          ),
                         ),
                         onPressed: () => controller.removeGalleryPhoto(index),
-                        icon: const Icon(LucideIcons.x, size: 16),
+                        icon: const Icon(LucideIcons.x, size: 18),
                       ),
                     ),
                   ),
