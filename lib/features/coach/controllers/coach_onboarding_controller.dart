@@ -14,17 +14,24 @@ import '../../messages/utils/media_picker_helper.dart';
 
 /// Certificación en edición dentro del borrador del onboarding del coach.
 class DraftCertification {
+  static int _sequence = 0;
+
+  final String id;
   String name;
   String institution;
   String year;
 
   DraftCertification({
+    String? id,
     this.name = '',
     this.institution = '',
     this.year = '',
-  });
+  }) : id = (id != null && id.isNotEmpty)
+           ? id
+           : 'cert_${DateTime.now().microsecondsSinceEpoch}_${++_sequence}';
 
   Map<String, dynamic> toJson() => {
+    'id': id,
     'name': name,
     'institution': institution,
     'year': year,
@@ -32,6 +39,7 @@ class DraftCertification {
 
   factory DraftCertification.fromJson(Map<String, dynamic> json) =>
       DraftCertification(
+        id: json['id'] as String?,
         name: (json['name'] as String?) ?? '',
         institution: (json['institution'] as String?) ?? '',
         year: (json['year'] as String?) ?? '',

@@ -424,6 +424,7 @@ class _CoachOnboardingPageState extends State<CoachOnboardingPage> {
         const SizedBox(height: AppSpacing.sm),
         for (var i = 0; i < d.certifications.length; i++) ...[
           _CertificationDraftCard(
+            key: ValueKey(d.certifications[i].id),
             index: i,
             cert: d.certifications[i],
             canDelete: d.certifications.length > 1,
@@ -671,6 +672,7 @@ class _CoachOnboardingPageState extends State<CoachOnboardingPage> {
 
 class _CertificationDraftCard extends StatelessWidget {
   const _CertificationDraftCard({
+    super.key,
     required this.index,
     required this.cert,
     required this.canDelete,
