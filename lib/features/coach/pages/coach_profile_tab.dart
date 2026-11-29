@@ -151,9 +151,8 @@ class _CoachProfileTabState extends State<CoachProfileTab> {
     super.dispose();
   }
 
-  Future<PickedMediaFile?> _pickMedia() {
-    final picker = widget.pickImage ?? defaultPickImage;
-    return picker();
+  Future<MediaPickResult> _pickMediaResult() {
+    return runMediaPicker(widget.pickImage, fallback: defaultPickImageResult);
   }
 
   Future<void> _savePublicData() async {
@@ -397,15 +396,22 @@ class _CoachProfileTabState extends State<CoachProfileTab> {
               sheetError = null;
             });
             try {
-              final picked = await _pickMedia();
+              final result = await _pickMediaResult();
               if (!sheetCtx.mounted) return;
+              if (result.isError) {
+                setSheetState(() {
+                  pickingFile = false;
+                  sheetError = result.errorMessage;
+                });
+                return;
+              }
               setSheetState(() {
                 pickingFile = false;
-                if (picked != null) {
+                if (result.isPicked) {
                   if (isIdentity) {
-                    idDoc = picked;
+                    idDoc = result.file;
                   } else {
-                    certDoc = picked;
+                    certDoc = result.file;
                   }
                 }
               });
@@ -733,9 +739,18 @@ class _CoachProfileTabState extends State<CoachProfileTab> {
                   icon: LucideIcons.camera,
                   enabled: !controller.isSaving,
                   onPressed: () async {
-                    final picked = await _pickMedia();
-                    if (picked == null || !mounted) return;
-                    final err = await controller.uploadAvatar(picked);
+                    final result = await _pickMediaResult();
+                    if (!mounted) return;
+                    if (result.isError) {
+                      AppSnack.show(
+                        context,
+                        result.errorMessage ?? 'No pudimos seleccionar la foto.',
+                        isError: true,
+                      );
+                      return;
+                    }
+                    if (!result.isPicked) return;
+                    final err = await controller.uploadAvatar(result.file!);
                     if (!mounted) return;
                     AppSnack.show(
                       context,
@@ -953,9 +968,18 @@ class _CoachProfileTabState extends State<CoachProfileTab> {
                 photos.length < CoachProfile.maxGalleryPhotos &&
                 !controller.isSaving,
             onPressed: () async {
-              final picked = await _pickMedia();
-              if (picked == null || !mounted) return;
-              final err = await controller.addGalleryPhoto(picked);
+              final result = await _pickMediaResult();
+              if (!mounted) return;
+              if (result.isError) {
+                AppSnack.show(
+                  context,
+                  result.errorMessage ?? 'No pudimos seleccionar la foto.',
+                  isError: true,
+                );
+                return;
+              }
+              if (!result.isPicked) return;
+              final err = await controller.addGalleryPhoto(result.file!);
               if (mounted) {
                 AppSnack.show(
                   context,

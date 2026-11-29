@@ -2,6 +2,7 @@ import '../../domain/services/media_storage.dart';
 
 class MockMediaStorage implements MediaStorage {
   final Map<String, MediaUploadResult> _uploads = {};
+  final Map<String, List<int>> _bytesByUrl = {};
 
   @override
   Future<MediaUploadResult> uploadMedia({
@@ -22,20 +23,31 @@ class MockMediaStorage implements MediaStorage {
 
     final cleanFolder = folder.trim().isEmpty ? 'general' : folder.trim();
     final storagePath = '$cleanFolder/$trimmedOwner/$sanitizedName';
+    final url = 'local://media/$storagePath';
     final result = MediaUploadResult(
-      url: 'local://media/$storagePath',
+      url: url,
       storagePath: storagePath,
       mediaType: mediaType,
       sizeBytes: bytes.length,
     );
     _uploads[storagePath] = result;
+    _bytesByUrl[url] = List<int>.unmodifiable(bytes);
     return result;
   }
 
   @override
   Future<void> deleteMedia(String storagePath) async {
-    _uploads.remove(storagePath);
+    final removed = _uploads.remove(storagePath);
+    if (removed != null) {
+      _bytesByUrl.remove(removed.url);
+    }
   }
+
+  @override
+  List<int>? resolveLocalBytes(String url) => _bytesByUrl[url];
+
+  @override
+  Future<String?> resolveDisplayUrl(String url) async => url;
 
   /// Útil para verificar en pruebas si una ruta existe en memoria.
   bool containsPath(String storagePath) => _uploads.containsKey(storagePath);

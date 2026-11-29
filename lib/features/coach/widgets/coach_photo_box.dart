@@ -1,10 +1,15 @@
-import 'package:flutter/material.dart';
+import 'dart:typed_data';
 
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../../../core/dependencies.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../domain/services/media_storage.dart';
 import '../../../ui/ui.dart';
 
-/// Caja fotográfica que carga imágenes HTTP/HTTPS y ofrece un respaldo
-/// consistente para rutas locales/mock (`local://media/...`) o sin conexión.
+/// Caja fotográfica común que carga imágenes HTTP/HTTPS y bytes locales subidos
+/// al [MediaStorage], con un respaldo consistente basado en tokens del tema.
 class CoachPhotoBox extends StatelessWidget {
   const CoachPhotoBox({
     super.key,
@@ -12,23 +17,40 @@ class CoachPhotoBox extends StatelessWidget {
     this.fallbackLabel,
     this.borderRadius = AppRadii.control,
     this.fit = BoxFit.cover,
+    this.mediaStorage,
+    this.placeholderColor,
   });
 
   final String? url;
   final String? fallbackLabel;
   final double borderRadius;
   final BoxFit fit;
+  final MediaStorage? mediaStorage;
+  final Color? placeholderColor;
+
+  MediaStorage? _resolveStorage(BuildContext context) {
+    if (mediaStorage != null) return mediaStorage;
+    try {
+      return Provider.of<AppDependencies>(context, listen: false).mediaStorage;
+    } catch (_) {
+      return null;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    final uri = Uri.tryParse(url ?? '');
+    final rawUrl = url ?? '';
+    final uri = Uri.tryParse(rawUrl);
     final isNetwork =
         uri != null &&
         (uri.scheme == 'http' || uri.scheme == 'https') &&
         uri.host.isNotEmpty;
+    final localBytes = rawUrl.isNotEmpty
+        ? _resolveStorage(context)?.resolveLocalBytes(rawUrl)
+        : null;
 
     final placeholder = Container(
-      color: const Color(0xFF33496A),
+      color: placeholderColor ?? AppColors.navy,
       alignment: Alignment.center,
       padding: const EdgeInsets.all(AppSpacing.xs),
       child: FittedBox(
@@ -52,21 +74,36 @@ class CoachPhotoBox extends StatelessWidget {
       ),
     );
 
+    Widget content;
+    if (localBytes != null && localBytes.isNotEmpty) {
+      content = Image.memory(
+        Uint8List.fromList(localBytes),
+        fit: fit,
+        width: double.infinity,
+        height: double.infinity,
+        semanticLabel: fallbackLabel,
+        errorBuilder: (_, _, _) => placeholder,
+      );
+    } else if (isNetwork) {
+      content = Image.network(
+        rawUrl,
+        fit: fit,
+        width: double.infinity,
+        height: double.infinity,
+        semanticLabel: fallbackLabel,
+        errorBuilder: (_, _, _) => placeholder,
+        loadingBuilder: (context, child, progress) {
+          if (progress == null) return child;
+          return placeholder;
+        },
+      );
+    } else {
+      content = placeholder;
+    }
+
     return ClipRRect(
       borderRadius: BorderRadius.circular(borderRadius),
-      child: isNetwork
-          ? Image.network(
-              url!,
-              fit: fit,
-              width: double.infinity,
-              height: double.infinity,
-              errorBuilder: (_, _, _) => placeholder,
-              loadingBuilder: (context, child, progress) {
-                if (progress == null) return child;
-                return placeholder;
-              },
-            )
-          : placeholder,
+      child: content,
     );
   }
 }

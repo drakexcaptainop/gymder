@@ -126,26 +126,65 @@ class _CoachOnboardingPageState extends State<CoachOnboardingPage> {
   }
 
   Future<void> _pickAvatar() async {
-    final picker = widget.pickImage ?? defaultPickImage;
-    final picked = await picker();
-    if (picked != null && mounted) {
-      await _controller.uploadAvatar(picked);
+    final result = await runMediaPicker(
+      widget.pickImage,
+      fallback: defaultPickImageResult,
+    );
+    if (!mounted) return;
+    if (result.isError) {
+      AppSnack.show(
+        context,
+        result.errorMessage ?? 'No pudimos seleccionar la foto.',
+        isError: true,
+        actionLabel: 'Reintentar',
+        onAction: _pickAvatar,
+      );
+      return;
+    }
+    if (result.isPicked) {
+      await _controller.uploadAvatar(result.file!);
     }
   }
 
   Future<void> _pickGalleryPhoto() async {
-    final picker = widget.pickImage ?? defaultPickImage;
-    final picked = await picker();
-    if (picked != null && mounted) {
-      await _controller.addGalleryPhoto(picked);
+    final result = await runMediaPicker(
+      widget.pickImage,
+      fallback: defaultPickImageResult,
+    );
+    if (!mounted) return;
+    if (result.isError) {
+      AppSnack.show(
+        context,
+        result.errorMessage ?? 'No pudimos seleccionar la foto.',
+        isError: true,
+        actionLabel: 'Reintentar',
+        onAction: _pickGalleryPhoto,
+      );
+      return;
+    }
+    if (result.isPicked) {
+      await _controller.addGalleryPhoto(result.file!);
     }
   }
 
   Future<void> _pickShortVideo() async {
-    final picker = widget.pickVideo ?? defaultPickShortVideo;
-    final picked = await picker();
-    if (picked != null && mounted) {
-      await _controller.uploadShortVideo(picked);
+    final result = await runMediaPicker(
+      widget.pickVideo,
+      fallback: defaultPickShortVideoResult,
+    );
+    if (!mounted) return;
+    if (result.isError) {
+      AppSnack.show(
+        context,
+        result.errorMessage ?? 'No pudimos seleccionar el video.',
+        isError: true,
+        actionLabel: 'Reintentar',
+        onAction: _pickShortVideo,
+      );
+      return;
+    }
+    if (result.isPicked) {
+      await _controller.uploadShortVideo(result.file!);
     }
   }
 

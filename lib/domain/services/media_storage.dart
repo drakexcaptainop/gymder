@@ -32,4 +32,11 @@ abstract class MediaStorage {
 
   /// Elimina un archivo previamente subido por su [storagePath].
   Future<void> deleteMedia(String storagePath);
+
+  /// Resuelve los bytes en memoria cuando la URL corresponde a un archivo local/mock.
+  /// En almacenamiento remoto devuelve `null`.
+  List<int>? resolveLocalBytes(String url) => null;
+
+  /// Resuelve una URL visible (pública o firmada) para almacenamiento remoto.
+  Future<String?> resolveDisplayUrl(String url) async => url;
 }

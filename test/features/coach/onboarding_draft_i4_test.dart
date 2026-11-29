@@ -51,6 +51,12 @@ class _ControllableMediaStorage implements MediaStorage {
 
   @override
   Future<void> deleteMedia(String storagePath) async {}
+
+  @override
+  List<int>? resolveLocalBytes(String url) => null;
+
+  @override
+  Future<String?> resolveDisplayUrl(String url) async => url;
 }
 
 void main() {

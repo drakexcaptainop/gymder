@@ -7,6 +7,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../domain/auth/app_user.dart';
 import '../../../domain/models/chat_message.dart';
 import '../../../ui/ui.dart';
+import '../../coach/widgets/coach_photo_box.dart';
 import '../controllers/chat_controller.dart';
 import '../utils/media_picker_helper.dart';
 import '../widgets/moderation_sheet.dart';
@@ -157,10 +158,23 @@ class _ChatPageState extends State<ChatPage> {
   }
 
   Future<void> _pickAndSendImage() async {
-    final picker = widget.pickImage ?? defaultPickImage;
-    final picked = await picker();
-    if (picked == null || !mounted) return;
-    await _controller.sendImage(picked);
+    final result = await runMediaPicker(
+      widget.pickImage,
+      fallback: defaultPickImageResult,
+    );
+    if (!mounted) return;
+    if (result.isError) {
+      AppSnack.show(
+        context,
+        result.errorMessage ?? 'No pudimos seleccionar la imagen.',
+        isError: true,
+        actionLabel: 'Reintentar',
+        onAction: _pickAndSendImage,
+      );
+      return;
+    }
+    if (!result.isPicked) return;
+    await _controller.sendImage(result.file!);
   }
 
   Future<void> _openReport() async {
@@ -813,48 +827,16 @@ class _ChatImagePreview extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final uri = Uri.tryParse(url);
-    final isNetwork =
-        uri != null &&
-        (uri.scheme == 'http' || uri.scheme == 'https') &&
-        uri.host.isNotEmpty;
-    final placeholder = Container(
+    return SizedBox(
       width: 200,
       height: 132,
-      decoration: BoxDecoration(
-        color: isMine
+      child: CoachPhotoBox(
+        url: url,
+        fallbackLabel: 'Imagen adjunta',
+        borderRadius: AppRadii.control,
+        placeholderColor: isMine
             ? AppColors.white.withValues(alpha: 0.14)
-            : const Color(0xFF33496A),
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          const Icon(LucideIcons.image, size: 28, color: AppColors.white),
-          const SizedBox(height: AppSpacing.xs),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
-            child: Text(
-              'Imagen adjunta',
-              style: AppTypography.label.copyWith(color: AppColors.white),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
-        ],
-      ),
-    );
-
-    if (!isNetwork) return placeholder;
-
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(10),
-      child: Image.network(
-        url,
-        width: 200,
-        height: 132,
-        fit: BoxFit.cover,
-        errorBuilder: (_, _, _) => placeholder,
+            : AppColors.navy,
       ),
     );
   }
