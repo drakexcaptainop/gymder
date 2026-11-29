@@ -43,10 +43,10 @@ Verificado con `xcodebuild -version`, `flutter doctor -v`, `plutil -lint` y `xml
 
 - [ ] **Arte de `AppIcon.appiconset`:** actualmente contiene los íconos por defecto de Flutter (`ios/Runner/Assets.xcassets/AppIcon.appiconset/`). **Pendiente de diseño:** exportar el ícono definitivo en **1024×1024 px PNG sin canal alfa (sin transparencia)** y generar los tamaños del set (o migrar al slot único de Xcode 15+).
 - [ ] **Confirmar Bundle ID:** verificar en Apple Developer que `com.gymder.gymder` está disponible y registrado en la cuenta de la organización (o cambiarlo antes del primer envío a App Store Connect).
-- [ ] **Eliminación de cuenta in-app (Guideline 5.1.1(v)):** exponer `deleteAccount` en `AuthRepository` (propiedad de la capa `auth/`) y el flujo de confirmación en Ajustes de Perfil (Estudiante y Coach) en Fase 2.
-- [ ] **UI de moderación y consentimiento (Guideline 1.2 y ATT):** conectar `reportContent` / `blockUser` al menú `⋯` del perfil y anuncios, integrar el prompt nativo de ATT (p. ej. `app_tracking_transparency`) antes de activar publicidad personalizada y enlazar `ConsentService`.
+- [ ] **Eliminación de cuenta in-app (Guideline 5.1.1(v)):** confirmar en dispositivo el flujo de Perfil del estudiante y conectar `AuthRepository.deleteAccount` al endpoint de eliminación en Supabase.
+- [ ] **Moderación y consentimiento (Guideline 1.2 y ATT):** validar los flujos de reportar, bloquear y desbloquear en la app del estudiante y conectar la moderación al backend. Verificar que el prompt de `app_tracking_transparency` aparece tras activar publicidad personalizada y que el rechazo mantiene el inventario contextual. `NSUserTrackingUsageDescription` ya está en `ios/Runner/Info.plist`.
 - [ ] **UI y backend de Sign in with Apple (Guideline 4.8):** conectar `sign_in_with_apple` dentro de la implementación real de `AuthRepository` / Supabase siempre que se muestre acceso con Google.
-- [ ] **URLs públicas legales y soporte:** publicar páginas HTTPS para Términos de uso, Política de privacidad y URL de soporte, y enlazarlas desde Bienvenida y Ajustes en Fase 2.
+- [ ] **URLs públicas legales y soporte:** publicar las páginas HTTPS definitivas y enlazarlas desde Bienvenida y Ajustes.
 - [ ] **Dominios de rastreo en `PrivacyInfo.xcprivacy`:** cuando se integre AdMob o un servidor de campañas externo, completar `NSPrivacyTrackingDomains` y verificar los `PrivacyInfo.xcprivacy` de cada SDK tercero.
 
 ---
@@ -79,7 +79,9 @@ Verificado con `xcodebuild -version`, `flutter doctor -v`, `plutil -lint` y `xml
    - **Sign in with Apple** (obligatorio por Guideline 4.8 al ofrecer Google Sign-In; ya declarado en `ios/Runner/Runner.entitlements`).
    - **Push Notifications** (cuando se active APNs para matches y mensajes).
 4. Configurar **Automatic Signing** en `ios/Runner.xcworkspace` (target `Runner` → *Signing & Capabilities* → seleccionar *Team*) o crear certificados de distribución y provisioning profiles manuales si se usará CI/CD.
-5. Si se usará Supabase OAuth, registrar el callback `itsgymtastic://login-callback/` (o la ruta definitiva) en Supabase Auth y en el proveedor Apple/Google.
+5. Añadir `itsgymtastic://auth/callback` (`AppRoutes.oauthCallbackUri`) a las URL de redirección permitidas de Supabase Auth. Usar esa URI como retorno a la app para OAuth y recuperación de contraseña.
+
+Para probar el adaptador de autenticación local, ejecutar `flutter run --dart-define=SHOW_MOCK_AUTH_HINTS=true`.
 
 ### Paso 3 · Reemplazar AppIcon y validar compilación iOS
 
@@ -111,13 +113,13 @@ Verificado con `xcodebuild -version`, `flutter doctor -v`, `plutil -lint` y `xml
 
 | Guía | Requisito | Estado |
 |---|---|---|
-| **5.1.1(v)** | Eliminación de cuenta dentro de la app (no solo desactivar) | Pendiente en `AuthRepository` + Fase 2 UI |
-| **1.2** | Contenido generado por usuarios: reportar contenido, bloquear usuarios abusivos y filtrar contenido bloqueado | Cubierto en dominio/mock (`ModerationService`, `GetDiscoveryFeed`, `GetInterestedStudents`); falta UI Fase 2 y moderación backend |
+| **5.1.1(v)** | Eliminación de cuenta dentro de la app | Confirmación y limpieza local en Perfil del estudiante. Pendiente el endpoint de eliminación de Supabase. |
+| **1.2** | Reportar contenido, bloquear usuarios abusivos y filtrar contenido bloqueado | Reporte, bloqueo y desbloqueo disponibles en la app del estudiante. Pendiente la moderación en el backend. |
 | **4.8** | Sign in with Apple si se ofrece login con terceros (Google) | Entitlement + dependencia `sign_in_with_apple` listos; falta wiring OAuth y UI Fase 2 |
 | **5.1.1 / 5.1.2** | Textos de propósito claros y honestos para cada permiso | Listo en `ios/Runner/Info.plist` |
-| **ATT (5.1.2)** | Pedir permiso ATT antes de publicidad personalizada y respetar el rechazo | `NSUserTrackingUsageDescription` + `ConsentService` listos; falta puente nativo ATT en Fase 2 |
+| **ATT (5.1.2)** | Pedir permiso ATT antes de publicidad personalizada y respetar el rechazo | Puente iOS y selección de inventario condicionada a `ConsentService`. Pendiente prueba nativa y proveedor publicitario. |
 | **3.1.1** | Sin pagos in-app en v1; dejar claro que el pago de planes se acuerda fuera de la app | Sin pasarelas ni cobros in-app; copy requerido en detalle de plan (§7.4) |
-| **Metadatos legales** | Enlaces visibles a Términos y Política de privacidad | Pendiente de URLs públicas + UI Fase 2 |
+| **Metadatos legales** | Enlaces visibles a Términos y Política de privacidad | Pantallas accesibles desde la app. Pendientes las URL públicas definitivas. |
 
 ### Paso 6 · Cuestionario de privacidad en App Store Connect
 
