@@ -237,7 +237,7 @@ class CoachProfileController extends ChangeNotifier {
           languages: languages,
         ),
       );
-      _coachDetail = await _getCoachDetail(coachId);
+      await _refreshCoachDetailBestEffort();
       return null;
     } on ArgumentError catch (e) {
       return e.message?.toString() ?? 'Verifica los datos ingresados.';
@@ -296,7 +296,7 @@ class CoachProfileController extends ChangeNotifier {
       _profile = await _updateCoachProfile(
         base.copyWith(gallery: [...base.gallery, upload.url]),
       );
-      _coachDetail = await _getCoachDetail(coachId);
+      await _refreshCoachDetailBestEffort();
       return null;
     } catch (_) {
       return 'No pudimos subir la foto.';
@@ -318,7 +318,7 @@ class CoachProfileController extends ChangeNotifier {
       if (base == null || index >= base.gallery.length) return null;
       final next = List<String>.of(base.gallery)..removeAt(index);
       _profile = await _updateCoachProfile(base.copyWith(gallery: next));
-      _coachDetail = await _getCoachDetail(coachId);
+      await _refreshCoachDetailBestEffort();
       return null;
     } catch (_) {
       return 'No pudimos eliminar la foto.';
@@ -348,7 +348,7 @@ class CoachProfileController extends ChangeNotifier {
         coachId: coachId,
         orderedUrls: next,
       );
-      _coachDetail = await _getCoachDetail(coachId);
+      await _refreshCoachDetailBestEffort();
       return null;
     } catch (_) {
       return 'No pudimos reordenar la galería.';
@@ -374,7 +374,7 @@ class CoachProfileController extends ChangeNotifier {
           certifications: certifications,
         ),
       );
-      _coachDetail = await _getCoachDetail(coachId);
+      await _refreshCoachDetailBestEffort();
       return null;
     } on ArgumentError catch (e) {
       return e.message?.toString() ?? 'Verifica tus especialidades.';
@@ -406,7 +406,7 @@ class CoachProfileController extends ChangeNotifier {
           startingPrice: startingPrice,
         ),
       );
-      _coachDetail = await _getCoachDetail(coachId);
+      await _refreshCoachDetailBestEffort();
       return null;
     } catch (_) {
       return 'No pudimos guardar modalidad y horarios.';
@@ -416,18 +416,50 @@ class CoachProfileController extends ChangeNotifier {
     }
   }
 
+  void _applySavedPlanLocally(Plan saved) {
+    final next = <Plan>[];
+    var replaced = false;
+    for (final p in _plans) {
+      if (p.id == saved.id) {
+        next.add(saved);
+        replaced = true;
+      } else {
+        next.add(saved.isPopular && p.isPopular ? p.copyWith(isPopular: false) : p);
+      }
+    }
+    if (!replaced) next.add(saved);
+    next.sort((a, b) {
+      final orderDiff = a.sortOrder.compareTo(b.sortOrder);
+      return orderDiff != 0 ? orderDiff : a.tier.index.compareTo(b.tier.index);
+    });
+    _plans = next;
+  }
+
+  Future<void> _refreshPlansBestEffort() async {
+    try {
+      _plans = await _getAllCoachPlans(coachId);
+    } catch (_) {
+      // El cambio ya fue confirmado y aplicado localmente; no re-reportar como fallo de guardado.
+    }
+  }
+
+  Future<void> _refreshCoachDetailBestEffort() async {
+    try {
+      _coachDetail = await _getCoachDetail(coachId);
+    } catch (_) {}
+  }
+
   // ==================== PLANES CRUD ====================
 
   Future<String?> savePlan(Plan plan, {required bool isNew}) async {
     _isSaving = true;
     _safeNotify();
     try {
-      if (isNew) {
-        await _createCoachPlan(plan);
-      } else {
-        await _updateCoachPlan(plan);
-      }
-      _plans = await _getAllCoachPlans(coachId);
+      final saved = isNew
+          ? await _createCoachPlan(plan)
+          : await _updateCoachPlan(plan);
+      _applySavedPlanLocally(saved);
+      await _refreshPlansBestEffort();
       return null;
     } on StateError catch (e) {
       return e.message;
@@ -445,12 +477,13 @@ class CoachProfileController extends ChangeNotifier {
     _isSaving = true;
     _safeNotify();
     try {
-      await _setPlanActive(
+      final updated = await _setPlanActive(
         coachId: coachId,
         planId: planId,
         isActive: isActive,
       );
-      _plans = await _getAllCoachPlans(coachId);
+      _applySavedPlanLocally(updated);
+      await _refreshPlansBestEffort();
       return null;
     } on StateError catch (e) {
       return e.message;
@@ -466,8 +499,9 @@ class CoachProfileController extends ChangeNotifier {
     _isSaving = true;
     _safeNotify();
     try {
-      await _setPopularPlan(coachId: coachId, planId: planId);
-      _plans = await _getAllCoachPlans(coachId);
+      final updated = await _setPopularPlan(coachId: coachId, planId: planId);
+      _applySavedPlanLocally(updated);
+      await _refreshPlansBestEffort();
       return null;
     } catch (_) {
       return 'No pudimos marcar el plan como Más popular.';
@@ -495,7 +529,10 @@ class CoachProfileController extends ChangeNotifier {
         coachId: coachId,
         orderedPlanIds: [for (final p in next) p.id],
       );
-      _plans = await _getAllCoachPlans(coachId);
+      _plans = [
+        for (var i = 0; i < next.length; i++) next[i].copyWith(sortOrder: i),
+      ];
+      await _refreshPlansBestEffort();
       return null;
     } catch (_) {
       return 'No pudimos reordenar los planes.';
@@ -510,7 +547,8 @@ class CoachProfileController extends ChangeNotifier {
     _safeNotify();
     try {
       await _deleteCoachPlan(coachId: coachId, planId: planId);
-      _plans = await _getAllCoachPlans(coachId);
+      _plans = _plans.where((p) => p.id != planId).toList(growable: false);
+      await _refreshPlansBestEffort();
       return null;
     } catch (_) {
       return 'No pudimos eliminar el plan.';
@@ -529,8 +567,17 @@ class CoachProfileController extends ChangeNotifier {
     _isSaving = true;
     _safeNotify();
     try {
-      await _replyToReview(reviewId: reviewId, coachId: coachId, reply: reply);
-      _reviews = await _getCoachReviews(coachId);
+      final updated = await _replyToReview(
+        reviewId: reviewId,
+        coachId: coachId,
+        reply: reply,
+      );
+      _reviews = [
+        for (final r in _reviews) r.id == updated.id ? updated : r,
+      ];
+      try {
+        _reviews = await _getCoachReviews(coachId);
+      } catch (_) {}
       return null;
     } on ArgumentError catch (e) {
       return e.message?.toString() ?? 'Escribe una respuesta válida.';
@@ -570,7 +617,7 @@ class CoachProfileController extends ChangeNotifier {
         idDocumentUrl: idUpload.url,
         certificationDocumentUrl: certUpload.url,
       );
-      _coachDetail = await _getCoachDetail(coachId);
+      await _refreshCoachDetailBestEffort();
       return null;
     } catch (_) {
       return 'No pudimos enviar tus documentos de verificación.';

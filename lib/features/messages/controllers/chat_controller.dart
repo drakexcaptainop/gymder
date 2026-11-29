@@ -12,6 +12,7 @@ import '../../../domain/auth/app_user.dart';
 import '../../../domain/models/chat_message.dart';
 import '../../../domain/models/conversation.dart';
 import '../../../domain/models/quick_reply_template.dart';
+import '../../../domain/services/media_storage.dart';
 import '../../../domain/services/moderation_service.dart';
 import '../utils/media_picker_helper.dart';
 
@@ -119,6 +120,8 @@ class ChatController extends ChangeNotifier {
   String? _sendError;
   String? _failedTextDraft;
   PickedMediaFile? _failedImageDraft;
+  String? _failedImageCaption;
+  MediaUploadResult? _failedUploadedMedia;
   List<QuickReplyTemplate> _quickReplies = const [];
   String? _quickRepliesError;
   bool _blockedByMe = false;
@@ -412,10 +415,12 @@ class ChatController extends ChangeNotifier {
       return false;
     }
 
+    _discardPendingUpload();
     _isSending = true;
     _sendError = null;
     _failedTextDraft = null;
     _failedImageDraft = null;
+    _failedImageCaption = null;
     _safeNotify();
 
     try {
@@ -440,27 +445,55 @@ class ChatController extends ChangeNotifier {
     }
   }
 
+  void _discardPendingUpload() {
+    final pending = _failedUploadedMedia;
+    _failedUploadedMedia = null;
+    if (pending != null) {
+      unawaited(_sendChatImageMessage.discardUpload(pending.storagePath));
+    }
+  }
+
   Future<bool> sendImage(PickedMediaFile file, {String caption = ''}) async {
+    return _sendImageInternal(file, caption: caption, reusedUpload: null);
+  }
+
+  Future<bool> _sendImageInternal(
+    PickedMediaFile file, {
+    required String caption,
+    MediaUploadResult? reusedUpload,
+  }) async {
     if (!canSend || _isSending) return false;
 
+    if (reusedUpload == null) {
+      _discardPendingUpload();
+    }
     _isSending = true;
     _sendError = null;
     _failedTextDraft = null;
     _failedImageDraft = null;
+    _failedImageCaption = null;
     _safeNotify();
 
+    MediaUploadResult? uploaded = reusedUpload;
     try {
       final targetConvId = await _ensureDirectConversationIfNeeded();
-      await _sendChatImageMessage(
-        conversationId: targetConvId,
+      uploaded ??= await _sendChatImageMessage.uploadImage(
         senderId: currentProfileId,
         fileName: file.fileName,
         bytes: file.bytes,
+      );
+      await _sendChatImageMessage.sendUploadedImage(
+        conversationId: targetConvId,
+        senderId: currentProfileId,
+        imageUrl: uploaded.url,
         caption: caption,
       );
+      _failedUploadedMedia = null;
       return true;
     } catch (_) {
       _failedImageDraft = file;
+      _failedImageCaption = caption;
+      _failedUploadedMedia = uploaded;
       _sendError = 'No pudimos enviar la imagen. Toca Reintentar.';
       return false;
     } finally {
@@ -472,7 +505,13 @@ class ChatController extends ChangeNotifier {
   Future<bool> retryLastSend() async {
     if (_failedImageDraft != null) {
       final img = _failedImageDraft!;
-      return sendImage(img);
+      final caption = _failedImageCaption ?? '';
+      final uploaded = _failedUploadedMedia;
+      return _sendImageInternal(
+        img,
+        caption: caption,
+        reusedUpload: uploaded,
+      );
     }
     if (_failedTextDraft != null) {
       final draft = _failedTextDraft!;
@@ -482,9 +521,11 @@ class ChatController extends ChangeNotifier {
   }
 
   void clearSendError() {
+    _discardPendingUpload();
     _sendError = null;
     _failedTextDraft = null;
     _failedImageDraft = null;
+    _failedImageCaption = null;
     _safeNotify();
   }
 
@@ -498,7 +539,14 @@ class ChatController extends ChangeNotifier {
       title: title,
       body: body,
     );
-    await reloadQuickReplies();
+    _quickReplies = [..._quickReplies, created];
+    _quickRepliesError = null;
+    _safeNotify();
+    try {
+      await reloadQuickReplies();
+    } catch (_) {
+      // Plantilla ya creada y reflejada localmente.
+    }
     return created;
   }
 
@@ -514,14 +562,30 @@ class ChatController extends ChangeNotifier {
       title: title,
       body: body,
     );
-    await reloadQuickReplies();
+    _quickReplies = [
+      for (final t in _quickReplies) t.id == updated.id ? updated : t,
+    ];
+    _quickRepliesError = null;
+    _safeNotify();
+    try {
+      await reloadQuickReplies();
+    } catch (_) {
+      // Plantilla ya actualizada y reflejada localmente.
+    }
     return updated;
   }
 
   Future<void> deleteQuickReply(String templateId) async {
     if (coachId == null || _deleteQuickReply == null) return;
     await _deleteQuickReply(coachId: coachId!, templateId: templateId);
-    await reloadQuickReplies();
+    _quickReplies = _quickReplies.where((t) => t.id != templateId).toList();
+    _quickRepliesError = null;
+    _safeNotify();
+    try {
+      await reloadQuickReplies();
+    } catch (_) {
+      // Plantilla ya eliminada localmente.
+    }
   }
 
   Future<void> reloadQuickReplies() async {
@@ -605,6 +669,7 @@ class ChatController extends ChangeNotifier {
   void dispose() {
     _initGeneration++;
     _disposed = true;
+    _discardPendingUpload();
     unawaited(_subscription?.cancel());
     unawaited(_blocksSubscription?.cancel());
     super.dispose();
