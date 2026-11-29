@@ -309,4 +309,19 @@ class MockChatRepository implements ChatRepository {
     }
     return null;
   }
+
+  @override
+  Future<void> deleteConversationsForCoach(String coachId) async {
+    await Future.delayed(const Duration(milliseconds: 20));
+    final removedIds = _conversations
+        .where((c) => c.coachId == coachId)
+        .map((c) => c.id)
+        .toList();
+    if (removedIds.isEmpty) return;
+    _conversations.removeWhere((c) => c.coachId == coachId);
+    _messages.removeWhere((m) => removedIds.contains(m.conversationId));
+    for (final id in removedIds) {
+      _changes.add(id);
+    }
+  }
 }

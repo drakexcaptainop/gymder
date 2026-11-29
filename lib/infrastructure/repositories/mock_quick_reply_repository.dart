@@ -143,4 +143,10 @@ class MockQuickReplyRepository implements QuickReplyRepository {
     }
     _templates.removeAt(index);
   }
+
+  @override
+  Future<void> deleteAllTemplates(String coachId) async {
+    await Future.delayed(const Duration(milliseconds: 20));
+    _templates.removeWhere((t) => t.coachId == coachId);
+  }
 }

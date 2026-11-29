@@ -160,4 +160,10 @@ class MockContactRequestRepository implements ContactRequestRepository {
     _requests[index] = updated;
     return updated;
   }
+
+  @override
+  Future<void> deleteRequestsForCoach(String coachId) async {
+    await Future.delayed(const Duration(milliseconds: 20));
+    _requests.removeWhere((r) => r.coachId == coachId);
+  }
 }

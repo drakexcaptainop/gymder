@@ -43,4 +43,7 @@ abstract class PlanRepository {
 
   /// Elimina un plan del coach.
   Future<void> deletePlan({required String coachId, required String planId});
+
+  /// Elimina de forma idempotente todos los planes asociados a un coach.
+  Future<void> deleteAllCoachPlans(String coachId);
 }

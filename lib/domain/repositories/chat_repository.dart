@@ -49,4 +49,7 @@ abstract class ChatRepository {
     String conversationId, {
     String? readerId,
   });
+
+  /// Elimina de forma idempotente las conversaciones y mensajes de un coach.
+  Future<void> deleteConversationsForCoach(String coachId);
 }

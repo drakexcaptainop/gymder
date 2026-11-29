@@ -30,4 +30,7 @@ abstract class ContactRequestRepository {
 
   /// Solo se puede cancelar una solicitud pendiente.
   Future<ContactRequest> cancelRequest(String requestId);
+
+  /// Elimina de forma idempotente todas las solicitudes asociadas a un coach.
+  Future<void> deleteRequestsForCoach(String coachId);
 }

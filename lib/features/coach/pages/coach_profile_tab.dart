@@ -87,6 +87,7 @@ class _CoachProfileTabState extends State<CoachProfileTab> {
       setCoachPaused: deps.setCoachPaused,
       setCoachVisibility: deps.setCoachVisibility,
       submitCoachVerification: deps.submitCoachVerification,
+      deleteCoachAccountData: deps.deleteCoachAccountData,
       getCoachDetail: deps.getCoachDetail,
       getAllCoachPlans: deps.getAllCoachPlans,
       createCoachPlan: deps.createCoachPlan,

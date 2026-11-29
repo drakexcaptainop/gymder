@@ -28,6 +28,7 @@ class CoachProfileController extends ChangeNotifier {
   final SetCoachPaused _setCoachPaused;
   final SetCoachVisibility _setCoachVisibility;
   final SubmitCoachVerification _submitCoachVerification;
+  final DeleteCoachAccountData? _deleteCoachAccountData;
   final GetCoachDetail _getCoachDetail;
   final GetAllCoachPlans _getAllCoachPlans;
   final CreateCoachPlan _createCoachPlan;
@@ -55,6 +56,7 @@ class CoachProfileController extends ChangeNotifier {
     required SetCoachPaused setCoachPaused,
     required SetCoachVisibility setCoachVisibility,
     required SubmitCoachVerification submitCoachVerification,
+    DeleteCoachAccountData? deleteCoachAccountData,
     required GetCoachDetail getCoachDetail,
     required GetAllCoachPlans getAllCoachPlans,
     required CreateCoachPlan createCoachPlan,
@@ -79,6 +81,7 @@ class CoachProfileController extends ChangeNotifier {
        _setCoachPaused = setCoachPaused,
        _setCoachVisibility = setCoachVisibility,
        _submitCoachVerification = submitCoachVerification,
+       _deleteCoachAccountData = deleteCoachAccountData,
        _getCoachDetail = getCoachDetail,
        _getAllCoachPlans = getAllCoachPlans,
        _createCoachPlan = createCoachPlan,
@@ -602,12 +605,35 @@ class CoachProfileController extends ChangeNotifier {
     _isSaving = true;
     _safeNotify();
     try {
-      await _analyticsService.track(
-        name: AnalyticsEventName.accountDeleted,
-        userId: coachProfileId,
-        properties: {'role': 'coach', 'coachId': coachId},
-      );
+      final resolvedCoachId = _coachId.isNotEmpty
+          ? _coachId
+          : await _resolveCoachId(_authUser);
+      if (resolvedCoachId.isNotEmpty) {
+        await _deleteCoachAccountData?.call(
+          coachId: resolvedCoachId,
+          profileId: coachProfileId,
+        );
+      }
       await _authRepository.deleteAccount();
+      // Limpia el estado local tras confirmar el borrado.
+      _profile = null;
+      _coachDetail = null;
+      _plans = const [];
+      _reviews = const [];
+      _authUser = null;
+      try {
+        await _preferences.remove(PrefKeys.coachOnboardingDraft);
+      } catch (_) {
+        // Ignora fallo de limpieza local de preferencias.
+      }
+      // Telemetría desacoplada: un fallo en analítica nunca impide eliminar la cuenta.
+      try {
+        await _analyticsService.track(
+          name: AnalyticsEventName.accountDeleted,
+          userId: coachProfileId,
+          properties: {'role': 'coach', 'coachId': resolvedCoachId},
+        );
+      } catch (_) {}
       return null;
     } catch (_) {
       return 'No pudimos eliminar tu cuenta. Intenta nuevamente.';

@@ -140,6 +140,7 @@ class AppDependencies {
   late final SetCoachPaused setCoachPaused;
   late final GetCoachProfileCompletion getCoachProfileCompletion;
   late final SubmitCoachVerification submitCoachVerification;
+  late final DeleteCoachAccountData deleteCoachAccountData;
 
   // Casos de uso — Favoritos
   late final ToggleFavorite toggleFavorite;
@@ -229,7 +230,7 @@ class AppDependencies {
     final notifications = MockNotificationRepository();
     final reviews = MockReviewRepository(chat, notifications);
     final coaches = MockCoachRepository(reviews);
-    final favorites = MockFavoriteRepository(reviews);
+    final favorites = MockFavoriteRepository(reviews, coaches: coaches);
     final contacts = MockContactRequestRepository(
       chat,
       notifications,
@@ -309,6 +310,15 @@ class AppDependencies {
       coachProfileRepository,
     );
     submitCoachVerification = SubmitCoachVerification(coachProfileRepository);
+    deleteCoachAccountData = DeleteCoachAccountData(
+      coachProfiles: coachProfileRepository,
+      plans: planRepository,
+      quickReplies: quickReplyRepository,
+      contactRequests: contactRequestRepository,
+      chat: chatRepository,
+      mediaStorage: mediaStorage,
+      pushService: pushNotificationService,
+    );
 
     toggleFavorite = ToggleFavorite(favoriteRepository);
     getFavoriteCoaches = GetFavoriteCoaches(favoriteRepository);

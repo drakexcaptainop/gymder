@@ -25,6 +25,11 @@ class MockCoachRepository implements CoachRepository {
     }
   }
 
+  /// Retira al coach del catálogo público y de búsqueda.
+  void removeCoach(String coachId) {
+    _coaches.removeWhere((c) => c.id == coachId);
+  }
+
   /// Acceso interno para otros repositorios mock.
   Coach? findRawById(String id) {
     for (final coach in _coaches) {

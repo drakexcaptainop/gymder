@@ -26,4 +26,7 @@ abstract class QuickReplyRepository {
     required String coachId,
     required String templateId,
   });
+
+  /// Elimina de forma idempotente todas las plantillas de un coach.
+  Future<void> deleteAllTemplates(String coachId);
 }

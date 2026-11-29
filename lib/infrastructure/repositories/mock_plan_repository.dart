@@ -230,4 +230,10 @@ class MockPlanRepository implements PlanRepository {
     }
     _plans.removeAt(index);
   }
+
+  @override
+  Future<void> deleteAllCoachPlans(String coachId) async {
+    await Future.delayed(const Duration(milliseconds: 20));
+    _plans.removeWhere((p) => p.coachId == coachId);
+  }
 }

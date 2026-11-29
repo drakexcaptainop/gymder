@@ -50,4 +50,7 @@ abstract class CoachProfileRepository {
     required String idDocumentUrl,
     required String certificationDocumentUrl,
   });
+
+  /// Elimina de forma idempotente la ficha del coach y la retira del catálogo.
+  Future<void> deleteCoachProfile(String coachId);
 }

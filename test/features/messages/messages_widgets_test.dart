@@ -66,6 +66,9 @@ class _StubChatRepository implements ChatRepository {
     String conversationId, {
     String? readerId,
   }) => Stream.value(const []);
+
+  @override
+  Future<void> deleteConversationsForCoach(String coachId) async {}
 }
 
 Widget _wrap(AppDependencies deps, Widget child) {

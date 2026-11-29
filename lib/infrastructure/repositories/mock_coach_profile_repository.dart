@@ -223,4 +223,11 @@ class MockCoachProfileRepository implements CoachProfileRepository {
     _syncToCoachRepository(updated);
     return updated;
   }
+
+  @override
+  Future<void> deleteCoachProfile(String coachId) async {
+    await Future.delayed(const Duration(milliseconds: 20));
+    _profiles.remove(coachId);
+    _coachRepository.removeCoach(coachId);
+  }
 }

@@ -65,6 +65,9 @@ class _StubContactRepo implements ContactRequestRepository {
     required String coachId,
     required ContactRequestStatus status,
   }) => throw UnimplementedError();
+
+  @override
+  Future<void> deleteRequestsForCoach(String coachId) async {}
 }
 
 class _StubProfileRepo implements CoachProfileRepository {
@@ -116,6 +119,9 @@ class _StubProfileRepo implements CoachProfileRepository {
   @override
   Future<CoachProfile> updateCoachProfile(CoachProfile profile) =>
       throw UnimplementedError();
+
+  @override
+  Future<void> deleteCoachProfile(String coachId) async {}
 }
 
 Widget _wrapApp(
