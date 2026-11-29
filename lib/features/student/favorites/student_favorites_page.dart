@@ -45,7 +45,10 @@ class StudentFavoritesPage extends StatelessWidget {
   }
 }
 
-typedef StudentFavoritesData = Map<StudentFavoriteTab, List<Coach>>;
+typedef StudentFavoritesData = ({
+  Map<StudentFavoriteTab, List<Coach>> coaches,
+  Set<String> superIds,
+});
 
 class StudentFavoritesController extends StudentResource<StudentFavoritesData> {
   StudentFavoritesController(this.dependencies, this.studentId, this.activity)
@@ -83,14 +86,17 @@ class StudentFavoritesController extends StudentResource<StudentFavoritesData> {
             .map((request) => request.coachId)
             .toSet();
         final favorites = data.$1.where(visible).toList();
-        return {
-          StudentFavoriteTab.interested: [
-            ...favorites.where((coach) => superIds.contains(coach.id)),
-            ...favorites.where((coach) => !superIds.contains(coach.id)),
-          ],
-          StudentFavoriteTab.matches: matches.where(visible).toList(),
-          StudentFavoriteTab.passed: data.$3.where(visible).toList(),
-        };
+        return (
+          coaches: {
+            StudentFavoriteTab.interested: [
+              ...favorites.where((coach) => superIds.contains(coach.id)),
+              ...favorites.where((coach) => !superIds.contains(coach.id)),
+            ],
+            StudentFavoriteTab.matches: matches.where(visible).toList(),
+            StudentFavoriteTab.passed: data.$3.where(visible).toList(),
+          },
+          superIds: superIds,
+        );
       });
 
   final AppDependencies dependencies;
@@ -99,11 +105,11 @@ class StudentFavoritesController extends StudentResource<StudentFavoritesData> {
 
   Future<void> remove(Coach coach) async {
     await act(() async {
-      await dependencies.favoriteRepository.removeFavorite(
+      await dependencies.removeFavorite(
         studentId: studentId,
         coachId: coach.id,
       );
-      activity.changed();
+      activity.changed(catalog: true);
     }, retry: () => remove(coach));
   }
 
@@ -183,12 +189,10 @@ class _FavoritesViewState extends State<_FavoritesView> {
                   ],
                   showSelectedIcon: false,
                   selected: {_tab},
-                  onSelectionChanged: (value) =>
-                      setState(() => _tab = value.single),
+                  onSelectionChanged: controller.busy
+                      ? null
+                      : (value) => setState(() => _tab = value.single),
                   style: ButtonStyle(
-                    side: const WidgetStatePropertyAll(
-                      BorderSide(color: AppColors.lightGray),
-                    ),
                     backgroundColor: WidgetStateProperty.resolveWith(
                       (states) => states.contains(WidgetState.selected)
                           ? AppColors.white
@@ -211,7 +215,7 @@ class _FavoritesViewState extends State<_FavoritesView> {
                 resource: controller,
                 emptyTitle: _tab.empty,
                 builder: (data) {
-                  final coaches = data[_tab] ?? const <Coach>[];
+                  final coaches = data.coaches[_tab] ?? const <Coach>[];
                   if (coaches.isEmpty) {
                     return Center(
                       child: SingleChildScrollView(
@@ -241,6 +245,9 @@ class _FavoritesViewState extends State<_FavoritesView> {
                       itemBuilder: (context, index) => _FavoriteCard(
                         coach: coaches[index],
                         tab: _tab,
+                        superInterest: data.superIds.contains(
+                          coaches[index].id,
+                        ),
                         controller: controller,
                       ),
                     ),
@@ -259,10 +266,12 @@ class _FavoriteCard extends StatelessWidget {
   const _FavoriteCard({
     required this.coach,
     required this.tab,
+    required this.superInterest,
     required this.controller,
   });
   final Coach coach;
   final StudentFavoriteTab tab;
+  final bool superInterest;
   final StudentFavoritesController controller;
 
   @override
@@ -317,6 +326,15 @@ class _FavoriteCard extends StatelessWidget {
                       studentImageWidth(context, constraints.maxWidth),
                     ),
                   ),
+                  if (superInterest)
+                    const Positioned(
+                      top: 8,
+                      left: 8,
+                      child: AppBadge(
+                        label: 'Super',
+                        background: AppColors.cyan,
+                      ),
+                    ),
                   Positioned(
                     top: 4,
                     right: 4,

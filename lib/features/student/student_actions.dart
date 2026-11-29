@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
@@ -7,7 +8,6 @@ import '../../app/app_routes.dart';
 import '../../core/dependencies.dart';
 import '../../core/theme/app_theme.dart';
 import '../../domain/models/coach.dart';
-import '../../domain/models/contact_request.dart';
 import '../../domain/services/moderation_service.dart';
 import '../../ui/ui.dart';
 
@@ -15,15 +15,13 @@ import '../../ui/ui.dart';
 class StudentChatIntent {
   const StudentChatIntent({
     required this.conversationId,
-    this.pendingRequestId,
     this.draft,
-    this.planId,
+    this.planTitle,
   });
 
   final String conversationId;
-  final String? pendingRequestId;
   final String? draft;
-  final String? planId;
+  final String? planTitle;
 
   void open(BuildContext context, {bool replace = false}) {
     final parameters = {'conversationId': conversationId};
@@ -47,49 +45,63 @@ Future<StudentChatIntent?> studentChatIntent({
   required AppDependencies dependencies,
   required String studentId,
   required Coach coach,
-  ContactRequest? request,
   String? draft,
   String? planId,
+  String? planTitle,
 }) async {
-  final existing = await dependencies.getConversations(studentId);
-  for (final conversation in existing) {
-    if (conversation.coachId == coach.id) {
-      return StudentChatIntent(
-        conversationId: conversation.id,
-        draft: draft,
-        planId: planId,
-      );
-    }
-  }
-  // TODO(integracion): usar el puerto que abre conversaciones directas y
-  // conservar el borrador de un plan en solicitudes pendientes.
-  final pending =
-      request ?? await _ensureContactRequest(dependencies, studentId, coach);
-  return pending == null
-      ? null
-      : StudentChatIntent(
-          conversationId: 'solicitud-${pending.id}',
-          pendingRequestId: pending.id,
-          draft: draft,
-          planId: planId,
-        );
+  final existing = await dependencies.findConversationBetween(
+    studentId: studentId,
+    coachId: coach.id,
+  );
+  final conversation =
+      existing ??
+      (coach.openMessages
+          ? await dependencies.openStudentConversation(
+              studentId: studentId,
+              coachId: coach.id,
+              inquiredPlanId: planId,
+              inquiredPlanTitle: planTitle,
+            )
+          : null);
+  if (conversation == null) return null;
+  return StudentChatIntent(
+    conversationId: conversation.id,
+    draft: draft,
+    planTitle: planTitle,
+  );
 }
 
-Future<ContactRequest?> _ensureContactRequest(
+String pendingPlanDraftKey(String requestId) => 'student_plan_draft_$requestId';
+
+/// Conserva la consulta cuando el puerto actual devuelve una solicitud que
+/// ya estaba pendiente. El adaptador remoto podrá actualizarla en servidor.
+Future<void> savePendingPlanDraft(
   AppDependencies dependencies,
-  String studentId,
-  Coach coach,
+  String requestId, {
+  required String draft,
+  required String title,
+}) => dependencies.preferences.setString(
+  pendingPlanDraftKey(requestId),
+  jsonEncode({'draft': draft, 'title': title}),
+);
+
+Future<({String draft, String title})?> readPendingPlanDraft(
+  AppDependencies dependencies,
+  String requestId,
 ) async {
-  if (!coach.openMessages) return null;
-  final requests = await dependencies.getMyContactRequests(studentId);
-  for (final request in requests) {
-    if (request.coachId == coach.id &&
-        (request.status == ContactRequestStatus.pending ||
-            request.status == ContactRequestStatus.accepted)) {
-      return request;
+  final raw = await dependencies.preferences.getString(
+    pendingPlanDraftKey(requestId),
+  );
+  if (raw == null) return null;
+  try {
+    final data = jsonDecode(raw);
+    if (data case {'draft': final String draft, 'title': final String title}) {
+      return (draft: draft, title: title);
     }
+  } on FormatException {
+    // Un borrador local ilegible no impide abrir la conversación.
   }
-  return dependencies.requestContact(studentId: studentId, coachId: coach.id);
+  return null;
 }
 
 Future<void> showStudentReport(

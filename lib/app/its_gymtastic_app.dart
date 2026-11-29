@@ -14,20 +14,32 @@ import 'session_controller.dart';
 
 /// Raíz de composición de la UI. Admite otro adaptador de autenticación.
 class ItsGymtasticApp extends StatelessWidget {
-  const ItsGymtasticApp({super.key, this.authRepository, this.preferences});
+  const ItsGymtasticApp({
+    super.key,
+    this.authRepository,
+    this.preferences,
+    this.dependencies,
+  }) : assert(preferences == null || dependencies == null);
 
   /// Si se inyecta un puerto, su propietario conserva el ciclo de vida.
   final AuthRepository? authRepository;
   final AppPreferences? preferences;
+  final AppDependencies? dependencies;
 
   @override
   Widget build(BuildContext context) {
     final suppliedAuth = authRepository;
     return MultiProvider(
       providers: [
-        Provider<AppDependencies>(create: (_) => AppDependencies()),
+        Provider<AppDependencies>(
+          create: (_) =>
+              dependencies ??
+              (preferences == null
+                  ? AppDependencies()
+                  : AppDependencies.withPreferences(preferences!)),
+        ),
         Provider<AppPreferences>(
-          create: (_) => preferences ?? SharedAppPreferences(),
+          create: (context) => context.read<AppDependencies>().preferences,
         ),
         if (suppliedAuth != null)
           Provider<AuthRepository>.value(value: suppliedAuth)

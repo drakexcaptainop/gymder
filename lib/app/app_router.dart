@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
+import '../core/preferences/app_preferences.dart';
 import '../domain/auth/auth_repository.dart';
 import '../features/coach/coach.dart';
 import '../features/messages/messages.dart';
@@ -13,7 +14,6 @@ import '../features/student/profile/student_consent.dart';
 import '../features/student/profile/student_profile_form.dart';
 import '../features/student/profile/student_profile_page.dart';
 import '../features/student/student_actions.dart';
-import '../features/student/student_chat_placeholder.dart';
 import '../features/student/student_match_page.dart';
 import '../ui/ui.dart';
 import 'app_routes.dart';
@@ -84,7 +84,20 @@ GoRouter buildAppRouter(SessionController session) => GoRouter(
         _branch(
           '$_studentRoot/mensajes',
           AppRoutes.studentMessages,
-          const MessagesTab(role: UserRole.student),
+          Builder(
+            builder: (context) {
+              final user = context.watch<SessionController>().user;
+              if (user == null || user.role != UserRole.student) {
+                return const SizedBox.shrink();
+              }
+              return MessagesTab(
+                key: ValueKey(user.id),
+                role: UserRole.student,
+                profileId: user.id,
+                preferences: context.read<AppPreferences>(),
+              );
+            },
+          ),
         ),
         _branch(
           '$_studentRoot/perfil',
@@ -127,16 +140,27 @@ GoRouter buildAppRouter(SessionController session) => GoRouter(
       final intent = state.extra is StudentChatIntent
           ? state.extra as StudentChatIntent
           : null;
-      // Una solicitud pendiente todavía no tiene conversación real.
-      if (id.startsWith('solicitud-') || intent?.pendingRequestId != null) {
-        return StudentChatPlaceholderPage(conversationId: id, intent: intent);
-      }
       return Builder(
-        builder: (context) => ChatPage(
-          conversationId: id,
-          role: context.read<SessionController>().role ?? UserRole.student,
-          initialDraft: intent?.draft,
-        ),
+        builder: (context) {
+          final user = context.watch<SessionController>().user;
+          if (user == null) return const SizedBox.shrink();
+          if (user.role == UserRole.coach) {
+            return ChatPage(
+              conversationId: id,
+              role: UserRole.coach,
+              initialDraft: intent?.draft,
+            );
+          }
+          return ChatPage(
+            key: ValueKey((user.id, id)),
+            conversationId: id,
+            role: UserRole.student,
+            profileId: user.id,
+            preferences: context.read<AppPreferences>(),
+            initialDraft: intent?.draft,
+            inquiredPlanTitle: intent?.planTitle,
+          );
+        },
       );
     }),
     StatefulShellRoute.indexedStack(

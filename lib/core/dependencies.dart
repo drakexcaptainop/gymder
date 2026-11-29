@@ -13,6 +13,7 @@ import '../application/reviews/review_use_cases.dart';
 import '../application/student_profile/student_profile_use_cases.dart';
 import '../application/swipes/swipe_use_cases.dart';
 import '../domain/repositories/ad_repository.dart';
+import '../domain/models/conversation.dart';
 import '../domain/repositories/chat_repository.dart';
 import '../domain/repositories/coach_analytics_repository.dart';
 import '../domain/repositories/coach_profile_repository.dart';
@@ -53,10 +54,20 @@ import '../infrastructure/services/mock_moderation_service.dart';
 import '../infrastructure/services/mock_push_notification_service.dart';
 import 'preferences/app_preferences.dart';
 
+typedef OpenStudentConversation =
+    Future<Conversation> Function({
+      required String studentId,
+      required String coachId,
+      String? inquiredPlanId,
+      String? inquiredPlanTitle,
+    });
+
 /// Composition root: el ÚNICO lugar que decide Mock o real.
 class AppDependencies {
   static final AppDependencies _instance = AppDependencies._internal();
   factory AppDependencies() => _instance;
+  AppDependencies.withPreferences(AppPreferences preferences)
+    : this._internal(preferences: preferences);
 
   /// Crea una instancia aislada para tests con mocks frescos, preferencias
   /// en memoria y puertos sobreescribibles para simular estados de carga/vacío/error.
@@ -69,6 +80,7 @@ class AppDependencies {
     PlanRepository? planRepository,
     ReviewRepository? reviewRepository,
     QuickReplyRepository? quickReplyRepository,
+    OpenStudentConversation? openStudentConversation,
   }) : this._internal(
          preferences: preferences ?? InMemoryAppPreferences(),
          chatRepositoryOverride: chatRepository,
@@ -78,6 +90,7 @@ class AppDependencies {
          planRepositoryOverride: planRepository,
          reviewRepositoryOverride: reviewRepository,
          quickReplyRepositoryOverride: quickReplyRepository,
+         openStudentConversationOverride: openStudentConversation,
        );
 
   // Repositorios (puertos)
@@ -141,6 +154,8 @@ class AppDependencies {
 
   // Casos de uso — Favoritos
   late final ToggleFavorite toggleFavorite;
+  late final IsFavorite isFavorite;
+  late final RemoveFavorite removeFavorite;
   late final GetFavoriteCoaches getFavoriteCoaches;
 
   // Casos de uso — Solicitudes / Match
@@ -165,6 +180,7 @@ class AppDependencies {
   late final SendChatImageMessage sendChatImageMessage;
   late final MarkChatMessagesRead markChatMessagesRead;
   late final WatchChatMessages watchChatMessages;
+  late final OpenStudentConversation openStudentConversation;
 
   // Casos de uso — Plantillas rápidas del coach
   late final GetQuickReplyTemplates getQuickReplyTemplates;
@@ -218,6 +234,7 @@ class AppDependencies {
     PlanRepository? planRepositoryOverride,
     ReviewRepository? reviewRepositoryOverride,
     QuickReplyRepository? quickReplyRepositoryOverride,
+    OpenStudentConversation? openStudentConversationOverride,
   }) {
     _preferences = preferences;
     // Los mocks comparten estado entre sí para imitar los triggers de la base.
@@ -298,7 +315,12 @@ class AppDependencies {
     );
     submitCoachVerification = SubmitCoachVerification(coachProfileRepository);
 
-    toggleFavorite = ToggleFavorite(favoriteRepository);
+    isFavorite = IsFavorite(favoriteRepository);
+    removeFavorite = RemoveFavorite(
+      favoriteRepository,
+      contactRequestRepository,
+    );
+    toggleFavorite = ToggleFavorite(favoriteRepository, remove: removeFavorite);
     getFavoriteCoaches = GetFavoriteCoaches(favoriteRepository);
 
     requestContact = RequestContact(contactRequestRepository);
@@ -322,6 +344,44 @@ class AppDependencies {
     getConversations = GetConversations(chatRepository);
     getConversation = GetConversation(chatRepository);
     findConversationBetween = FindConversationBetween(chatRepository);
+    // El adaptador real debe validar mensajes abiertos, moderación y el
+    // participante autenticado en la misma operación que crea la conversación.
+    openStudentConversation =
+        openStudentConversationOverride ??
+        ({
+          required studentId,
+          required coachId,
+          inquiredPlanId,
+          inquiredPlanTitle,
+        }) async {
+          if (chatRepositoryOverride != null) {
+            throw UnsupportedError(
+              'El adaptador debe abrir la conversación directa.',
+            );
+          }
+          final coach = await getCoachDetail(coachId);
+          if (coach == null ||
+              !coach.isAvailable ||
+              coach.isPaused ||
+              !coach.openMessages) {
+            throw StateError('Este coach no admite mensajes directos.');
+          }
+          final blocked = await (
+            getBlockedUsers(studentId),
+            getBlockedUsers(coach.profileId),
+          ).wait;
+          if (blocked.$1.contains(coachId) ||
+              blocked.$1.contains(coach.profileId) ||
+              blocked.$2.contains(studentId)) {
+            throw StateError('Esta conversación no está disponible.');
+          }
+          return chat.openConversation(
+            studentId,
+            coachId,
+            inquiredPlanId: inquiredPlanId,
+            inquiredPlanTitle: inquiredPlanTitle,
+          );
+        };
     getConversationSummaries = GetConversationSummaries(chatRepository);
     getChatMessages = GetChatMessages(chatRepository);
     sendChatMessage = SendChatMessage(chatRepository);

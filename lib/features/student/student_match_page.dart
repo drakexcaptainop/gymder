@@ -26,15 +26,20 @@ class StudentMatchPage extends StatelessWidget {
   final String? requestId;
 
   @override
-  Widget build(BuildContext context) => ChangeNotifierProvider(
-    create: (context) => _MatchController(
-      context.read<AppDependencies>(),
-      context.read<SessionController>().user!,
-      coachId,
-      requestId: requestId,
-    )..load(),
-    child: const _MatchView(),
-  );
+  Widget build(BuildContext context) {
+    final user = context.watch<SessionController>().user;
+    if (user == null) return const SizedBox.shrink();
+    return ChangeNotifierProvider(
+      key: ValueKey((user.id, coachId)),
+      create: (context) => _MatchController(
+        context.read<AppDependencies>(),
+        user,
+        coachId,
+        requestId: requestId,
+      )..load(),
+      child: const _MatchView(),
+    );
+  }
 }
 
 typedef _MatchData = ({
@@ -78,10 +83,13 @@ class _MatchController extends StudentResource<_MatchData> {
   Future<void> sendMessage(void Function(StudentChatIntent) open) async {
     final data = value!;
     final chat = await act(() async {
+      final saved = await readPendingPlanDraft(dependencies, data.request.id);
       final intent = await studentChatIntent(
         dependencies: dependencies,
         studentId: student.id,
         coach: data.coach,
+        draft: saved?.draft,
+        planTitle: saved?.title,
       );
       if (intent == null) {
         throw StateError('La conversación aún no está disponible.');
@@ -179,10 +187,9 @@ class _MatchView extends StatelessWidget {
                     OutlinedButton(
                       style: OutlinedButton.styleFrom(
                         foregroundColor: AppColors.white,
-                        side: const BorderSide(color: AppColors.lightGray),
                         minimumSize: const Size(double.infinity, 48),
                       ),
-                      onPressed: () => _leave(context),
+                      onPressed: match.busy ? null : () => _leave(context),
                       child: const Text('Seguir explorando'),
                     ),
                   ],
@@ -266,7 +273,6 @@ class _StudentMatchWatcherState extends State<StudentMatchWatcher>
   Timer? _refresh;
   bool _checking = false;
   bool _foreground = true;
-  final Set<String> _refreshedWhileMuted = {};
 
   @override
   void initState() {
@@ -322,9 +328,13 @@ class _StudentMatchWatcherState extends State<StudentMatchWatcher>
       };
       for (final notice in pending) {
         final match = matches[notice.contactRequestId];
-        if (match == null) continue;
+        if (match == null) {
+          await dependencies.markNotificationRead(notice.id);
+          continue;
+        }
         if (!data.$3) {
-          if (mounted && _refreshedWhileMuted.add(match.id)) activity.changed();
+          await dependencies.markNotificationRead(notice.id);
+          if (mounted) activity.changed();
           continue;
         }
         if (activity.celebratedRequests.contains(match.id)) {

@@ -31,15 +31,20 @@ class StudentCoachDetailPage extends StatelessWidget {
   final String coachId;
 
   @override
-  Widget build(BuildContext context) => ChangeNotifierProvider(
-    create: (context) => StudentCoachDetailController(
-      context.read<AppDependencies>(),
-      context.read<SessionController>().user!,
-      context.read<StudentActivity>(),
-      coachId,
-    )..load(),
-    child: const _CoachDetailView(),
-  );
+  Widget build(BuildContext context) {
+    final user = context.watch<SessionController>().user;
+    if (user == null) return const SizedBox.shrink();
+    return ChangeNotifierProvider(
+      key: ValueKey((user.id, coachId)),
+      create: (context) => StudentCoachDetailController(
+        context.read<AppDependencies>(),
+        user,
+        context.read<StudentActivity>(),
+        coachId,
+      )..load(),
+      child: const _CoachDetailView(),
+    );
+  }
 }
 
 class StudentCoachDetailData {
@@ -82,10 +87,7 @@ class StudentCoachDetailController
           dependencies.getStudentProfile(student.id),
           dependencies.getCoachPlans(coachId),
           dependencies.getCoachReviews(coachId),
-          dependencies.favoriteRepository.isFavorite(
-            studentId: student.id,
-            coachId: coachId,
-          ),
+          dependencies.isFavorite(studentId: student.id, coachId: coachId),
           dependencies.getMyContactRequests(student.id),
         ).wait;
         return StudentCoachDetailData(
@@ -139,7 +141,12 @@ class StudentCoachDetailController
       studentId: student.id,
       coachId: data.coach.id,
     );
-    activity.changed();
+    if (!data.saved) {
+      data.requests = (await dependencies.getMyContactRequests(
+        student.id,
+      )).where((request) => request.coachId == data.coach.id).toList();
+    }
+    activity.changed(catalog: true);
     return data.saved;
   }, retry: toggleSaved);
 
@@ -285,6 +292,9 @@ class _CoachDetailView extends StatelessWidget {
       case _CoachMenu.block:
         final confirmed = await showDialog<bool>(
           context: context,
+          animationStyle: MediaQuery.disableAnimationsOf(context)
+              ? AnimationStyle.noAnimation
+              : null,
           builder: (context) => AlertDialog(
             title: Text('¿Bloquear a ${coach.name}?'),
             content: const Text(
@@ -526,10 +536,11 @@ class _CoachDetailBody extends StatelessWidget {
                     else ...[
                       _ReviewDistribution(reviews: reviews, coach: coach),
                       for (final review in reviews.take(3)) _ReviewTile(review),
-                      TextButton(
-                        onPressed: onReview,
-                        child: const Text('Ver todas'),
-                      ),
+                      if (reviews.length > 3)
+                        TextButton(
+                          onPressed: onReview,
+                          child: const Text('Ver todas'),
+                        ),
                     ],
                   ],
                 ),
@@ -679,7 +690,7 @@ class _ApproximateLocation extends StatelessWidget {
     image: true,
     child: ExcludeSemantics(
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(AppRadii.card),
         child: CustomPaint(
           painter: const _StreetPattern(),
           child: SizedBox(
@@ -805,6 +816,9 @@ class _PlansCarouselState extends State<_PlansCarousel> {
                   return SizedBox(
                     width: width,
                     child: AppCard(
+                      backgroundColor: plan.isPopular
+                          ? AppColors.navy
+                          : AppColors.white,
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
