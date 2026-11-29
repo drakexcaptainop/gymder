@@ -139,9 +139,7 @@ class _CoachDashboardTabState extends State<CoachDashboardTab> {
       MaterialPageRoute<bool>(
         builder: (_) => CoachProfileReviewPage(
           profile: profile,
-          onResumeOrShow: () async {
-            await _controller.toggleVisibility(true);
-          },
+          onResumeOrShow: () => _controller.toggleVisibility(true),
           onEditProfile: widget.onOpenProfileEditor,
         ),
       ),
@@ -150,38 +148,44 @@ class _CoachDashboardTabState extends State<CoachDashboardTab> {
   }
 
   Future<void> _openRecentStudent(InterestedStudent student) async {
+    String? openedConvId;
+    var accepted = false;
+    var declined = false;
     await showInterestedStudentSheet(
       context,
       student: student,
       onAccept: () async {
-        final convId = await _controller.acceptStudent(student);
-        if (!mounted) return;
-        AppSnack.show(context, 'Match creado con ${student.studentName}');
-        if (convId != null) {
-          await Navigator.of(context).push(
-            MaterialPageRoute<void>(
-              builder: (_) => ChatPage(
-                conversationId: convId,
-                role: UserRole.coach,
-                inquiredPlanTitle: student.inquiredPlanTitle,
-                otherDisplayName: student.studentName,
-                otherAvatarPath: student.studentAvatarPath,
-                otherProfileId: student.studentId,
-                profileId: _controller.effectiveProfileId,
-                coachId: _controller.coachId,
-                preferences: widget.preferences,
-              ),
-            ),
-          );
-        }
+        openedConvId = await _controller.acceptStudent(student);
+        accepted = true;
       },
       onDecline: () async {
         await _controller.declineStudent(student);
-        if (mounted) {
-          AppSnack.show(context, 'Lo ocultamos de tu lista');
-        }
+        declined = true;
       },
     );
+    if (!mounted) return;
+    if (accepted) {
+      AppSnack.show(context, 'Match creado con ${student.studentName}');
+      if (openedConvId != null) {
+        await Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => ChatPage(
+              conversationId: openedConvId!,
+              role: UserRole.coach,
+              inquiredPlanTitle: student.inquiredPlanTitle,
+              otherDisplayName: student.studentName,
+              otherAvatarPath: student.studentAvatarPath,
+              otherProfileId: student.studentId,
+              profileId: _controller.effectiveProfileId,
+              coachId: _controller.coachId,
+              preferences: widget.preferences,
+            ),
+          ),
+        );
+      }
+    } else if (declined) {
+      AppSnack.show(context, 'Lo ocultamos de tu lista');
+    }
   }
 
   @override

@@ -210,22 +210,37 @@ class CoachDashboardController extends ChangeNotifier {
   }
 
   Future<String?> acceptStudent(InterestedStudent student) async {
-    await _resolveContactRequest(
+    final resolved = await _resolveContactRequest(
       requestId: student.requestId,
       coachId: coachId,
       status: ContactRequestStatus.accepted,
     );
-    await _analytics.track(
-      name: AnalyticsEventName.matchCreated,
-      userId: _profile?.profileId,
-      properties: {'coachId': coachId, 'studentId': student.studentId},
-    );
-    final conv = await _findConversation(
-      studentId: student.studentId,
-      coachId: coachId,
-    );
-    await load();
-    return conv?.id;
+    _recentInterested = _recentInterested
+        .where((s) => s.requestId != student.requestId)
+        .toList(growable: false);
+    _safeNotify();
+
+    var convId = resolved.conversationId;
+    if (convId == null) {
+      try {
+        final conv = await _findConversation(
+          studentId: student.studentId,
+          coachId: coachId,
+        );
+        convId = conv?.id;
+      } catch (_) {}
+    }
+    try {
+      await _analytics.track(
+        name: AnalyticsEventName.matchCreated,
+        userId: effectiveProfileId,
+        properties: {'coachId': coachId, 'studentId': student.studentId},
+      );
+    } catch (_) {}
+    try {
+      await load();
+    } catch (_) {}
+    return convId;
   }
 
   Future<void> declineStudent(InterestedStudent student) async {
@@ -234,7 +249,13 @@ class CoachDashboardController extends ChangeNotifier {
       coachId: coachId,
       status: ContactRequestStatus.declined,
     );
-    await load();
+    _recentInterested = _recentInterested
+        .where((s) => s.requestId != student.requestId)
+        .toList(growable: false);
+    _safeNotify();
+    try {
+      await load();
+    } catch (_) {}
   }
 
   Future<int?> _readPendingDraftStep() async {

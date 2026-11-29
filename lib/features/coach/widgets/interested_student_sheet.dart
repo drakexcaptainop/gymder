@@ -47,11 +47,23 @@ class _StudentSheetContent extends StatefulWidget {
 
 class _StudentSheetContentState extends State<_StudentSheetContent> {
   bool _isBusy = false;
+  String? _error;
 
   Future<void> _run(Future<void> Function() action) async {
-    setState(() => _isBusy = true);
+    if (_isBusy) return;
+    setState(() {
+      _isBusy = true;
+      _error = null;
+    });
     try {
       await action();
+      if (mounted) Navigator.of(context).pop();
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _error = 'No pudimos completar la acción. Intenta nuevamente.';
+        });
+      }
     } finally {
       if (mounted) setState(() => _isBusy = false);
     }
@@ -165,6 +177,10 @@ class _StudentSheetContentState extends State<_StudentSheetContent> {
               ],
             ),
           ),
+          if (_error != null) ...[
+            const SizedBox(height: AppSpacing.md),
+            AppCard(errorText: _error),
+          ],
           const SizedBox(height: AppSpacing.lg),
           Row(
             children: [
@@ -172,10 +188,7 @@ class _StudentSheetContentState extends State<_StudentSheetContent> {
                 child: SecondaryButton(
                   label: 'Ahora no',
                   enabled: !_isBusy,
-                  onPressed: () => _run(() async {
-                    await widget.onDecline();
-                    if (context.mounted) Navigator.of(context).pop();
-                  }),
+                  onPressed: () => _run(widget.onDecline),
                 ),
               ),
               const SizedBox(width: AppSpacing.md),
@@ -183,10 +196,7 @@ class _StudentSheetContentState extends State<_StudentSheetContent> {
                 child: PrimaryButton(
                   label: 'Aceptar',
                   isLoading: _isBusy,
-                  onPressed: () => _run(() async {
-                    Navigator.of(context).pop();
-                    await widget.onAccept();
-                  }),
+                  onPressed: () => _run(widget.onAccept),
                 ),
               ),
             ],

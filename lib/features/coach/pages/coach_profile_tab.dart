@@ -649,9 +649,8 @@ class _CoachProfileTabState extends State<CoachProfileTab> {
                         MaterialPageRoute<void>(
                           builder: (_) => CoachProfileReviewPage(
                             profile: profile,
-                            onResumeOrShow: () async {
-                              await controller.setPaused(false);
-                            },
+                            onResumeOrShow: () async =>
+                                (await controller.setPaused(false)) == null,
                           ),
                         ),
                       ),

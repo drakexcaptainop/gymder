@@ -124,19 +124,22 @@ class MockContactRequestRepository implements ContactRequestRepository {
       throw StateError('La solicitud ya fue resuelta');
     }
 
+    String? openedConversationId;
+    if (status == ContactRequestStatus.accepted) {
+      final conv = _chat.openConversation(
+        current.studentId,
+        current.coachId,
+        inquiredPlanId: current.inquiredPlanId,
+        inquiredPlanTitle: current.inquiredPlanTitle,
+      );
+      openedConversationId = conv.id;
+    }
     final resolved = current.copyWith(
       status: status,
+      conversationId: openedConversationId,
       resolvedAt: _clock().toUtc(),
     );
     _requests[index] = resolved;
-    if (status == ContactRequestStatus.accepted) {
-      _chat.openConversation(
-        resolved.studentId,
-        resolved.coachId,
-        inquiredPlanId: resolved.inquiredPlanId,
-        inquiredPlanTitle: resolved.inquiredPlanTitle,
-      );
-    }
     _notifications.add(
       recipientId: resolved.studentId,
       type: NotificationType.contactRequestResolved,

@@ -145,29 +145,40 @@ class CoachInterestedController extends ChangeNotifier {
   }
 
   /// Acepta al estudiante (crea match y devuelve el ID de conversación).
+  /// Los efectos posteriores (analítica o búsqueda de respaldo) nunca
+  /// convierten un match ya confirmado en un error.
   Future<String?> accept(InterestedStudent student) async {
     if (_busyRequestId != null) return null;
     _busyRequestId = student.requestId;
     _safeNotify();
     try {
-      await _resolveContactRequest(
+      final resolved = await _resolveContactRequest(
         requestId: student.requestId,
         coachId: coachId,
         status: ContactRequestStatus.accepted,
       );
-      await _analytics.track(
-        name: AnalyticsEventName.matchCreated,
-        userId: coachProfileId,
-        properties: {'coachId': coachId, 'studentId': student.studentId},
-      );
-      final conv = await _findConversation(
-        studentId: student.studentId,
-        coachId: coachId,
-      );
       _students = _students
           .where((s) => s.requestId != student.requestId)
           .toList(growable: false);
-      return conv?.id;
+
+      var convId = resolved.conversationId;
+      if (convId == null) {
+        try {
+          final conv = await _findConversation(
+            studentId: student.studentId,
+            coachId: coachId,
+          );
+          convId = conv?.id;
+        } catch (_) {}
+      }
+      try {
+        await _analytics.track(
+          name: AnalyticsEventName.matchCreated,
+          userId: coachProfileId,
+          properties: {'coachId': coachId, 'studentId': student.studentId},
+        );
+      } catch (_) {}
+      return convId;
     } finally {
       _busyRequestId = null;
       _safeNotify();

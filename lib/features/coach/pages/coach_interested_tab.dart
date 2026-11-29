@@ -127,12 +127,21 @@ class _CoachInterestedTabState extends State<CoachInterestedTab> {
     }
   }
 
-  Future<void> _openStudentSheet(InterestedStudent student) {
-    return showInterestedStudentSheet(
+  Future<void> _openStudentSheet(InterestedStudent student) async {
+    String? openedConvId;
+    var accepted = false;
+    var declined = false;
+    await showInterestedStudentSheet(
       context,
       student: student,
-      onAccept: () => _acceptAndOpenChat(student),
-      onDecline: () => _decline(student),
+      onAccept: () async {
+        openedConvId = await _controller.accept(student);
+        accepted = true;
+      },
+      onDecline: () async {
+        await _controller.decline(student);
+        declined = true;
+      },
       onReport: () async {
         final ok = await showReportSheet(
           context,
@@ -148,12 +157,45 @@ class _CoachInterestedTabState extends State<CoachInterestedTab> {
         }
       },
       onBlock: () async {
-        await _controller.blockStudent(student);
-        if (mounted) {
-          AppSnack.show(context, 'Usuario bloqueado.');
+        try {
+          await _controller.blockStudent(student);
+          if (mounted) {
+            AppSnack.show(context, 'Usuario bloqueado.');
+          }
+        } catch (_) {
+          if (mounted) {
+            AppSnack.show(
+              context,
+              'No pudimos bloquear a este usuario. Intenta de nuevo.',
+              isError: true,
+            );
+          }
         }
       },
     );
+    if (!mounted) return;
+    if (accepted) {
+      AppSnack.show(context, 'Match creado con ${student.studentName}');
+      if (openedConvId != null) {
+        await Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => ChatPage(
+              conversationId: openedConvId!,
+              role: UserRole.coach,
+              inquiredPlanTitle: student.inquiredPlanTitle,
+              otherDisplayName: student.studentName,
+              otherAvatarPath: student.studentAvatarPath,
+              otherProfileId: student.studentId,
+              profileId: _controller.coachProfileId,
+              coachId: _controller.coachId,
+              preferences: widget.preferences,
+            ),
+          ),
+        );
+      }
+    } else if (declined) {
+      AppSnack.show(context, 'Lo ocultamos de tu lista');
+    }
   }
 
   @override
