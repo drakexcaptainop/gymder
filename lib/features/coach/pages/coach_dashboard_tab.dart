@@ -404,6 +404,14 @@ class _CoachDashboardTabState extends State<CoachDashboardTab> {
                           ),
                         ],
                       )
+                    else if (controller.metricsError != null)
+                      AppCard(
+                        child: ErrorState(
+                          title: 'Sin métricas actualizadas',
+                          message: controller.metricsError!,
+                          onRetry: controller.retryMetrics,
+                        ),
+                      )
                     else if (metrics != null) ...[
                       GridView.count(
                         shrinkWrap: true,

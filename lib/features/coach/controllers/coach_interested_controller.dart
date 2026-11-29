@@ -59,6 +59,7 @@ class CoachInterestedController extends ChangeNotifier {
   bool _isLoading = true;
   String? _busyRequestId;
   String? _errorMessage;
+  int _loadGeneration = 0;
   bool _disposed = false;
 
   List<InterestedStudent> get students => _students;
@@ -84,30 +85,39 @@ class CoachInterestedController extends ChangeNotifier {
   }
 
   Future<void> load() async {
+    final gen = ++_loadGeneration;
+    final goalFilter = _selectedGoal;
+    final planIdFilter = _selectedPlanId;
+    final onlyWithPlan = _onlyWithInquiredPlan;
     _isLoading = true;
     _errorMessage = null;
     _safeNotify();
     try {
       final resolvedCoachId = await _resolveCoachId();
+      if (_disposed || gen != _loadGeneration) return;
       final results = await Future.wait([
         _getInterestedStudents(
           coachId: resolvedCoachId,
-          goalFilter: _selectedGoal,
-          planIdFilter: _selectedPlanId,
+          goalFilter: goalFilter,
+          planIdFilter: planIdFilter,
         ),
         _getAllCoachPlans(resolvedCoachId),
       ]);
+      if (_disposed || gen != _loadGeneration) return;
       var list = results[0] as List<InterestedStudent>;
-      if (_onlyWithInquiredPlan && _selectedPlanId == null) {
+      if (onlyWithPlan && planIdFilter == null) {
         list = list.where((s) => s.inquiredPlanId != null).toList();
       }
       _students = list;
       _coachPlans = results[1] as List<Plan>;
     } catch (_) {
+      if (_disposed || gen != _loadGeneration) return;
       _errorMessage = 'No pudimos cargar tus interesados. Intenta nuevamente.';
     } finally {
-      _isLoading = false;
-      _safeNotify();
+      if (!_disposed && gen == _loadGeneration) {
+        _isLoading = false;
+        _safeNotify();
+      }
     }
   }
 

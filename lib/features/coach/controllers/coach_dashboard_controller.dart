@@ -67,6 +67,9 @@ class CoachDashboardController extends ChangeNotifier {
   bool _isTogglingVisibility = false;
   int? _pendingDraftStep;
   String? _errorMessage;
+  String? _metricsError;
+  int _loadGeneration = 0;
+  int _metricsGeneration = 0;
   bool _disposed = false;
 
   DashboardRange get range => _range;
@@ -80,6 +83,7 @@ class CoachDashboardController extends ChangeNotifier {
   bool get hasPendingOnboardingDraft => _pendingDraftStep != null;
   int? get pendingDraftStep => _pendingDraftStep;
   String? get errorMessage => _errorMessage;
+  String? get metricsError => _metricsError;
 
   String get firstName {
     final full = _profile?.publicName.trim() ?? '';
@@ -99,41 +103,73 @@ class CoachDashboardController extends ChangeNotifier {
   }
 
   Future<void> load() async {
+    final loadGen = ++_loadGeneration;
+    final metricsGen = ++_metricsGeneration;
+    final requestedRange = _range;
     _isLoading = true;
     _errorMessage = null;
+    _metricsError = null;
     _safeNotify();
     try {
       final resolvedCoachId = await _resolveCoachId();
+      if (_disposed || loadGen != _loadGeneration) return;
       final results = await Future.wait([
         _getCoachProfile(resolvedCoachId),
-        _getMetrics(coachId: resolvedCoachId, range: _range),
+        _getMetrics(coachId: resolvedCoachId, range: requestedRange),
         _getInterestedStudents(coachId: resolvedCoachId),
       ]);
+      if (_disposed || loadGen != _loadGeneration) return;
       _profile = results[0] as CoachProfile?;
-      _metrics = results[1] as CoachDashboardMetrics;
+      if (metricsGen == _metricsGeneration) {
+        _metrics = results[1] as CoachDashboardMetrics;
+        _metricsError = null;
+      }
       final allInterested = results[2] as List<InterestedStudent>;
       _recentInterested = allInterested.take(3).toList(growable: false);
       _pendingDraftStep = await _readPendingDraftStep();
     } catch (_) {
+      if (_disposed || loadGen != _loadGeneration) return;
       _errorMessage = 'No pudimos cargar tu panel. Intenta nuevamente.';
     } finally {
-      _isLoading = false;
-      _safeNotify();
+      if (!_disposed && loadGen == _loadGeneration) {
+        _isLoading = false;
+        _safeNotify();
+      }
     }
   }
 
   Future<void> setRange(DashboardRange nextRange) async {
-    if (_range == nextRange) return;
+    if (_range == nextRange && _metricsError == null) return;
     _range = nextRange;
+    await _loadMetricsForCurrentRange();
+  }
+
+  Future<void> retryMetrics() => _loadMetricsForCurrentRange();
+
+  Future<void> _loadMetricsForCurrentRange() async {
+    final metricsGen = ++_metricsGeneration;
+    final requestedRange = _range;
     _isLoadingMetrics = true;
+    _metricsError = null;
     _safeNotify();
     try {
-      _metrics = await _getMetrics(coachId: coachId, range: _range);
+      final resolvedCoachId = await _resolveCoachId();
+      if (_disposed || metricsGen != _metricsGeneration) return;
+      final nextMetrics = await _getMetrics(
+        coachId: resolvedCoachId,
+        range: requestedRange,
+      );
+      if (_disposed || metricsGen != _metricsGeneration) return;
+      _metrics = nextMetrics;
+      _metricsError = null;
     } catch (_) {
-      _errorMessage = 'No pudimos actualizar las métricas.';
+      if (_disposed || metricsGen != _metricsGeneration) return;
+      _metricsError = 'No pudimos actualizar las métricas. Intenta nuevamente.';
     } finally {
-      _isLoadingMetrics = false;
-      _safeNotify();
+      if (!_disposed && metricsGen == _metricsGeneration) {
+        _isLoadingMetrics = false;
+        _safeNotify();
+      }
     }
   }
 
