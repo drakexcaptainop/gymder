@@ -17,8 +17,6 @@ import 'package:gymder/domain/models/student_profile.dart';
 import 'package:gymder/domain/models/swipe.dart';
 import 'package:gymder/domain/services/ad_feed_inserter.dart';
 import 'package:gymder/features/student/discovery/discovery_page.dart';
-import 'package:gymder/features/student/student_actions.dart';
-import 'package:gymder/features/student/student_chat_placeholder.dart';
 import 'package:gymder/features/student/student_support.dart';
 import 'package:gymder/infrastructure/auth/mock_auth_repository.dart';
 import 'package:gymder/ui/ui.dart';
@@ -27,10 +25,12 @@ import 'package:provider/provider.dart';
 void main() {
   late MockAuthRepository auth;
   late InMemoryAppPreferences preferences;
+  late AppDependencies dependencies;
 
   setUp(() {
     auth = MockAuthRepository(latency: Duration.zero);
     preferences = InMemoryAppPreferences();
+    dependencies = AppDependencies.forTesting(preferences: preferences);
   });
   tearDown(() => auth.dispose());
 
@@ -66,7 +66,7 @@ void main() {
       await auth.verifyEmailCode(email: email, code: '123456');
       await auth.signOut();
       await tester.pumpWidget(
-        ItsGymtasticApp(authRepository: auth, preferences: preferences),
+        ItsGymtasticApp(authRepository: auth, dependencies: dependencies),
       );
       await tester.pumpAndSettle();
 
@@ -101,15 +101,13 @@ void main() {
       final user = (await auth.currentUser)!;
       expect(user.onboardingCompleted, isTrue);
       final profile = await tester.runAsync(
-        () => AppDependencies().getStudentProfile(user.id),
+        () => dependencies.getStudentProfile(user.id),
       );
       expect(profile?.city, 'La Paz');
       expect(profile?.goals, ['Fuerza', 'Ganar músculo']);
       expect(profile?.level, StudentLevel.intermediate);
       expect(profile?.modality, CoachModality.hybrid);
-      final consent = await AppDependencies().consentService.getConsent(
-        user.id,
-      );
+      final consent = await dependencies.consentService.getConsent(user.id);
       expect(consent.canServePersonalizedAds, isFalse);
 
       await tester.tap(find.byTooltip('Filtros'));
@@ -152,7 +150,7 @@ void main() {
       await tester.pumpWidget(
         MultiProvider(
           providers: [
-            Provider<AppDependencies>.value(value: AppDependencies()),
+            Provider<AppDependencies>.value(value: dependencies),
             Provider<AppPreferences>.value(value: preferences),
             ChangeNotifierProvider<SessionController>.value(value: session),
             ChangeNotifierProvider<StudentActivity>.value(value: activity),
@@ -193,12 +191,14 @@ void main() {
       );
       expect(find.text('Ampliar distancia'), findsOneWidget);
       expect(find.text('Revisar los que pasaste'), findsOneWidget);
+      await tap(tester, 'Revisar los que pasaste');
+      expect(find.textContaining('No hay perfiles pasados'), findsOneWidget);
       await closeApp(tester);
     },
   );
 
   testWidgets(
-    'la consulta de un plan genera una solicitud y abre la ruta provisional',
+    'la consulta de un plan sin match guarda el mensaje y confirma la solicitud',
     (tester) async {
       await surface(tester);
       await auth.signUp(
@@ -211,18 +211,20 @@ void main() {
       await auth.markOnboardingCompleted();
       await preferences.setBool(PrefKeys.swipeTutorialSeen, true);
       await tester.pumpWidget(
-        ItsGymtasticApp(authRepository: auth, preferences: preferences),
+        ItsGymtasticApp(authRepository: auth, dependencies: dependencies),
       );
       await tester.pumpAndSettle();
       await tap(tester, 'Continuar');
 
       final router = GoRouter.of(tester.element(find.byType(DiscoveryPage)));
-      final plans = await tester.runAsync(() async {
-        final dependencies = AppDependencies();
+      final plan = (await tester.runAsync(() async {
         final coaches = await dependencies.getDiscoveryCoaches();
-        return dependencies.getCoachPlans(coaches.first.id);
-      });
-      final plan = plans!.first;
+        for (final coach in coaches.where((coach) => !coach.openMessages)) {
+          final plans = await dependencies.getCoachPlans(coach.id);
+          if (plans.isNotEmpty) return plans.first;
+        }
+        throw StateError('Falta un plan de un coach con mensajes cerrados.');
+      }))!;
       unawaited(
         router.pushNamed<void>(
           AppRoutes.studentCoachDetail,
@@ -242,33 +244,28 @@ void main() {
       );
       await tester.tap(viewPlan);
       await tester.pumpAndSettle();
-      expect(
+      await tester.scrollUntilVisible(
         find.text('El pago se acuerda directamente con el coach.'),
-        findsOneWidget,
+        200,
+        scrollable: find.byType(Scrollable).first,
       );
       await tap(tester, 'Consultar este plan');
 
-      final chat = tester.widget<StudentChatPlaceholderPage>(
-        find.byType(StudentChatPlaceholderPage),
-      );
-      final intent = chat.intent as StudentChatIntent;
-      expect(intent.planId, plan.id);
-      expect(intent.draft, contains(plan.title));
-      expect(intent.pendingRequestId, isNotNull);
+      expect(find.byType(ChatPage), findsNothing);
+      expect(find.textContaining('Consulta enviada'), findsOneWidget);
       final user = (await auth.currentUser)!;
       final requests = await tester.runAsync(
-        () => AppDependencies().getMyContactRequests(user.id),
+        () => dependencies.getMyContactRequests(user.id),
       );
       expect(requests!.single.inquiredPlanId, plan.id);
+      expect(requests.single.message, contains(plan.title));
       await tester.runAsync(
-        () => AppDependencies().resolveContactRequest(
-          requestId: intent.pendingRequestId!,
+        () => dependencies.resolveContactRequest(
+          requestId: requests.single.id,
           coachId: plan.coachId,
           status: ContactRequestStatus.accepted,
         ),
       );
-      router.pop();
-      await tester.pumpAndSettle();
       router.pop();
       await tester.pumpAndSettle();
       router.pop();
@@ -279,6 +276,53 @@ void main() {
       await tap(tester, 'Enviar mensaje');
       final accepted = tester.widget<ChatPage>(find.byType(ChatPage));
       expect(accepted.conversationId, startsWith('conv_'));
+      await closeApp(tester);
+    },
+  );
+
+  testWidgets(
+    'un match recibido con notificaciones silenciadas se procesa sin abrir un aviso',
+    (tester) async {
+      await surface(tester);
+      const email = 'silencio@example.org';
+      await auth.signUp(
+        role: UserRole.student,
+        name: 'Marta Vega',
+        email: email,
+        password: 'Password123!',
+      );
+      await auth.verifyEmailCode(email: email, code: '123456');
+      await auth.markOnboardingCompleted();
+      final user = (await auth.currentUser)!;
+      await preferences.setBool(PrefKeys.swipeTutorialSeen, true);
+      await preferences.setBool(
+        '${PrefKeys.notificationsEnabled}_${user.id}',
+        false,
+      );
+      await tester.runAsync(() async {
+        final coach = (await dependencies.getDiscoveryCoaches()).first;
+        final request = await dependencies.requestContact(
+          studentId: user.id,
+          coachId: coach.id,
+        );
+        await dependencies.resolveContactRequest(
+          requestId: request.id,
+          coachId: coach.id,
+          status: ContactRequestStatus.accepted,
+        );
+      });
+      await tester.pumpWidget(
+        ItsGymtasticApp(authRepository: auth, dependencies: dependencies),
+      );
+      await tester.pumpAndSettle();
+      await tap(tester, 'Continuar');
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      expect(find.text('¡Es un match!'), findsNothing);
+      final notices = await tester.runAsync(
+        () => dependencies.getNotifications(user.id),
+      );
+      expect(notices!.single.isRead, isTrue);
       await closeApp(tester);
     },
   );
@@ -297,7 +341,7 @@ void main() {
       await auth.markOnboardingCompleted();
       await preferences.setBool(PrefKeys.swipeTutorialSeen, true);
       await tester.pumpWidget(
-        ItsGymtasticApp(authRepository: auth, preferences: preferences),
+        ItsGymtasticApp(authRepository: auth, dependencies: dependencies),
       );
       await tester.pumpAndSettle();
       await tap(tester, 'Continuar');
