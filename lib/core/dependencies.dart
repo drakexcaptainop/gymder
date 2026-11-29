@@ -58,10 +58,12 @@ class AppDependencies {
   static final AppDependencies _instance = AppDependencies._internal();
   factory AppDependencies() => _instance;
 
-  /// Crea una instancia aislada para tests con mocks frescos, preferencias
-  /// en memoria y puertos sobreescribibles para simular estados de carga/vacío/error.
-  AppDependencies.forTesting({
+  /// Crea una instancia con puertos explícitos (seam para composición remota
+  /// futura con Supabase o suites de integración con dobles coherentes).
+  AppDependencies.withPorts({
     AppPreferences? preferences,
+    CoachRepository? coachRepository,
+    StudentProfileRepository? studentProfileRepository,
     ChatRepository? chatRepository,
     CoachProfileRepository? coachProfileRepository,
     CoachAnalyticsRepository? coachAnalyticsRepository,
@@ -69,8 +71,16 @@ class AppDependencies {
     PlanRepository? planRepository,
     ReviewRepository? reviewRepository,
     QuickReplyRepository? quickReplyRepository,
+    MediaStorage? mediaStorage,
+    ModerationService? moderationService,
+    AnalyticsService? analyticsService,
+    PushNotificationService? pushNotificationService,
+    ConsentService? consentService,
+    double? Function(String studentId, String coachId)? distanceLookup,
   }) : this._internal(
-         preferences: preferences ?? InMemoryAppPreferences(),
+         preferences: preferences,
+         coachRepositoryOverride: coachRepository,
+         studentProfileRepositoryOverride: studentProfileRepository,
          chatRepositoryOverride: chatRepository,
          coachProfileRepositoryOverride: coachProfileRepository,
          coachAnalyticsRepositoryOverride: coachAnalyticsRepository,
@@ -78,6 +88,50 @@ class AppDependencies {
          planRepositoryOverride: planRepository,
          reviewRepositoryOverride: reviewRepository,
          quickReplyRepositoryOverride: quickReplyRepository,
+         mediaStorageOverride: mediaStorage,
+         moderationServiceOverride: moderationService,
+         analyticsServiceOverride: analyticsService,
+         pushNotificationServiceOverride: pushNotificationService,
+         consentServiceOverride: consentService,
+         distanceLookupOverride: distanceLookup,
+       );
+
+  /// Crea una instancia aislada para tests con mocks frescos, preferencias
+  /// en memoria y puertos sobreescribibles para simular estados de carga/vacío/error.
+  AppDependencies.forTesting({
+    AppPreferences? preferences,
+    CoachRepository? coachRepository,
+    StudentProfileRepository? studentProfileRepository,
+    ChatRepository? chatRepository,
+    CoachProfileRepository? coachProfileRepository,
+    CoachAnalyticsRepository? coachAnalyticsRepository,
+    ContactRequestRepository? contactRequestRepository,
+    PlanRepository? planRepository,
+    ReviewRepository? reviewRepository,
+    QuickReplyRepository? quickReplyRepository,
+    MediaStorage? mediaStorage,
+    ModerationService? moderationService,
+    AnalyticsService? analyticsService,
+    PushNotificationService? pushNotificationService,
+    ConsentService? consentService,
+    double? Function(String studentId, String coachId)? distanceLookup,
+  }) : this._internal(
+         preferences: preferences ?? InMemoryAppPreferences(),
+         coachRepositoryOverride: coachRepository,
+         studentProfileRepositoryOverride: studentProfileRepository,
+         chatRepositoryOverride: chatRepository,
+         coachProfileRepositoryOverride: coachProfileRepository,
+         coachAnalyticsRepositoryOverride: coachAnalyticsRepository,
+         contactRequestRepositoryOverride: contactRequestRepository,
+         planRepositoryOverride: planRepository,
+         reviewRepositoryOverride: reviewRepository,
+         quickReplyRepositoryOverride: quickReplyRepository,
+         mediaStorageOverride: mediaStorage,
+         moderationServiceOverride: moderationService,
+         analyticsServiceOverride: analyticsService,
+         pushNotificationServiceOverride: pushNotificationService,
+         consentServiceOverride: consentService,
+         distanceLookupOverride: distanceLookup,
        );
 
   // Repositorios (puertos)
@@ -217,6 +271,8 @@ class AppDependencies {
 
   AppDependencies._internal({
     AppPreferences? preferences,
+    CoachRepository? coachRepositoryOverride,
+    StudentProfileRepository? studentProfileRepositoryOverride,
     ChatRepository? chatRepositoryOverride,
     CoachProfileRepository? coachProfileRepositoryOverride,
     CoachAnalyticsRepository? coachAnalyticsRepositoryOverride,
@@ -224,9 +280,17 @@ class AppDependencies {
     PlanRepository? planRepositoryOverride,
     ReviewRepository? reviewRepositoryOverride,
     QuickReplyRepository? quickReplyRepositoryOverride,
+    MediaStorage? mediaStorageOverride,
+    ModerationService? moderationServiceOverride,
+    AnalyticsService? analyticsServiceOverride,
+    PushNotificationService? pushNotificationServiceOverride,
+    ConsentService? consentServiceOverride,
+    double? Function(String studentId, String coachId)? distanceLookupOverride,
   }) {
     _preferences = preferences;
     // Los mocks comparten estado entre sí para imitar los triggers de la base.
+    // Pendiente de Supabase (I17): al introducir adaptadores remotos, reemplazar
+    // este bloque creando un conjunto coherente de adaptadores Supabase.
     final chat = MockChatRepository();
     final notifications = MockNotificationRepository();
     final reviews = MockReviewRepository(chat, notifications);
@@ -241,18 +305,14 @@ class AppDependencies {
     final quickReplies = MockQuickReplyRepository();
     final ads = MockAdRepository();
     final studentProfiles = MockStudentProfileRepository();
-    chat.attachRepositories(coaches: coaches, studentProfiles: studentProfiles);
     final coachProfiles = MockCoachProfileRepository(coaches);
     final swipes = MockSwipeRepository(
       coaches: coaches,
       favorites: favorites,
       contactRequests: contacts,
     );
-    final coachAnalytics = MockCoachAnalyticsRepository(
-      contactRequests: contacts,
-    );
 
-    coachRepository = coaches;
+    coachRepository = coachRepositoryOverride ?? coaches;
     favoriteRepository = favorites;
     chatRepository = chatRepositoryOverride ?? chat;
     contactRequestRepository = contactRequestRepositoryOverride ?? contacts;
@@ -262,22 +322,27 @@ class AppDependencies {
     notificationRepository = notifications;
     adRepository = ads;
     swipeRepository = swipes;
-    studentProfileRepository = studentProfiles;
+    studentProfileRepository =
+        studentProfileRepositoryOverride ?? studentProfiles;
     coachProfileRepository = coachProfileRepositoryOverride ?? coachProfiles;
     coachAnalyticsRepository =
-        coachAnalyticsRepositoryOverride ?? coachAnalytics;
+        coachAnalyticsRepositoryOverride ??
+        MockCoachAnalyticsRepository(
+          contactRequests: contactRequestRepository,
+        );
 
     adFeedInserter = const AdFeedInserter();
-    analyticsService = MockAnalyticsService();
-    mediaStorage = MockMediaStorage();
-    final moderation = MockModerationService()
+    analyticsService = analyticsServiceOverride ?? MockAnalyticsService();
+    mediaStorage = mediaStorageOverride ?? MockMediaStorage();
+    final defaultModeration = MockModerationService()
       ..attachValidators(
         messageExists: chat.hasMessage,
         conversationExists: chat.hasConversation,
       );
-    moderationService = moderation;
-    pushNotificationService = MockPushNotificationService();
-    consentService = MockConsentService();
+    moderationService = moderationServiceOverride ?? defaultModeration;
+    pushNotificationService =
+        pushNotificationServiceOverride ?? MockPushNotificationService();
+    consentService = consentServiceOverride ?? MockConsentService();
     chat.attachRepositories(
       coaches: coaches,
       studentProfiles: studentProfiles,
@@ -344,7 +409,9 @@ class AppDependencies {
       coaches: coachRepository,
       studentProfiles: studentProfileRepository,
       moderation: moderationService,
-      distanceLookup: (studentId, _) => kMockStudentDistancesKm[studentId],
+      distanceLookup:
+          distanceLookupOverride ??
+          (studentId, _) => kMockStudentDistancesKm[studentId],
     );
 
     getConversations = GetConversations(chatRepository);
