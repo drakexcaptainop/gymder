@@ -42,6 +42,7 @@ class ChatController extends ChangeNotifier {
   final IsBlockedBetween? _isBlockedBetween;
   final Stream<void>? _onBlocksChanged;
   final AppPreferences _preferences;
+  final Duration initialLoadTimeout;
 
   ChatController({
     required this.conversationId,
@@ -72,6 +73,7 @@ class ChatController extends ChangeNotifier {
     IsBlockedBetween? isBlockedBetween,
     Stream<void>? onBlocksChanged,
     required AppPreferences preferences,
+    this.initialLoadTimeout = const Duration(seconds: 15),
   }) : _coachId = coachId,
        _getCoachIdForProfile = getCoachIdForProfile,
        _explicitPlanId = inquiredPlanId,
@@ -100,6 +102,7 @@ class ChatController extends ChangeNotifier {
 
   StreamSubscription<List<ChatMessage>>? _subscription;
   StreamSubscription<void>? _blocksSubscription;
+  int _initGeneration = 0;
   bool _disposed = false;
 
   bool _isLoading = true;
@@ -117,6 +120,7 @@ class ChatController extends ChangeNotifier {
   String? _failedTextDraft;
   PickedMediaFile? _failedImageDraft;
   List<QuickReplyTemplate> _quickReplies = const [];
+  String? _quickRepliesError;
   bool _blockedByMe = false;
   bool _blockedByOther = false;
 
@@ -152,6 +156,7 @@ class ChatController extends ChangeNotifier {
       _sendError != null &&
       (_failedTextDraft != null || _failedImageDraft != null);
   List<QuickReplyTemplate> get quickReplies => _quickReplies;
+  String? get quickRepliesError => _quickRepliesError;
 
   String? get inquiredPlanTitle {
     final explicit = _explicitPlanTitle?.trim();
@@ -159,9 +164,19 @@ class ChatController extends ChangeNotifier {
     return _conversation?.inquiredPlanTitle;
   }
 
+  bool _isCurrentInit(int gen) => !_disposed && gen == _initGeneration;
+
   Future<void> init() async {
+    final gen = ++_initGeneration;
+    await _subscription?.cancel();
+    _subscription = null;
+    await _blocksSubscription?.cancel();
+    _blocksSubscription = null;
+    if (!_isCurrentInit(gen)) return;
+
     _isLoading = true;
     _errorMessage = null;
+    _canSend = false;
     _safeNotify();
 
     try {
@@ -169,21 +184,25 @@ class ChatController extends ChangeNotifier {
         PrefKeys.chatSafetyNoticeSeen,
         defaultValue: false,
       );
+      if (!_isCurrentInit(gen)) return;
       _showSafetyNotice = !noticeSeen;
 
       final conv = await _getConversation(
         conversationId,
         readerId: currentProfileId,
       );
+      if (!_isCurrentInit(gen)) return;
       _conversation = conv;
 
       if (role == UserRole.coach &&
           (_coachId == null || _coachId!.isEmpty) &&
           _getCoachIdForProfile != null) {
         _coachId = await _getCoachIdForProfile(currentProfileId);
+        if (!_isCurrentInit(gen)) return;
       }
 
       final summaries = await _getSummaries(currentProfileId);
+      if (!_isCurrentInit(gen)) return;
       ConversationSummary? matchingSummary;
       for (final s in summaries) {
         if (s.conversationId == conversationId) {
@@ -204,8 +223,6 @@ class ChatController extends ChangeNotifier {
             _coachId != null &&
             conv.coachId == _coachId;
         if (!isCoachOwner) {
-          await _subscription?.cancel();
-          _subscription = null;
           _messages = const [];
           _canSend = false;
           _isLoading = false;
@@ -220,18 +237,20 @@ class ChatController extends ChangeNotifier {
         var openMessages = false;
         if (coachId != null) {
           final coach = await _getCoachDetail(coachId!);
+          if (!_isCurrentInit(gen)) return;
           if (coach != null) {
-            openMessages = coach.openMessages && coach.isAvailable && !coach.isPaused;
+            openMessages =
+                coach.openMessages && coach.isAvailable && !coach.isPaused;
             _otherProfileId ??= coach.profileId;
             _otherDisplayName ??= coach.name;
             _otherAvatarPath ??= coach.coverPhoto;
           }
         }
         await _refreshBlockStatus();
-        await _blocksSubscription?.cancel();
+        if (!_isCurrentInit(gen)) return;
         if (_onBlocksChanged != null) {
           _blocksSubscription = _onBlocksChanged.listen((_) {
-            if (!_disposed) unawaited(_refreshBlockStatus());
+            if (_isCurrentInit(gen)) unawaited(_refreshBlockStatus());
           });
         }
         _canSend = openMessages;
@@ -242,35 +261,44 @@ class ChatController extends ChangeNotifier {
         _isLoading = false;
         _safeNotify();
         return;
-      } else {
-        _canSend = true;
-        _disabledReason = null;
       }
 
+      _disabledReason = null;
+
       await _refreshBlockStatus();
-      await _blocksSubscription?.cancel();
+      if (!_isCurrentInit(gen)) return;
       if (_onBlocksChanged != null) {
         _blocksSubscription = _onBlocksChanged.listen((_) {
-          if (!_disposed) unawaited(_refreshBlockStatus());
+          if (_isCurrentInit(gen)) unawaited(_refreshBlockStatus());
         });
       }
 
+      // Aislar fallo de carga de plantillas para no impedir leer el historial.
       if (role == UserRole.coach &&
           coachId != null &&
           _getQuickReplies != null) {
-        _quickReplies = await _getQuickReplies(coachId!);
+        try {
+          _quickReplies = await _getQuickReplies(coachId!);
+          _quickRepliesError = null;
+        } catch (_) {
+          _quickRepliesError = 'No pudimos cargar tus plantillas rápidas.';
+        }
+        if (!_isCurrentInit(gen)) return;
       }
 
       await _markReadSafely();
+      if (!_isCurrentInit(gen)) return;
 
-      await _subscription?.cancel();
       final firstEmission = Completer<void>();
       _subscription = _watchMessages(
         conversationId,
         readerId: currentProfileId,
       ).listen(
         (list) {
+          if (!_isCurrentInit(gen)) return;
           _messages = list;
+          _errorMessage = null;
+          _canSend = true;
           _isLoading = false;
           if (!firstEmission.isCompleted) firstEmission.complete();
           _safeNotify();
@@ -279,6 +307,7 @@ class ChatController extends ChangeNotifier {
           }
         },
         onError: (Object error, StackTrace _) {
+          if (!_isCurrentInit(gen)) return;
           _isLoading = false;
           _canSend = false;
           _messages = const [];
@@ -288,15 +317,40 @@ class ChatController extends ChangeNotifier {
           if (!firstEmission.isCompleted) firstEmission.complete();
           _safeNotify();
         },
+        onDone: () {
+          if (!_isCurrentInit(gen)) return;
+          if (!firstEmission.isCompleted) {
+            _isLoading = false;
+            _canSend = false;
+            _errorMessage =
+                'La conexión del chat se cerró antes de cargar los mensajes. Intenta de nuevo.';
+            firstEmission.complete();
+            _safeNotify();
+          }
+        },
       );
-      await firstEmission.future;
+
+      try {
+        await firstEmission.future.timeout(initialLoadTimeout);
+      } on TimeoutException {
+        if (!_isCurrentInit(gen)) return;
+        await _subscription?.cancel();
+        _subscription = null;
+        _isLoading = false;
+        _canSend = false;
+        _errorMessage =
+            'La conexión del chat tardó demasiado. Intenta de nuevo.';
+        _safeNotify();
+      }
     } on StateError {
+      if (!_isCurrentInit(gen)) return;
       _isLoading = false;
       _canSend = false;
       _messages = const [];
       _errorMessage = 'No tienes permiso para acceder a esta conversación.';
       _safeNotify();
     } catch (_) {
+      if (!_isCurrentInit(gen)) return;
       _isLoading = false;
       _canSend = false;
       _errorMessage = 'No pudimos abrir esta conversación. Intenta de nuevo.';
@@ -532,6 +586,7 @@ class ChatController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _initGeneration++;
     _disposed = true;
     unawaited(_subscription?.cancel());
     unawaited(_blocksSubscription?.cancel());
