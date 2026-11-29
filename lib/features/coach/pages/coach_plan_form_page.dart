@@ -51,9 +51,19 @@ class _CoachPlanFormPageState extends State<CoachPlanFormPage> {
   bool _isSubmitting = false;
   String? _titleError;
   String? _priceError;
+  String? _includesError;
   String? _formError;
 
   bool get _isEditing => widget.existingPlan != null;
+  int get _existingIncludesCount =>
+      widget.existingPlan?.includes
+          .map((e) => e.trim())
+          .where((e) => e.isNotEmpty)
+          .length ??
+      0;
+  int get _minRequiredIncludes =>
+      !_isEditing ? 3 : (_existingIncludesCount < 3 ? _existingIncludesCount : 3);
+  bool get _canToggleActive => _isActive || widget.canActivateNewPlan;
 
   @override
   void initState() {
@@ -73,7 +83,11 @@ class _CoachPlanFormPageState extends State<CoachPlanFormPage> {
     _cancelCtrl = TextEditingController(text: p?.cancellationPolicy ?? '');
     final includes = p?.includes ?? const [];
     _includeCtrls = includes.isEmpty
-        ? [TextEditingController(), TextEditingController()]
+        ? [
+            TextEditingController(),
+            TextEditingController(),
+            TextEditingController(),
+          ]
         : [for (final item in includes) TextEditingController(text: item)];
     _billingPeriod = p?.billingPeriod ?? PlanBillingPeriod.monthly;
     _modality = p?.modality ?? CoachModality.inPerson;
@@ -152,14 +166,29 @@ class _CoachPlanFormPageState extends State<CoachPlanFormPage> {
   Future<void> _save() async {
     final title = _titleCtrl.text.trim();
     final price = double.tryParse(_priceCtrl.text.trim());
+    final nonEmptyIncludes = _includeCtrls
+        .map((c) => c.text.trim())
+        .where((s) => s.isNotEmpty)
+        .toList();
+    String? includesError;
+    if (nonEmptyIncludes.length < _minRequiredIncludes) {
+      includesError = _minRequiredIncludes == 3
+          ? 'Agrega al menos 3 ítems en "Qué incluye".'
+          : 'Conserva al menos $_minRequiredIncludes ítems o agrega hasta 6.';
+    } else if (nonEmptyIncludes.length > 6) {
+      includesError = 'Puedes incluir un máximo de 6 ítems.';
+    }
     setState(() {
       _titleError = title.isEmpty ? 'El plan necesita un nombre' : null;
       _priceError = (price == null || price < 0)
           ? 'Ingresa un precio válido'
           : null;
+      _includesError = includesError;
       _formError = null;
     });
-    if (_titleError != null || _priceError != null) return;
+    if (_titleError != null || _priceError != null || _includesError != null) {
+      return;
+    }
 
     setState(() => _isSubmitting = true);
     final err = await widget.onSave(_buildDraftPlan(), isNew: !_isEditing);
@@ -315,6 +344,11 @@ class _CoachPlanFormPageState extends State<CoachPlanFormPage> {
                     child: TextField(
                       controller: _includeCtrls[i],
                       enabled: !_isSubmitting,
+                      onChanged: (_) {
+                        if (_includesError != null) {
+                          setState(() => _includesError = null);
+                        }
+                      },
                       decoration: const InputDecoration(
                         hintText: 'Ej. Seguimiento por chat',
                       ),
@@ -344,6 +378,21 @@ class _CoachPlanFormPageState extends State<CoachPlanFormPage> {
                 setState(() => _includeCtrls.add(TextEditingController()));
               },
             ),
+            if (_includesError != null) ...[
+              const SizedBox(height: AppSpacing.xs),
+              Text(
+                _includesError!,
+                style: AppTypography.secondary.copyWith(
+                  color: AppColors.errorText,
+                ),
+              ),
+            ] else if (_isEditing && _existingIncludesCount < 3) ...[
+              const SizedBox(height: AppSpacing.xs),
+              const Text(
+                'Plan anterior al mínimo actual: puedes guardarlo así o completar entre 3 y 6 ítems.',
+                style: AppTypography.secondary,
+              ),
+            ],
             const SizedBox(height: AppSpacing.lg),
             AppTextField(
               label: 'A quién va dirigido',
@@ -383,9 +432,11 @@ class _CoachPlanFormPageState extends State<CoachPlanFormPage> {
                   const Divider(height: 12, color: AppColors.lightGray),
                   CoachToggleRow(
                     title: 'Plan activo',
-                    subtitle: 'Máximo 5 planes activos al mismo tiempo',
+                    subtitle: _canToggleActive
+                        ? 'Máximo 5 planes activos al mismo tiempo'
+                        : 'Llegaste al máximo de 5 planes activos. Desactiva otro para activar este.',
                     value: _isActive,
-                    enabled: !_isSubmitting,
+                    enabled: !_isSubmitting && _canToggleActive,
                     onChanged: (v) => setState(() => _isActive = v),
                   ),
                 ],
