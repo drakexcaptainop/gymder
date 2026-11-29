@@ -177,8 +177,29 @@ class MockAuthRepository implements AuthRepository {
 
   Future<void> _signInSocial(String email) async {
     await _wait();
-    _deletedDemoEmails.remove(email);
-    await _setUser(_demoUser(email));
+    await _openSocialSession(email);
+  }
+
+  Future<void> _openSocialSession(String providerEmail) async {
+    final existing = _accounts.values
+        .where((account) => account.providerEmail == providerEmail)
+        .firstOrNull;
+    if (existing != null) {
+      await _setUser(existing.user);
+      return;
+    }
+    if (_accounts.containsKey(providerEmail)) {
+      throw const AuthFailure(AuthFailureCode.correoEnUso);
+    }
+    final user = _demoUser(providerEmail).withCredentials(hasPassword: false);
+    _accounts[providerEmail] = _MockAccount(
+      user,
+      null,
+      verified: true,
+      providerEmail: providerEmail,
+    );
+    _deletedDemoEmails.remove(providerEmail);
+    await _setUser(user);
   }
 
   @override
@@ -213,7 +234,7 @@ class MockAuthRepository implements AuthRepository {
       'mock-apple' => 'jorge.apple@correo.com',
       _ => throw _invalidCode,
     };
-    await _setUser(_demoUser(email));
+    await _openSocialSession(email);
     return AuthCallbackResult.signedIn;
   }
 
@@ -223,12 +244,7 @@ class MockAuthRepository implements AuthRepository {
     final account = _accounts[_recoveryEmail];
     if (account == null || password.length < 8) throw _invalidCredentials;
     _recoveryEmail = null;
-    _accounts[account.user.email] = _MockAccount.withPassword(
-      account.user,
-      password,
-      verified: true,
-    );
-    await _setUser(account.user);
+    await _setPassword(account.user, password);
   }
 
   @override
@@ -237,7 +253,6 @@ class MockAuthRepository implements AuthRepository {
     String? currentPassword,
   }) async {
     await _wait();
-    if (currentPassword == null) throw _invalidCredentials;
     final user = _reauthenticate(currentPassword);
     final normalized = _normalize(email);
     if (!_emailPattern.hasMatch(normalized)) throw _invalidCredentials;
@@ -246,14 +261,12 @@ class MockAuthRepository implements AuthRepository {
       throw const AuthFailure(AuthFailureCode.correoEnUso);
     }
     final updated = user.withEmail(normalized);
-    _accounts.remove(user.email);
+    final previous = _accounts.remove(user.email);
     _deletedDemoEmails.add(user.email);
     _deletedDemoEmails.remove(normalized);
-    _accounts[normalized] = _MockAccount.withPassword(
-      updated,
-      currentPassword,
-      verified: true,
-    );
+    _accounts[normalized] = previous == null
+        ? _MockAccount.withPassword(updated, currentPassword!, verified: true)
+        : (previous..user = updated);
     await _setUser(updated);
   }
 
@@ -265,23 +278,32 @@ class MockAuthRepository implements AuthRepository {
     await _wait();
     final user = _reauthenticate(currentPassword);
     if (password.length < 8) throw _invalidCredentials;
+    await _setPassword(user, password);
+  }
+
+  Future<void> _setPassword(AppUser user, String password) {
+    final updated = user.withCredentials(hasPassword: true);
     _accounts[user.email] = _MockAccount.withPassword(
-      user,
+      updated,
       password,
       verified: true,
+      providerEmail: _accounts[user.email]?.providerEmail,
     );
-    await _persist();
+    return _setUser(updated);
   }
 
   AppUser _reauthenticate(String? password) {
     final user = _user;
-    if (user == null ||
-        password == null ||
-        password.isEmpty ||
-        password == 'error') {
+    if (user == null) throw _invalidCredentials;
+    final account = _accounts[user.email];
+    if (!user.hasPassword &&
+        account?.providerEmail != null &&
+        password == null) {
+      return user;
+    }
+    if (password == null || password.isEmpty || password == 'error') {
       throw _invalidCredentials;
     }
-    final account = _accounts[user.email];
     if (account != null
         ? !account.matches(password)
         : user.id.startsWith('local-')) {
@@ -348,8 +370,9 @@ class MockAuthRepository implements AuthRepository {
             user.email,
             _MockAccount(
               user,
-              entry['hash'] as String,
+              entry['hash'] as String?,
               verified: entry['verified'] as bool,
+              providerEmail: entry['providerEmail'] as String?,
             ),
           );
         }).toList();
@@ -377,6 +400,7 @@ class MockAuthRepository implements AuthRepository {
     city: data['city'] as String?,
     adFree: data['adFree'] as bool,
     onboardingCompleted: data['onboardingCompleted'] as bool,
+    hasPassword: data['hasPassword'] as bool? ?? true,
     createdAt: DateTime.parse(data['createdAt'] as String),
   );
 
@@ -395,6 +419,7 @@ class MockAuthRepository implements AuthRepository {
     'city': user.city,
     'adFree': user.adFree,
     'onboardingCompleted': user.onboardingCompleted,
+    'hasPassword': user.hasPassword,
     'createdAt': user.createdAt.toIso8601String(),
   };
 
@@ -413,6 +438,7 @@ class MockAuthRepository implements AuthRepository {
                   'user': _encodeUser(account.user),
                   'hash': account.passwordHash,
                   'verified': account.verified,
+                  'providerEmail': account.providerEmail,
                 },
             ],
             'deleted': _deletedDemoEmails.toList(),
@@ -439,15 +465,27 @@ class MockAuthRepository implements AuthRepository {
 }
 
 class _MockAccount {
-  _MockAccount(this.user, this.passwordHash, {this.verified = false});
+  _MockAccount(
+    this.user,
+    this.passwordHash, {
+    this.verified = false,
+    this.providerEmail,
+  });
   _MockAccount.withPassword(
     AppUser user,
     String password, {
     bool verified = false,
-  }) : this(user, _hash(user, password), verified: verified);
+    String? providerEmail,
+  }) : this(
+         user,
+         _hash(user, password),
+         verified: verified,
+         providerEmail: providerEmail,
+       );
 
   AppUser user;
-  final String passwordHash;
+  final String? passwordHash;
+  final String? providerEmail;
   bool verified;
 
   bool matches(String password) => passwordHash == _hash(user, password);

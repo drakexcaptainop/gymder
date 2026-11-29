@@ -526,6 +526,7 @@ class _ProfileView extends StatelessWidget {
                             builder: (_) => _CredentialSheet(
                               auth: controller.auth,
                               email: user.email,
+                              hasPassword: user.hasPassword,
                             ),
                           ),
                   ),
@@ -629,9 +630,14 @@ class _PreferenceLine extends StatelessWidget {
 }
 
 class _CredentialSheet extends StatefulWidget {
-  const _CredentialSheet({required this.auth, required this.email});
+  const _CredentialSheet({
+    required this.auth,
+    required this.email,
+    required this.hasPassword,
+  });
   final AuthRepository auth;
   final String email;
+  final bool hasPassword;
 
   @override
   State<_CredentialSheet> createState() => _CredentialSheetState();
@@ -660,20 +666,23 @@ class _CredentialSheetState extends State<_CredentialSheet> {
           : _value.text.length < 8
           ? 'Usa al menos 8 caracteres'
           : null;
-      if (_password.text.isEmpty) _error = 'Escribe tu contraseña actual.';
+      if (widget.hasPassword && _password.text.isEmpty) {
+        _error = 'Escribe tu contraseña actual.';
+      }
     });
     if (_error != null || _valueError != null) return;
     setState(() => _saving = true);
     try {
+      final currentPassword = widget.hasPassword ? _password.text : null;
       if (_email) {
         await widget.auth.changeEmail(
           email: _value.text,
-          currentPassword: _password.text,
+          currentPassword: currentPassword,
         );
       } else {
         await widget.auth.changePassword(
           password: _value.text,
-          currentPassword: _password.text,
+          currentPassword: currentPassword,
         );
       }
       if (!mounted) return;
@@ -730,13 +739,15 @@ class _CredentialSheetState extends State<_CredentialSheet> {
         enabled: !_saving,
         keyboardType: _email ? TextInputType.emailAddress : null,
       ),
-      const SizedBox(height: 12),
-      AppTextField(
-        label: 'Contraseña actual',
-        controller: _password,
-        isPassword: true,
-        enabled: !_saving,
-      ),
+      if (widget.hasPassword) ...[
+        const SizedBox(height: 12),
+        AppTextField(
+          label: 'Contraseña actual',
+          controller: _password,
+          isPassword: true,
+          enabled: !_saving,
+        ),
+      ],
       if (_error case final error?)
         Text(
           error,

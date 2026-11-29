@@ -35,6 +35,36 @@ void main() {
   );
 
   test(
+    'una cuenta social puede cambiar el correo y crear su primera contraseña',
+    () async {
+      final storage = _TestPreferences();
+      final first = MockAuthRepository(
+        latency: Duration.zero,
+        preferences: storage,
+      );
+      addTearDown(first.dispose);
+      await first.signInWithGoogle();
+      expect((await first.currentUser)?.hasPassword, isFalse);
+      const email = 'vinculado@example.org';
+      const password = 'PrimeraClave123!';
+      await first.changeEmail(email: email);
+      await first.changePassword(password: password);
+      expect((await first.currentUser)?.hasPassword, isTrue);
+      final restored = MockAuthRepository(
+        latency: Duration.zero,
+        preferences: storage,
+      );
+      addTearDown(restored.dispose);
+      await restored.signOut();
+      await restored.signInWithGoogle();
+      expect((await restored.currentUser)?.email, email);
+      await restored.signOut();
+      await restored.signInWithEmail(email: email, password: password);
+      expect((await restored.currentUser)?.email, email);
+    },
+  );
+
+  test(
     'reanuda un registro pendiente tras reiniciar con los mismos datos',
     () async {
       final storage = _TestPreferences();

@@ -13,6 +13,7 @@ class AppUser {
     this.city,
     this.adFree = false,
     this.onboardingCompleted = false,
+    this.hasPassword = true,
   });
 
   final String id;
@@ -23,18 +24,22 @@ class AppUser {
   final String? city;
   final bool adFree;
   final bool onboardingCompleted;
+  final bool hasPassword;
   final DateTime createdAt;
 
-  AppUser withEmail(String value) => AppUser(
+  AppUser withEmail(String value) => withCredentials(email: value);
+
+  AppUser withCredentials({String? email, bool? hasPassword}) => AppUser(
     id: id,
     role: role,
     name: name,
-    email: value,
+    email: email ?? this.email,
     createdAt: createdAt,
     photoUrl: photoUrl,
     city: city,
     adFree: adFree,
     onboardingCompleted: onboardingCompleted,
+    hasPassword: hasPassword ?? this.hasPassword,
   );
 
   /// Actualiza el estado de incorporación conservando la identidad.
@@ -47,6 +52,7 @@ class AppUser {
     city: city,
     adFree: adFree,
     onboardingCompleted: true,
+    hasPassword: hasPassword,
     createdAt: createdAt,
   );
 }
