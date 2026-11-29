@@ -22,8 +22,10 @@ class ChatController extends ChangeNotifier {
   final String currentProfileId;
   String? _coachId;
   final GetCoachIdForProfile? _getCoachIdForProfile;
+  final String? _explicitPlanId;
   final String? _explicitPlanTitle;
   final GetConversation _getConversation;
+  final OpenDirectConversation? _openDirectConversation;
   final GetConversationSummaries _getSummaries;
   final GetCoachDetail _getCoachDetail;
   final WatchChatMessages _watchMessages;
@@ -47,11 +49,13 @@ class ChatController extends ChangeNotifier {
     required this.currentProfileId,
     String? coachId,
     GetCoachIdForProfile? getCoachIdForProfile,
+    String? inquiredPlanId,
     String? inquiredPlanTitle,
     String? initialOtherDisplayName,
     String? initialOtherAvatarPath,
     String? initialOtherProfileId,
     required GetConversation getConversation,
+    OpenDirectConversation? openDirectConversation,
     required GetConversationSummaries getSummaries,
     required GetCoachDetail getCoachDetail,
     required WatchChatMessages watchMessages,
@@ -70,11 +74,13 @@ class ChatController extends ChangeNotifier {
     required AppPreferences preferences,
   }) : _coachId = coachId,
        _getCoachIdForProfile = getCoachIdForProfile,
+       _explicitPlanId = inquiredPlanId,
        _explicitPlanTitle = inquiredPlanTitle,
        _otherDisplayName = initialOtherDisplayName,
        _otherAvatarPath = initialOtherAvatarPath,
        _otherProfileId = initialOtherProfileId,
        _getConversation = getConversation,
+       _openDirectConversation = openDirectConversation,
        _getSummaries = getSummaries,
        _getCoachDetail = getCoachDetail,
        _watchMessages = watchMessages,
@@ -214,7 +220,19 @@ class ChatController extends ChangeNotifier {
         var openMessages = false;
         if (coachId != null) {
           final coach = await _getCoachDetail(coachId!);
-          openMessages = coach?.openMessages ?? false;
+          if (coach != null) {
+            openMessages = coach.openMessages && coach.isAvailable && !coach.isPaused;
+            _otherProfileId ??= coach.profileId;
+            _otherDisplayName ??= coach.name;
+            _otherAvatarPath ??= coach.coverPhoto;
+          }
+        }
+        await _refreshBlockStatus();
+        await _blocksSubscription?.cancel();
+        if (_onBlocksChanged != null) {
+          _blocksSubscription = _onBlocksChanged.listen((_) {
+            if (!_disposed) unawaited(_refreshBlockStatus());
+          });
         }
         _canSend = openMessages;
         _disabledReason = openMessages
@@ -289,7 +307,7 @@ class ChatController extends ChangeNotifier {
   Future<void> _markReadSafely() async {
     try {
       await _markMessagesRead(
-        conversationId: conversationId,
+        conversationId: _activeConversationId,
         readerId: currentProfileId,
       );
     } catch (_) {
@@ -301,6 +319,34 @@ class ChatController extends ChangeNotifier {
     _showSafetyNotice = false;
     _safeNotify();
     await _preferences.setBool(PrefKeys.chatSafetyNoticeSeen, true);
+  }
+
+  String get _activeConversationId => _conversation?.id ?? conversationId;
+
+  Future<String> _ensureDirectConversationIfNeeded() async {
+    if (_conversation != null) return _conversation!.id;
+    if (role == UserRole.student &&
+        _coachId != null &&
+        _openDirectConversation != null) {
+      final opened = await _openDirectConversation(
+        studentId: currentProfileId,
+        coachId: _coachId!,
+        inquiredPlanId: _explicitPlanId,
+        inquiredPlanTitle: _explicitPlanTitle,
+      );
+      _conversation = opened;
+      await _subscription?.cancel();
+      _subscription = _watchMessages(
+        opened.id,
+        readerId: currentProfileId,
+      ).listen((list) {
+        _messages = list;
+        _errorMessage = null;
+        _safeNotify();
+      });
+      return opened.id;
+    }
+    return conversationId;
   }
 
   Future<bool> sendText(String rawText) async {
@@ -319,8 +365,9 @@ class ChatController extends ChangeNotifier {
     _safeNotify();
 
     try {
+      final targetConvId = await _ensureDirectConversationIfNeeded();
       final result = await _sendChatMessage(
-        conversationId: conversationId,
+        conversationId: targetConvId,
         senderId: currentProfileId,
         text: trimmed,
       );
@@ -349,8 +396,9 @@ class ChatController extends ChangeNotifier {
     _safeNotify();
 
     try {
+      final targetConvId = await _ensureDirectConversationIfNeeded();
       await _sendChatImageMessage(
-        conversationId: conversationId,
+        conversationId: targetConvId,
         senderId: currentProfileId,
         fileName: file.fileName,
         bytes: file.bytes,

@@ -18,6 +18,7 @@ class ChatPage extends StatefulWidget {
     super.key,
     required this.conversationId,
     required this.role,
+    this.inquiredPlanId,
     this.inquiredPlanTitle,
     this.initialDraft,
     this.otherDisplayName,
@@ -31,6 +32,7 @@ class ChatPage extends StatefulWidget {
 
   final String conversationId;
   final UserRole role;
+  final String? inquiredPlanId;
   final String? inquiredPlanTitle;
   final String? initialDraft;
   final String? otherDisplayName;
@@ -78,11 +80,13 @@ class _ChatPageState extends State<ChatPage> {
       getCoachIdForProfile: widget.role == UserRole.coach
           ? deps.getCoachIdForProfile
           : null,
+      inquiredPlanId: widget.inquiredPlanId,
       inquiredPlanTitle: widget.inquiredPlanTitle,
       initialOtherDisplayName: widget.otherDisplayName,
       initialOtherAvatarPath: widget.otherAvatarPath,
       initialOtherProfileId: widget.otherProfileId,
       getConversation: deps.getConversation,
+      openDirectConversation: deps.openDirectConversation,
       getSummaries: deps.getConversationSummaries,
       getCoachDetail: deps.getCoachDetail,
       watchMessages: deps.watchChatMessages,

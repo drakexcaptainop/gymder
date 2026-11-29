@@ -38,6 +38,25 @@ class FindConversationBetween {
   );
 }
 
+/// Abre o reutiliza una conversación directa con un coach que admite mensajes abiertos.
+class OpenDirectConversation {
+  final ChatRepository _repository;
+
+  const OpenDirectConversation(this._repository);
+
+  Future<Conversation> call({
+    required String studentId,
+    required String coachId,
+    String? inquiredPlanId,
+    String? inquiredPlanTitle,
+  }) => _repository.openDirectConversation(
+    studentId: studentId,
+    coachId: coachId,
+    inquiredPlanId: inquiredPlanId,
+    inquiredPlanTitle: inquiredPlanTitle,
+  );
+}
+
 /// Bandeja de conversaciones enriquecida para estudiante o coach.
 class GetConversationSummaries {
   final ChatRepository _repository;

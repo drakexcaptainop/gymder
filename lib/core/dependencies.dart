@@ -162,6 +162,7 @@ class AppDependencies {
   late final GetConversations getConversations;
   late final GetConversation getConversation;
   late final FindConversationBetween findConversationBetween;
+  late final OpenDirectConversation openDirectConversation;
   late final GetConversationSummaries getConversationSummaries;
   late final GetChatMessages getChatMessages;
   late final SendChatMessage sendChatMessage;
@@ -344,6 +345,7 @@ class AppDependencies {
     getConversations = GetConversations(chatRepository);
     getConversation = GetConversation(chatRepository);
     findConversationBetween = FindConversationBetween(chatRepository);
+    openDirectConversation = OpenDirectConversation(chatRepository);
     getConversationSummaries = GetConversationSummaries(chatRepository);
     getChatMessages = GetChatMessages(chatRepository);
     sendChatMessage = SendChatMessage(chatRepository);

@@ -38,6 +38,14 @@ class _StubChatRepository implements ChatRepository {
   }) async => null;
 
   @override
+  Future<Conversation> openDirectConversation({
+    required String studentId,
+    required String coachId,
+    String? inquiredPlanId,
+    String? inquiredPlanTitle,
+  }) => Future.error(UnimplementedError());
+
+  @override
   Future<List<Conversation>> getConversations(String studentId) async =>
       const [];
 

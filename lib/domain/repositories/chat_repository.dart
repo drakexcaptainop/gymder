@@ -18,6 +18,16 @@ abstract class ChatRepository {
     required String coachId,
   });
 
+  /// Abre o reutiliza una conversación directa cuando el coach tiene activado
+  /// "Mensajes abiertos" (sin requerir match previo). Valida que el coach esté
+  /// activo con `openMessages == true` y que no exista bloqueo bilateral.
+  Future<Conversation> openDirectConversation({
+    required String studentId,
+    required String coachId,
+    String? inquiredPlanId,
+    String? inquiredPlanTitle,
+  });
+
   /// Resúmenes para la bandeja de chats de un estudiante o coach (profiles.id).
   Future<List<ConversationSummary>> getConversationSummaries(String profileId);
 

@@ -47,15 +47,22 @@ class MockChatRepository implements ChatRepository {
   Conversation openConversation(
     String studentId,
     String coachId, {
+    ConversationOrigin origin = ConversationOrigin.match,
     String? inquiredPlanId,
     String? inquiredPlanTitle,
   }) {
     for (var i = 0; i < _conversations.length; i++) {
       final c = _conversations[i];
       if (c.studentId == studentId && c.coachId == coachId) {
-        if ((inquiredPlanId != null && c.inquiredPlanId == null) ||
-            (inquiredPlanTitle != null && c.inquiredPlanTitle == null)) {
+        final nextOrigin = origin == ConversationOrigin.match
+            ? ConversationOrigin.match
+            : c.origin;
+        final needsPlan =
+            (inquiredPlanId != null && c.inquiredPlanId == null) ||
+            (inquiredPlanTitle != null && c.inquiredPlanTitle == null);
+        if (needsPlan || nextOrigin != c.origin) {
           final updated = c.copyWith(
+            origin: nextOrigin,
             inquiredPlanId: inquiredPlanId,
             inquiredPlanTitle: inquiredPlanTitle,
           );
@@ -69,12 +76,68 @@ class MockChatRepository implements ChatRepository {
       id: 'conv_${DateTime.now().microsecondsSinceEpoch}',
       studentId: studentId,
       coachId: coachId,
+      origin: origin,
       inquiredPlanId: inquiredPlanId,
       inquiredPlanTitle: inquiredPlanTitle,
       createdAt: DateTime.now().toUtc(),
     );
     _conversations.add(conversation);
     return conversation;
+  }
+
+  @override
+  Future<Conversation> openDirectConversation({
+    required String studentId,
+    required String coachId,
+    String? inquiredPlanId,
+    String? inquiredPlanTitle,
+  }) async {
+    await Future.delayed(const Duration(milliseconds: 30));
+    final coach = _findCoach(coachId);
+    if (coach == null || !coach.isAvailable || coach.isPaused) {
+      throw StateError('El coach no existe o no está disponible');
+    }
+    if (studentId == coach.profileId) {
+      throw ArgumentError('No puedes abrir una conversación contigo mismo');
+    }
+    if (_moderation != null) {
+      final blocked = await _moderation!.isBlockedBetween(
+        userA: studentId,
+        userB: coach.profileId,
+      );
+      if (blocked) {
+        throw StateError(
+          'No es posible iniciar conversación porque existe un bloqueo activo',
+        );
+      }
+    }
+    final existing = await findConversationBetween(
+      studentId: studentId,
+      coachId: coachId,
+    );
+    if (existing != null) {
+      return openConversation(
+        studentId,
+        coachId,
+        origin: existing.origin,
+        inquiredPlanId: inquiredPlanId,
+        inquiredPlanTitle: inquiredPlanTitle,
+      );
+    }
+    if (!coach.openMessages) {
+      throw StateError(
+        'Este coach solo acepta mensajes tras aceptar un match',
+      );
+    }
+    final created = openConversation(
+      studentId,
+      coachId,
+      origin: ConversationOrigin.directMessage,
+      inquiredPlanId: inquiredPlanId,
+      inquiredPlanTitle: inquiredPlanTitle,
+    );
+    _changes.add(created.id);
+    return created;
   }
 
   @override
