@@ -5,31 +5,22 @@ import '../../core/theme/app_theme.dart';
 import '../../ui/ui.dart';
 import '../app_routes.dart';
 
-/// Marca cuadrada del prototipo con colores intercambiables para el splash.
+/// Logo de la app con colores intercambiables para el splash.
 class BrandMark extends StatelessWidget {
-  const BrandMark({super.key, this.size = 32, this.inverted = false});
+  const BrandMark({
+    super.key,
+    this.size = 32,
+    this.inverted = false,
+    this.animated = false,
+  });
 
   final double size;
   final bool inverted;
+  final bool animated;
 
   @override
-  Widget build(BuildContext context) => Container(
-    width: size,
-    height: size,
-    alignment: Alignment.center,
-    decoration: BoxDecoration(
-      color: inverted ? AppColors.lime : AppColors.navy,
-      borderRadius: BorderRadius.circular(size * .28),
-    ),
-    child: Container(
-      width: size * .4,
-      height: size * .4,
-      decoration: BoxDecoration(
-        color: inverted ? AppColors.navy : AppColors.lime,
-        borderRadius: BorderRadius.circular(size * .09),
-      ),
-    ),
-  );
+  Widget build(BuildContext context) =>
+      AppLogo(size: size, inverted: inverted, animated: animated);
 }
 
 /// Cabecera y cuerpo desplazable compartidos por las páginas de autenticación.

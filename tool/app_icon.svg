@@ -1,0 +1,8 @@
+<!-- Logo de Its Gymtastic (misma geometría que lib/ui/app_logo.dart). -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <rect width="1024" height="1024" rx="286.7" fill="#0B1F3A"/>
+  <g fill="none" stroke="#B6F23A" stroke-width="119.8" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M685.75 304.94 A270.3 270.3 0 1 0 782.3 512 L542.7 512"/>
+  </g>
+  <circle cx="757" cy="397.8" r="41" fill="#22D3EE"/>
+</svg>

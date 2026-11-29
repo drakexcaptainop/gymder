@@ -39,7 +39,7 @@ class SplashPage extends StatelessWidget {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const BrandMark(size: 72, inverted: true),
+                const BrandMark(size: 72, inverted: true, animated: true),
                 const SizedBox(height: AppSpacing.lg),
                 Text(
                   'Its Gymtastic',
