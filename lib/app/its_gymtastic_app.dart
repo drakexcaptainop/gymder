@@ -8,6 +8,7 @@ import '../core/preferences/app_preferences.dart';
 import '../core/theme/app_theme.dart';
 import '../domain/auth/auth_repository.dart';
 import '../domain/services/consent_service.dart';
+import '../domain/services/push_notification_service.dart';
 import '../features/student/student_support.dart';
 import '../infrastructure/auth/mock_auth_repository.dart';
 import 'app_router.dart';
@@ -22,6 +23,7 @@ class ItsGymtasticApp extends StatelessWidget {
     this.preferences,
     this.dependencies,
     this.trackingTransparency = const IosTrackingTransparency(),
+    this.pushTokenSource,
   }) : assert(preferences == null || dependencies == null);
 
   /// Si se inyecta un puerto, su propietario conserva el ciclo de vida.
@@ -29,6 +31,7 @@ class ItsGymtasticApp extends StatelessWidget {
   final AppPreferences? preferences;
   final AppDependencies? dependencies;
   final TrackingTransparencyService trackingTransparency;
+  final DevicePushTokenSource? pushTokenSource;
 
   @override
   Widget build(BuildContext context) {
@@ -48,6 +51,8 @@ class ItsGymtasticApp extends StatelessWidget {
         Provider<TrackingTransparencyService>.value(
           value: trackingTransparency,
         ),
+        if (pushTokenSource case final source?)
+          Provider<DevicePushTokenSource>.value(value: source),
         if (suppliedAuth != null)
           Provider<AuthRepository>.value(value: suppliedAuth)
         else

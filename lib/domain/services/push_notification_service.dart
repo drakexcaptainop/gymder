@@ -1,6 +1,13 @@
 /// Plataforma del token de notificaciones push.
 enum PushPlatform { ios, android }
 
+typedef DevicePushToken = ({String token, PushPlatform platform});
+
+/// Adaptador del dispositivo que obtiene el token de APNs o FCM.
+abstract interface class DevicePushTokenSource {
+  Future<DevicePushToken?> currentToken();
+}
+
 /// Puerto de registro de tokens push (APNs en iOS / FCM en Android).
 /// Supabase: tabla `device_push_tokens` (UPSERT / DELETE por `user_id`, `token`)
 /// + Edge Function de envío hacia APNs / FCM.

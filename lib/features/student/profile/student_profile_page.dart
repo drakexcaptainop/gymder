@@ -13,10 +13,14 @@ import '../../../core/theme/app_theme.dart';
 import '../../../domain/auth/auth_repository.dart';
 import '../../../domain/models/student_profile.dart';
 import '../../../domain/services/analytics_service.dart';
+import '../../../domain/services/push_notification_service.dart';
 import '../../../ui/busy_indicator.dart';
 import '../../../ui/ui.dart';
+import '../student_actions.dart';
+import '../student_resource.dart';
 import '../student_support.dart';
 import 'student_profile_form.dart';
+import 'student_consent.dart';
 
 class StudentProfilePage extends StatelessWidget {
   const StudentProfilePage({super.key});
@@ -32,6 +36,7 @@ class StudentProfilePage extends StatelessWidget {
         context.read<AppDependencies>(),
         context.read<AppPreferences>(),
         context.read<AuthRepository>(),
+        pushTokens: context.read<DevicePushTokenSource?>(),
       )..load(),
       child: _ProfileView(user: user),
     );
@@ -43,13 +48,15 @@ class StudentSettingsController extends ChangeNotifier {
     this.userId,
     this.dependencies,
     this.preferences,
-    this.auth,
-  );
+    this.auth, {
+    this.pushTokens,
+  });
 
   final String userId;
   final AppDependencies dependencies;
   final AppPreferences preferences;
   final AuthRepository auth;
+  final DevicePushTokenSource? pushTokens;
   StudentProfile? profile;
   bool notifications = true;
   String privacy = 'matches';
@@ -59,11 +66,14 @@ class StudentSettingsController extends ChangeNotifier {
   Object? actionError;
   Future<void> Function()? retry;
   bool _disposed = false;
+  int _loadRevision = 0;
 
   String get _notificationsKey => '${PrefKeys.notificationsEnabled}_$userId';
   String get _privacyKey => '${PrefKeys.messagePrivacy}_$userId';
 
   Future<void> load() async {
+    if (_disposed || busy) return;
+    final revision = ++_loadRevision;
     loading = true;
     error = null;
     _notify();
@@ -73,18 +83,34 @@ class StudentSettingsController extends ChangeNotifier {
         preferences.getBool(_notificationsKey, defaultValue: true),
         preferences.getString(_privacyKey),
       ).wait;
+      if (_disposed || revision != _loadRevision) return;
       profile = loaded.$1;
       notifications = loaded.$2;
       privacy = loaded.$3 ?? 'matches';
     } catch (failure) {
-      error = failure;
+      if (revision == _loadRevision) error = failure;
     } finally {
-      loading = false;
-      _notify();
+      if (revision == _loadRevision) {
+        loading = false;
+        _notify();
+      }
     }
   }
 
   Future<void> setNotifications(bool enabled) => _run(() async {
+    final service = dependencies.pushNotificationService;
+    if (enabled) {
+      final current = await pushTokens?.currentToken();
+      if (current != null) {
+        await service.registerToken(
+          userId: userId,
+          token: current.token,
+          platform: current.platform,
+        );
+      }
+    } else {
+      await _revokePush();
+    }
     await preferences.setBool(_notificationsKey, enabled);
     notifications = enabled;
   }, () => setNotifications(enabled));
@@ -94,10 +120,33 @@ class StudentSettingsController extends ChangeNotifier {
     privacy = value;
   }, () => setPrivacy(value));
 
-  Future<void> signOut() => _run(auth.signOut, signOut);
+  Future<void> _revokePush() async {
+    final service = dependencies.pushNotificationService;
+    final token = await service.getRegisteredToken(userId);
+    if (token != null) {
+      await service.unregisterToken(userId: userId, token: token);
+    }
+  }
+
+  Future<void> signOut() => _run(() async {
+    await _revokePush();
+    await auth.signOut();
+  }, signOut);
 
   Future<void> deleteAccount() => _run(() async {
+    final requests = await dependencies.getMyContactRequests(userId);
+    await _revokePush();
     await auth.deleteAccount();
+    await Future.wait([
+      for (final key in [
+        _notificationsKey,
+        _privacyKey,
+        studentConsentKey(userId),
+        studentConsentKey(userId, 'demo-1'),
+        for (final request in requests) pendingPlanDraftKey(request.id),
+      ])
+        preferences.remove(key),
+    ]);
     unawaited(
       trackStudentEvent(
         () => dependencies.analyticsService.track(
@@ -111,7 +160,7 @@ class StudentSettingsController extends ChangeNotifier {
     Future<void> Function() operation,
     Future<void> Function() onRetry,
   ) async {
-    if (busy || _disposed) return;
+    if (busy || loading || _disposed) return;
     busy = true;
     actionError = null;
     retry = null;
@@ -138,6 +187,91 @@ class StudentSettingsController extends ChangeNotifier {
   }
 }
 
+class _BlockedUsersSheet extends StatelessWidget {
+  const _BlockedUsersSheet({
+    required this.userId,
+    required this.dependencies,
+    required this.onChanged,
+  });
+
+  final String userId;
+  final AppDependencies dependencies;
+  final VoidCallback onChanged;
+
+  @override
+  Widget build(BuildContext context) => ChangeNotifierProvider(
+    create: (_) => StudentResource<Map<String, String>>(() async {
+      final ids = await dependencies.getBlockedUsers(userId);
+      if (ids.isEmpty) return null;
+      final coaches = await dependencies.getDiscoveryCoaches();
+      final names = {
+        for (final coach in coaches) ...{
+          coach.id: coach.name,
+          coach.profileId: coach.name,
+        },
+      };
+      return {for (final id in ids) id: names[id] ?? 'Usuario bloqueado'};
+    })..load(),
+    child: Consumer<StudentResource<Map<String, String>>>(
+      builder: (context, resource, _) {
+        Future<void> unblock(String id) async {
+          final result = await resource.act(() async {
+            await dependencies.unblockUser(
+              blockerId: userId,
+              blockedUserId: id,
+            );
+            onChanged();
+            return true;
+          }, retry: () => unblock(id));
+          if (result == true && context.mounted) await resource.load();
+        }
+
+        return SizedBox(
+          height: MediaQuery.sizeOf(context).height * .45,
+          child: Padding(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Semantics(
+                  header: true,
+                  child: const Text(
+                    'Usuarios bloqueados',
+                    style: AppTypography.section,
+                  ),
+                ),
+                if (resource.actionError case final error?)
+                  StudentActionError(error, retry: resource.retryAction),
+                Expanded(
+                  child: StudentResourceBody(
+                    resource: resource,
+                    emptyTitle: 'No tienes usuarios bloqueados',
+                    builder: (users) => ListView(
+                      children: [
+                        for (final user in users.entries)
+                          ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            title: Text(user.value),
+                            trailing: TextButton(
+                              onPressed: resource.busy
+                                  ? null
+                                  : () => unblock(user.key),
+                              child: const Text('Desbloquear'),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    ),
+  );
+}
+
 class _ProfileView extends StatelessWidget {
   const _ProfileView({required this.user});
   final AppUser user;
@@ -156,6 +290,9 @@ class _ProfileView extends StatelessWidget {
   ) async {
     final confirmed = await showDialog<bool>(
       context: context,
+      animationStyle: MediaQuery.disableAnimationsOf(context)
+          ? AnimationStyle.noAnimation
+          : null,
       builder: (context) => AlertDialog(
         title: const Text('Eliminar cuenta'),
         content: const Text(
@@ -204,6 +341,25 @@ class _ProfileView extends StatelessWidget {
             ),
           ),
           SecondaryButton(
+            label: 'Usuarios bloqueados',
+            onPressed: () {
+              Navigator.of(sheet).pop();
+              showAppBottomSheet<void>(
+                context,
+                builder: (_) => _BlockedUsersSheet(
+                  userId: controller.userId,
+                  dependencies: controller.dependencies,
+                  onChanged: () {
+                    if (context.mounted) {
+                      context.read<StudentActivity>().changed(catalog: true);
+                    }
+                  },
+                ),
+              );
+            },
+          ),
+          const SizedBox(height: 8),
+          SecondaryButton(
             label: 'Consentimiento de datos y publicidad',
             onPressed: () {
               Navigator.of(sheet).pop();
@@ -221,6 +377,9 @@ class _ProfileView extends StatelessWidget {
   void _info(BuildContext context, String title, String body) {
     showDialog<void>(
       context: context,
+      animationStyle: MediaQuery.disableAnimationsOf(context)
+          ? AnimationStyle.noAnimation
+          : null,
       builder: (context) => AlertDialog(
         title: Text(title),
         content: Text(body),
@@ -286,7 +445,13 @@ class _ProfileView extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text('Objetivos', style: AppTypography.section),
+                        Semantics(
+                          header: true,
+                          child: const Text(
+                            'Objetivos',
+                            style: AppTypography.section,
+                          ),
+                        ),
                         const SizedBox(height: 10),
                         if (profile == null || profile.goals.isEmpty)
                           const Text(
@@ -321,7 +486,10 @@ class _ProfileView extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 20),
-                  const Text('Ajustes', style: AppTypography.section),
+                  Semantics(
+                    header: true,
+                    child: const Text('Ajustes', style: AppTypography.section),
+                  ),
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
                     title: const Text('Notificaciones'),
@@ -340,22 +508,26 @@ class _ProfileView extends StatelessWidget {
                   _item(
                     'Idioma',
                     subtitle: 'Español',
-                    onTap: () => _info(
-                      context,
-                      'Idioma',
-                      'Español es el idioma disponible en esta versión.',
-                    ),
+                    onTap: controller.busy
+                        ? null
+                        : () => _info(
+                            context,
+                            'Idioma',
+                            'Español es el idioma disponible en esta versión.',
+                          ),
                   ),
                   _item(
                     'Cuenta',
                     subtitle: 'Correo y contraseña',
-                    onTap: () => showAppBottomSheet<void>(
-                      context,
-                      builder: (_) => _CredentialSheet(
-                        auth: controller.auth,
-                        email: user.email,
-                      ),
-                    ),
+                    onTap: controller.busy
+                        ? null
+                        : () => showAppBottomSheet<void>(
+                            context,
+                            builder: (_) => _CredentialSheet(
+                              auth: controller.auth,
+                              email: user.email,
+                            ),
+                          ),
                   ),
                   const ListTile(
                     contentPadding: EdgeInsets.zero,
@@ -368,19 +540,25 @@ class _ProfileView extends StatelessWidget {
                   ),
                   _item(
                     'Ayuda',
-                    onTap: () => _info(
-                      context,
-                      'Ayuda',
-                      'Para informar de un problema abre el menú del perfil del coach o el botón de reporte de un anuncio.',
-                    ),
+                    onTap: controller.busy
+                        ? null
+                        : () => _info(
+                            context,
+                            'Ayuda',
+                            'Para informar de un problema abre el menú del perfil del coach o el botón de reporte de un anuncio.',
+                          ),
                   ),
                   _item(
                     'Términos',
-                    onTap: () => context.pushNamed(AppRoutes.terms),
+                    onTap: controller.busy
+                        ? null
+                        : () => context.pushNamed(AppRoutes.terms),
                   ),
                   _item(
                     'Política de privacidad',
-                    onTap: () => context.pushNamed(AppRoutes.privacy),
+                    onTap: controller.busy
+                        ? null
+                        : () => context.pushNamed(AppRoutes.privacy),
                   ),
                   _item(
                     'Cerrar sesión',
@@ -391,7 +569,9 @@ class _ProfileView extends StatelessWidget {
                     enabled: !controller.busy,
                     textColor: AppColors.errorText,
                     title: const Text('Eliminar cuenta'),
-                    onTap: () => _delete(context, controller),
+                    onTap: controller.busy
+                        ? null
+                        : () => _delete(context, controller),
                   ),
                   if (controller.busy) const Center(child: BusyIndicator()),
                   if (controller.actionError case final error?) ...[
