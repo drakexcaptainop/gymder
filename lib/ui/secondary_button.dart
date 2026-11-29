@@ -32,7 +32,7 @@ class SecondaryButton extends StatelessWidget {
     expand: expand,
     background: AppColors.white,
     foreground: AppColors.navy,
-    hover: const Color(0xFFF5F7FA),
+    hover: AppColors.whiteHover,
     border: AppColors.lightGray,
   );
 }

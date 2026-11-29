@@ -13,6 +13,7 @@ class SegmentedCodeField extends StatefulWidget {
     this.errorText,
     this.onChanged,
     this.onCompleted,
+    this.onSubmitted,
     this.autofocus = false,
     this.enabled = true,
     this.isLoading = false,
@@ -23,6 +24,7 @@ class SegmentedCodeField extends StatefulWidget {
   final String? errorText;
   final ValueChanged<String>? onChanged;
   final ValueChanged<String>? onCompleted;
+  final ValueChanged<String>? onSubmitted;
   final bool autofocus;
   final bool enabled;
   final bool isLoading;
@@ -144,6 +146,7 @@ class _SegmentedCodeFieldState extends State<SegmentedCodeField> {
                       widget.onChanged?.call(value);
                       if (value.length == 6) widget.onCompleted?.call(value);
                     },
+                    onSubmitted: widget.onSubmitted,
                   ),
                 ),
                 if (widget.isLoading)

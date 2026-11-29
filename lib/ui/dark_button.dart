@@ -32,6 +32,6 @@ class DarkButton extends StatelessWidget {
     expand: expand,
     background: AppColors.navy,
     foreground: AppColors.white,
-    hover: const Color(0xFF13305A),
+    hover: AppColors.navyHover,
   );
 }

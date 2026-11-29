@@ -45,7 +45,7 @@ class AppAvatar extends StatelessWidget {
         '';
     final foreground = enabled ? AppColors.white : AppColors.blueGray;
     final placeholder = ColoredBox(
-      color: enabled ? const Color(0xFF33496A) : AppColors.lightGray,
+      color: enabled ? AppColors.photoPlaceholder : AppColors.lightGray,
       child: Center(
         child: initials.isEmpty
             ? Icon(LucideIcons.user, size: size * .5, color: foreground)

@@ -77,7 +77,7 @@ class _SkeletonBoxState extends State<SkeletonBox>
                       end: Alignment(position + 1, 0),
                       colors: const [
                         AppColors.lightGray,
-                        Color(0xFFF2F4F8),
+                        AppColors.shimmerHighlight,
                         AppColors.lightGray,
                       ],
                     )

@@ -38,4 +38,21 @@ void main() {
       expect(asset.lengthInBytes, greaterThan(1000));
     }
   });
+
+  test('los controles Material tienen foco cian', () {
+    final theme = buildAppTheme();
+    for (final style in [
+      theme.iconButtonTheme.style,
+      theme.textButtonTheme.style,
+      theme.outlinedButtonTheme.style,
+      theme.segmentedButtonTheme.style,
+    ]) {
+      expect(
+        style?.side?.resolve({WidgetState.focused}),
+        const BorderSide(color: AppColors.cyan, width: 2),
+      );
+      expect(style?.minimumSize?.resolve({}), const Size(44, 44));
+    }
+    expect(theme.focusColor, AppColors.cyan.withValues(alpha: .36));
+  });
 }

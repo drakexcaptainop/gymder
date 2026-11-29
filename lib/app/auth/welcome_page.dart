@@ -180,7 +180,7 @@ class _CoverStripes extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     canvas.drawRect(
       Offset.zero & size,
-      Paint()..color = const Color(0xFF33496A),
+      Paint()..color = AppColors.photoPlaceholder,
     );
     final stripes = Paint()
       ..color = AppColors.white.withValues(alpha: .05)

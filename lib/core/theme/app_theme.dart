@@ -43,6 +43,21 @@ ThemeData buildAppTheme() {
     borderRadius: controlRadius,
     borderSide: BorderSide(color: AppColors.cyan, width: 2),
   );
+  const cyanRing = BorderSide(color: AppColors.cyan, width: 2);
+  const shape = RoundedRectangleBorder(borderRadius: controlRadius);
+  final focusSide = WidgetStateProperty.resolveWith<BorderSide?>(
+    (states) => states.contains(WidgetState.focused) ? cyanRing : null,
+  );
+  final standardButton = ButtonStyle(
+    shape: const WidgetStatePropertyAll(shape),
+    side: focusSide,
+    minimumSize: const WidgetStatePropertyAll(Size(44, 44)),
+  );
+  final cyanFocus = WidgetStateProperty.resolveWith<Color?>(
+    (states) => states.contains(WidgetState.focused)
+        ? AppColors.cyan.withValues(alpha: .36)
+        : null,
+  );
   final theme = ThemeData(
     useMaterial3: true,
     visualDensity: VisualDensity.standard,
@@ -51,6 +66,29 @@ ThemeData buildAppTheme() {
     scaffoldBackgroundColor: AppColors.white,
     splashFactory: NoSplash.splashFactory,
     dividerColor: AppColors.lightGray,
+    focusColor: AppColors.cyan.withValues(alpha: .36),
+    iconButtonTheme: IconButtonThemeData(style: standardButton),
+    textButtonTheme: TextButtonThemeData(style: standardButton),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: standardButton.copyWith(
+        side: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.focused)
+              ? cyanRing
+              : const BorderSide(color: AppColors.lightGray),
+        ),
+      ),
+    ),
+    segmentedButtonTheme: SegmentedButtonThemeData(
+      style: standardButton.copyWith(
+        overlayColor: cyanFocus,
+        side: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.focused)
+              ? cyanRing
+              : const BorderSide(color: AppColors.lightGray),
+        ),
+      ),
+    ),
+    listTileTheme: const ListTileThemeData(shape: shape),
     actionIconTheme: ActionIconThemeData(
       backButtonIconBuilder: (_) => const Icon(LucideIcons.chevronLeft),
       closeButtonIconBuilder: (_) => const Icon(LucideIcons.x),

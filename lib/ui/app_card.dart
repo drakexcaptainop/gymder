@@ -16,6 +16,7 @@ class AppCard extends StatelessWidget {
     this.enabled = true,
     this.isLoading = false,
     this.selected = false,
+    this.backgroundColor = AppColors.white,
   });
 
   final Widget? child;
@@ -27,6 +28,7 @@ class AppCard extends StatelessWidget {
   final bool enabled;
   final bool isLoading;
   final bool selected;
+  final Color backgroundColor;
 
   @override
   Widget build(BuildContext context) {
@@ -40,8 +42,8 @@ class AppCard extends StatelessWidget {
           )
         : child ?? empty ?? const SizedBox.shrink();
     final normalBackground = selected
-        ? const Color(0xFFF7FBEA)
-        : AppColors.white;
+        ? AppColors.selectedSurface
+        : backgroundColor;
     final background = enabled ? normalBackground : AppColors.lightGray;
     final shape = RoundedRectangleBorder(
       borderRadius: borderRadius,

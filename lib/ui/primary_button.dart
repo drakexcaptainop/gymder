@@ -32,6 +32,6 @@ class PrimaryButton extends StatelessWidget {
     expand: expand,
     background: AppColors.lime,
     foreground: AppColors.navy,
-    hover: const Color(0xFFA6E22A),
+    hover: AppColors.limeHover,
   );
 }
