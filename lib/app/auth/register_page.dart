@@ -122,7 +122,10 @@ class _RegisterPageState extends State<RegisterPage> {
     final auth = context.read<AuthRepository>();
     setState(() => _pending = _RegistrationAction.register);
     try {
-      await auth.signUp(
+      final submit = _submitted?.email == draft.email
+          ? auth.updatePendingRegistration
+          : auth.signUp;
+      await submit(
         role: draft.role,
         name: draft.name,
         email: draft.email,
@@ -136,7 +139,8 @@ class _RegisterPageState extends State<RegisterPage> {
         _codeError = null;
         _step = 3;
       });
-    } on AuthFailure catch (error) {
+    } catch (failure) {
+      final error = authFailure(failure);
       if (!mounted) return;
       setState(() {
         if (error.code == AuthFailureCode.correoEnUso) {
@@ -189,7 +193,8 @@ class _RegisterPageState extends State<RegisterPage> {
             .ignore();
         if (mounted) TextInput.finishAutofillContext();
       }
-    } on AuthFailure catch (error) {
+    } catch (failure) {
+      final error = authFailure(failure);
       if (!mounted) return;
       setState(() {
         if (error.code == AuthFailureCode.codigoInvalido && !isResend) {
@@ -400,7 +405,10 @@ class _RegisterPageState extends State<RegisterPage> {
   ];
 
   List<Widget> _verificationFields() => [
-    const Text('Verifica tu correo', style: AppTypography.title),
+    Semantics(
+      header: true,
+      child: const Text('Verifica tu correo', style: AppTypography.title),
+    ),
     const SizedBox(height: AppSpacing.lg),
     Text.rich(
       TextSpan(
@@ -423,8 +431,9 @@ class _RegisterPageState extends State<RegisterPage> {
       onChanged: (_) {
         if (_codeError != null) setState(() => _codeError = null);
       },
+      onSubmitted: (_) => _verification(_RegistrationAction.verify),
     ),
-    if (_codeError == null) ...[
+    if (showMockAuthHints && _codeError == null) ...[
       const SizedBox(height: AppSpacing.md),
       const Text('Demo: usa el código 123456.', style: AppTypography.secondary),
     ],
@@ -467,12 +476,17 @@ class _PasswordStrength extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final strength = [
-      password.length >= 8,
-      RegExp(r'[A-Z]').hasMatch(password),
-      RegExp(r'\d').hasMatch(password),
-      RegExp(r'[^A-Za-z0-9]').hasMatch(password),
-    ].where((rule) => rule).length;
+    final strength = switch (password.length) {
+      0 => 0,
+      < 8 => 1,
+      _ =>
+        1 +
+            [
+              RegExp(r'[A-Z]').hasMatch(password),
+              RegExp(r'\d').hasMatch(password),
+              RegExp(r'[^A-Za-z0-9]').hasMatch(password),
+            ].where((rule) => rule).length,
+    };
     final color = switch (strength) {
       1 => AppColors.error,
       2 => AppColors.cyan,
@@ -505,7 +519,10 @@ class _PasswordStrength extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 6),
-        Text(labels[strength], style: AppTypography.secondary),
+        Semantics(
+          liveRegion: true,
+          child: Text(labels[strength], style: AppTypography.secondary),
+        ),
       ],
     );
   }

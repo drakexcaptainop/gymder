@@ -6,6 +6,7 @@ abstract final class AppRoutes {
   static const register = 'register';
   static const passwordReset = 'passwordReset';
   static const oauthCallback = 'oauthCallback';
+  static const newPassword = 'newPassword';
   static const terms = 'terms';
   static const privacy = 'privacy';
   static const studentOnboarding = 'studentOnboarding';

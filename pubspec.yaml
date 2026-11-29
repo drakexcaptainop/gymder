@@ -7,6 +7,8 @@ environment:
   sdk: ^3.11.1
 
 dependencies:
+  app_tracking_transparency: ^2.0.7
+  crypto: ^3.0.7
   cupertino_icons: ^1.0.9 # Iconos del menú de edición nativo de Flutter en iOS.
   flutter:
     sdk: flutter

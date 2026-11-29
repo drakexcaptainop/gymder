@@ -44,7 +44,8 @@ class _PasswordResetPageState extends State<PasswordResetPage> {
     try {
       await auth.sendPasswordReset(email: _email.text);
       if (mounted) setState(() => _sent = true);
-    } on AuthFailure catch (failure) {
+    } catch (error) {
+      final failure = authFailure(error);
       if (mounted) {
         setState(() {
           _error = authMessage(failure);

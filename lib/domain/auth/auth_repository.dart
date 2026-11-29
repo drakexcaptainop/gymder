@@ -3,6 +3,8 @@ import 'app_user.dart';
 export 'app_user.dart';
 export 'auth_failure.dart';
 
+enum AuthCallbackResult { signedIn, passwordRecovery }
+
 /// Puerto de autenticación. Las operaciones pueden lanzar [AuthFailure].
 ///
 /// Correspondencia con Supabase Auth: currentUser → currentSession/currentUser
@@ -16,6 +18,9 @@ export 'auth_failure.dart';
 abstract interface class AuthRepository {
   /// Restaura la sesión al iniciar la aplicación.
   Future<AppUser?> get currentUser;
+
+  /// Vuelve a leer el perfil actual tras cambios remotos de sesión o de datos.
+  Future<AppUser?> refreshCurrentUser();
 
   /// Emite cambios de identidad o perfil, incluido null al cerrar la sesión.
   Stream<AppUser?> get authStateChanges;
@@ -33,6 +38,14 @@ abstract interface class AuthRepository {
     required String password,
   });
 
+  /// Reemplaza los datos de una cuenta que aún espera verificación.
+  Future<void> updatePendingRegistration({
+    required UserRole role,
+    required String name,
+    required String email,
+    required String password,
+  });
+
   /// Confirma la cuenta y abre la sesión si el código es válido.
   Future<void> verifyEmailCode({required String email, required String code});
 
@@ -44,15 +57,19 @@ abstract interface class AuthRepository {
 
   Future<void> sendPasswordReset({required String email});
 
+  /// Intercambia y valida el enlace, conservando sus parámetros y fragmento.
+  Future<AuthCallbackResult> handleAuthCallback(Uri uri);
+
+  /// Cambia la contraseña dentro de una sesión de recuperación validada.
+  Future<void> completePasswordRecovery(String password);
+
   /// Actualiza el correo con reautenticación o solicita su verificación.
-  Future<void> changeEmail({
-    required String email,
-    required String currentPassword,
-  });
+  /// Los proveedores federados pueden reautenticar sin contraseña local.
+  Future<void> changeEmail({required String email, String? currentPassword});
 
   Future<void> changePassword({
     required String password,
-    required String currentPassword,
+    String? currentPassword,
   });
 
   Future<void> signOut();

@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:gymder/features/coach/coach.dart';
 import 'package:go_router/go_router.dart';
 import 'package:gymder/app/app_routes.dart';
+import 'package:gymder/app/auth/auth_callback_page.dart';
 import 'package:gymder/app/auth/welcome_page.dart';
 import 'package:gymder/app/coach_shell.dart';
 import 'package:gymder/app/its_gymtastic_app.dart';
@@ -99,6 +100,61 @@ void main() {
     },
   );
 
+  testWidgets(
+    'el enlace de recuperación conserva los parámetros y permite cambiar la clave',
+    (tester) async {
+      final recoveryAuth = _CapturingAuth();
+      addTearDown(recoveryAuth.dispose);
+      const email = 'recuperar@example.org';
+      const oldPassword = 'Original123!';
+      const newPassword = 'Recuperada123!';
+      await recoveryAuth.signUp(
+        role: UserRole.student,
+        name: 'Ana Recuperación',
+        email: email,
+        password: oldPassword,
+      );
+      await recoveryAuth.verifyEmailCode(email: email, code: '123456');
+      await recoveryAuth.markOnboardingCompleted();
+      await recoveryAuth.signOut();
+      await recoveryAuth.sendPasswordReset(email: email);
+
+      final callback = Uri.parse(
+        '${AppRoutes.oauthCallbackUri}?type=recovery&state=a%2Bb#code=mock-recovery',
+      );
+      tester.binding.platformDispatcher.defaultRouteNameTestValue = callback
+          .toString();
+      addTearDown(
+        tester.binding.platformDispatcher.clearDefaultRouteNameTestValue,
+      );
+      await tester.pumpWidget(
+        ItsGymtasticApp(authRepository: recoveryAuth, preferences: preferences),
+      );
+      await tester.pumpAndSettle();
+      expect(recoveryAuth.callbacks, [callback]);
+      expect(find.byType(NewPasswordPage), findsOneWidget);
+      final router = GoRouter.of(tester.element(find.byType(NewPasswordPage)));
+      expect(
+        router.routeInformationProvider.value.uri.toString(),
+        '/auth/nueva-contrasena',
+      );
+
+      await tester.enterText(find.byType(TextField), newPassword);
+      await tester.tap(find.text('Guardar contraseña'));
+      await tester.pumpAndSettle();
+      expect(find.byType(NewPasswordPage), findsNothing);
+      expect((await recoveryAuth.currentUser)?.email, email);
+      await recoveryAuth.signOut();
+      await expectLater(
+        recoveryAuth.signInWithEmail(email: email, password: oldPassword),
+        throwsA(isA<AuthFailure>()),
+      );
+      await recoveryAuth.signInWithEmail(email: email, password: newPassword);
+      await tester.pumpAndSettle();
+      expect((await recoveryAuth.currentUser)?.email, email);
+    },
+  );
+
   testWidgets('el registro valida el código y abre el onboarding elegido', (
     tester,
   ) async {
@@ -171,7 +227,7 @@ void main() {
   );
 
   testWidgets(
-    'el callback de OAuth de arranque y en caliente pasan por el guard',
+    'el callback de arranque muestra el fallo y el callback en caliente abre sesión',
     (tester) async {
       tester.binding.platformDispatcher.defaultRouteNameTestValue =
           '${AppRoutes.oauthCallbackUri}?code=demo';
@@ -180,17 +236,15 @@ void main() {
       );
       await tester.pumpWidget(ItsGymtasticApp(authRepository: auth));
       await tester.pumpAndSettle();
-      expect(find.byType(WelcomePage), findsOneWidget);
-
-      await auth.signInWithEmail(email: 'coach@correo.com', password: 'demo');
+      expect(find.text('No pudimos verificar el enlace'), findsOneWidget);
+      final router = GoRouter.of(tester.element(find.byType(ErrorState)));
+      router.go('${AppRoutes.oauthCallbackUri}?code=mock-google');
       await tester.pumpAndSettle();
-      final router = GoRouter.of(tester.element(find.byType(CoachShell)));
-      router.go('${AppRoutes.oauthCallbackUri}?code=demo');
-      await tester.pumpAndSettle();
-      expect(find.byType(CoachShell), findsOneWidget);
+      expect(find.byType(StudentShell), findsOneWidget);
+      expect((await auth.currentUser)?.email, 'jorge.google@correo.com');
       expect(
         router.routeInformationProvider.value.uri.toString(),
-        '/coach/panel',
+        '/estudiante/descubrir',
       );
     },
   );
@@ -219,4 +273,15 @@ void main() {
       expect(find.textContaining('ciudad aproximada'), findsOneWidget);
     },
   );
+}
+
+class _CapturingAuth extends MockAuthRepository {
+  _CapturingAuth() : super(latency: Duration.zero);
+  final callbacks = <Uri>[];
+
+  @override
+  Future<AuthCallbackResult> handleAuthCallback(Uri uri) {
+    callbacks.add(uri);
+    return super.handleAuthCallback(uri);
+  }
 }

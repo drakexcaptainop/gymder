@@ -1,6 +1,16 @@
 import '../../domain/auth/auth_repository.dart';
 
+const showMockAuthHints = bool.fromEnvironment('SHOW_MOCK_AUTH_HINTS');
+
 final _emailPattern = RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$');
+
+AuthFailure authFailure(Object error) => switch (error) {
+  AuthFailure() => error,
+  _ when isConnectionFailure(error) => const AuthFailure(
+    AuthFailureCode.sinConexion,
+  ),
+  _ => const AuthFailure(AuthFailureCode.desconocido),
+};
 
 /// Mensajes de autenticación para presentar al usuario en español.
 String authMessage(AuthFailure failure) => switch (failure.code) {

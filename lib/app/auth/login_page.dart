@@ -67,7 +67,8 @@ class _LoginPageState extends State<LoginPage> {
       if (method == _LoginMethod.email && mounted) {
         TextInput.finishAutofillContext();
       }
-    } on AuthFailure catch (error) {
+    } catch (failure) {
+      final error = authFailure(failure);
       if (mounted) {
         setState(() {
           _error = authMessage(error);
@@ -169,14 +170,16 @@ class _LoginPageState extends State<LoginPage> {
             enabled: _pending == null,
             isLoading: _pending == _LoginMethod.apple,
           ),
-          const SizedBox(height: AppSpacing.lg),
-          Center(
-            child: Text(
-              'Demo: entra como coach usando un correo que empiece con «coach».',
-              textAlign: TextAlign.center,
-              style: AppTypography.secondary.copyWith(fontSize: 12),
+          if (showMockAuthHints) ...[
+            const SizedBox(height: AppSpacing.lg),
+            Center(
+              child: Text(
+                'Demo: entra como coach usando un correo que empiece con «coach».',
+                textAlign: TextAlign.center,
+                style: AppTypography.secondary.copyWith(fontSize: 12),
+              ),
             ),
-          ),
+          ],
         ],
       ),
     ),

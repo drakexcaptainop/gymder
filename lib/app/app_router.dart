@@ -18,6 +18,7 @@ import '../features/student/student_match_page.dart';
 import '../ui/ui.dart';
 import 'app_routes.dart';
 import 'auth/auth_pages.dart';
+import 'auth/auth_callback_page.dart';
 import 'auth/legal_page.dart';
 import 'auth/splash_page.dart';
 import 'coach_shell.dart';
@@ -33,6 +34,7 @@ const _terms = '/terminos';
 const _privacy = '/privacidad';
 const _chat = '/chat';
 const _callback = '/auth/callback';
+const _newPassword = '/auth/nueva-contrasena';
 const _studentOnboarding = '/incorporacion/estudiante';
 const _coachOnboarding = '/incorporacion/coach';
 const _studentRoot = '/estudiante';
@@ -54,7 +56,12 @@ GoRouter buildAppRouter(SessionController session) => GoRouter(
     _page(_reset, AppRoutes.passwordReset, const PasswordResetPage()),
     _page(_terms, AppRoutes.terms, const LegalPage(LegalDocument.terms)),
     _page(_privacy, AppRoutes.privacy, const LegalPage(LegalDocument.privacy)),
-    _page(_callback, AppRoutes.oauthCallback, const SplashPage()),
+    _dynamicPage(
+      _callback,
+      AppRoutes.oauthCallback,
+      (state) => AuthCallbackPage(key: ValueKey(state.uri), uri: state.uri),
+    ),
+    _page(_newPassword, AppRoutes.newPassword, const NewPasswordPage()),
     _page(
       _studentOnboarding,
       AppRoutes.studentOnboarding,
@@ -179,23 +186,26 @@ GoRouter buildAppRouter(SessionController session) => GoRouter(
 );
 
 String? _redirect(SessionController session, Uri uri) {
-  final callback =
-      uri.path == _callback ||
-      (uri.scheme == 'itsgymtastic' &&
-          uri.host == 'auth' &&
-          uri.path == '/callback');
   final path = uri.path;
+  if (uri.scheme == 'itsgymtastic' &&
+      uri.host == 'auth' &&
+      path == '/callback') {
+    return Uri(
+      path: _callback,
+      query: uri.hasQuery ? uri.query : null,
+      fragment: uri.hasFragment ? uri.fragment : null,
+    ).toString();
+  }
+  if (!uri.hasScheme && !uri.hasAuthority && path == _callback) return null;
   if (session.status == SessionStatus.cargando) {
     if (path == _splash) return null;
-    if (callback || uri.hasScheme || path == '/') return _splash;
+    if (uri.hasScheme || path == '/') return _splash;
     return Uri(
       path: _splash,
       queryParameters: {'destino': uri.toString()},
     ).toString();
   }
 
-  // El adaptador OAuth procesará la URI entrante y publicará la sesión.
-  if (callback) return _destination(session);
   if (path == _splash) {
     final target = Uri.tryParse(uri.queryParameters['destino'] ?? '');
     if (target != null &&
@@ -220,6 +230,7 @@ bool _allowed(SessionController session, String path) {
   return switch (session.status) {
     SessionStatus.cargando => path == _splash,
     SessionStatus.sinSesion => _publicPaths.contains(path),
+    SessionStatus.recuperandoContrasena => path == _newPassword,
     SessionStatus.enOnboarding => path == _destination(session),
     SessionStatus.autenticado =>
       path.startsWith('$_chat/') ||
@@ -232,6 +243,7 @@ bool _allowed(SessionController session, String path) {
 String _destination(SessionController session) => switch (session.status) {
   SessionStatus.cargando => _splash,
   SessionStatus.sinSesion => _welcome,
+  SessionStatus.recuperandoContrasena => _newPassword,
   SessionStatus.enOnboarding =>
     session.role == UserRole.coach ? _coachOnboarding : _studentOnboarding,
   SessionStatus.autenticado =>

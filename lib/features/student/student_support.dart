@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io' show SocketException;
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -156,7 +155,7 @@ class StudentAvatar extends StatelessWidget {
 
 bool isOffline(Object error) => switch (error) {
   AuthFailure(:final code) => code == AuthFailureCode.sinConexion,
-  SocketException() => true,
+  _ when isConnectionFailure(error) => true,
   AsyncError(:final error) => isOffline(error),
   ParallelWaitError(:final errors) => switch (errors) {
     (final a, final b) => [a, b].whereType<AsyncError>().any(isOffline),

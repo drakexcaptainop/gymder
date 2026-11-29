@@ -1,11 +1,12 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:crypto/crypto.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../domain/auth/auth_repository.dart';
 
-/// Autenticación de demo en memoria con restauración opcional de la sesión.
+/// Autenticación de demo en memoria o con persistencia en el dispositivo.
 class MockAuthRepository implements AuthRepository {
   MockAuthRepository({
     this.latency = const Duration(milliseconds: 250),
@@ -39,6 +40,8 @@ class MockAuthRepository implements AuthRepository {
   Future<void> _writes = Future<void>.value();
   late final Future<void> _ready = _restore();
   AppUser? _user;
+  String? _resetEmail;
+  String? _recoveryEmail;
   int _nextId = 0;
   bool _disposed = false;
 
@@ -47,6 +50,9 @@ class MockAuthRepository implements AuthRepository {
     await _ready;
     return _user;
   }
+
+  @override
+  Future<AppUser?> refreshCurrentUser() => currentUser;
 
   @override
   Stream<AppUser?> get authStateChanges => _changes.stream;
@@ -73,7 +79,7 @@ class MockAuthRepository implements AuthRepository {
     }
     final account = _accounts[normalized];
     if (account != null) {
-      if (!account.verified || password != account.password) {
+      if (!account.verified || !account.matches(password)) {
         throw _invalidCredentials;
       }
       await _setUser(account.user);
@@ -89,21 +95,41 @@ class MockAuthRepository implements AuthRepository {
     required String name,
     required String email,
     required String password,
+  }) => _saveRegistration(role, name, email, password, update: false);
+
+  @override
+  Future<void> updatePendingRegistration({
+    required UserRole role,
+    required String name,
+    required String email,
+    required String password,
+  }) => _saveRegistration(role, name, email, password, update: true);
+
+  Future<void> _saveRegistration(
+    UserRole role,
+    String name,
+    String email,
+    String password, {
+    required bool update,
   }) async {
     await _wait();
     final normalized = _normalize(email);
-    if (_accounts.containsKey(normalized)) {
+    final previous = _accounts[normalized];
+    if ((!update && previous != null) || previous?.verified == true) {
       throw const AuthFailure(AuthFailureCode.correoEnUso);
     }
+    if (update && previous == null) throw _invalidCode;
     if (!_emailPattern.hasMatch(normalized) ||
         name.trim().length < 3 ||
         password.length < 8) {
       throw _invalidCredentials;
     }
-    final createdAt = DateTime.now().toUtc();
-    _accounts[normalized] = _MockAccount(
+    final createdAt = previous?.user.createdAt ?? DateTime.now().toUtc();
+    _accounts[normalized] = _MockAccount.withPassword(
       AppUser(
-        id: 'local-${createdAt.microsecondsSinceEpoch}-${_nextId++}',
+        id:
+            previous?.user.id ??
+            'local-${createdAt.microsecondsSinceEpoch}-${_nextId++}',
         role: role,
         name: name.trim(),
         email: normalized,
@@ -111,6 +137,7 @@ class MockAuthRepository implements AuthRepository {
       ),
       password,
     );
+    await _persist();
   }
 
   @override
@@ -149,15 +176,60 @@ class MockAuthRepository implements AuthRepository {
   @override
   Future<void> sendPasswordReset({required String email}) async {
     await _wait();
-    if (!_emailPattern.hasMatch(_normalize(email))) throw _invalidCredentials;
+    final normalized = _normalize(email);
+    if (!_emailPattern.hasMatch(normalized)) throw _invalidCredentials;
+    _resetEmail = normalized;
+  }
+
+  @override
+  Future<AuthCallbackResult> handleAuthCallback(Uri uri) async {
+    await _wait();
+    final params = {
+      ...Uri.splitQueryString(uri.fragment),
+      ...uri.queryParameters,
+    };
+    if (params.containsKey('error')) throw _invalidCode;
+    if (params['type'] == 'recovery') {
+      final email = _resetEmail;
+      if (params['code'] != 'mock-recovery' ||
+          email == null ||
+          _accounts[email]?.verified != true) {
+        throw _invalidCode;
+      }
+      _resetEmail = null;
+      _recoveryEmail = email;
+      return AuthCallbackResult.passwordRecovery;
+    }
+    final email = switch (params['code']) {
+      'mock-google' => 'jorge.google@correo.com',
+      'mock-apple' => 'jorge.apple@correo.com',
+      _ => throw _invalidCode,
+    };
+    await _setUser(_demoUser(email));
+    return AuthCallbackResult.signedIn;
+  }
+
+  @override
+  Future<void> completePasswordRecovery(String password) async {
+    await _wait();
+    final account = _accounts[_recoveryEmail];
+    if (account == null || password.length < 8) throw _invalidCredentials;
+    _recoveryEmail = null;
+    _accounts[account.user.email] = _MockAccount.withPassword(
+      account.user,
+      password,
+      verified: true,
+    );
+    await _setUser(account.user);
   }
 
   @override
   Future<void> changeEmail({
     required String email,
-    required String currentPassword,
+    String? currentPassword,
   }) async {
     await _wait();
+    if (currentPassword == null) throw _invalidCredentials;
     final user = _reauthenticate(currentPassword);
     final normalized = _normalize(email);
     if (!_emailPattern.hasMatch(normalized)) throw _invalidCredentials;
@@ -169,29 +241,42 @@ class MockAuthRepository implements AuthRepository {
     _accounts.remove(user.email);
     _deletedDemoEmails.add(user.email);
     _deletedDemoEmails.remove(normalized);
-    _accounts[normalized] = _MockAccount(updated, currentPassword)
-      ..verified = true;
+    _accounts[normalized] = _MockAccount.withPassword(
+      updated,
+      currentPassword,
+      verified: true,
+    );
     await _setUser(updated);
   }
 
   @override
   Future<void> changePassword({
     required String password,
-    required String currentPassword,
+    String? currentPassword,
   }) async {
     await _wait();
     final user = _reauthenticate(currentPassword);
     if (password.length < 8) throw _invalidCredentials;
-    _accounts[user.email] = _MockAccount(user, password)..verified = true;
+    _accounts[user.email] = _MockAccount.withPassword(
+      user,
+      password,
+      verified: true,
+    );
+    await _persist();
   }
 
-  AppUser _reauthenticate(String password) {
+  AppUser _reauthenticate(String? password) {
     final user = _user;
-    if (user == null || password.isEmpty || password == 'error') {
+    if (user == null ||
+        password == null ||
+        password.isEmpty ||
+        password == 'error') {
       throw _invalidCredentials;
     }
     final account = _accounts[user.email];
-    if (account != null && password != account.password) {
+    if (account != null
+        ? !account.matches(password)
+        : user.id.startsWith('local-')) {
       throw _invalidCredentials;
     }
     return user;
@@ -200,6 +285,7 @@ class MockAuthRepository implements AuthRepository {
   @override
   Future<void> signOut() async {
     await _wait();
+    _recoveryEmail = null;
     await _setUser(null);
   }
 
@@ -247,48 +333,88 @@ class MockAuthRepository implements AuthRepository {
       final raw = await preferences.getString(_sessionKey);
       if (raw == null || _disposed) return;
       final data = jsonDecode(raw) as Map<String, dynamic>;
-      _user = AppUser(
-        id: data['id'] as String,
-        role: UserRole.values.byName(data['role'] as String),
-        name: data['name'] as String,
-        email: data['email'] as String,
-        photoUrl: data['photoUrl'] as String?,
-        city: data['city'] as String?,
-        adFree: data['adFree'] as bool,
-        onboardingCompleted: data['onboardingCompleted'] as bool,
-        createdAt: DateTime.parse(data['createdAt'] as String),
-      );
-    } on Exception {
-      // Un almacenamiento inaccesible permite usar la demo durante esta ejecución.
-    } on TypeError {
+      if (data.containsKey('accounts')) {
+        final accounts = (data['accounts'] as List).map((entry) {
+          final user = _decodeUser(entry['user'] as Map<String, dynamic>);
+          return MapEntry(
+            user.email,
+            _MockAccount(
+              user,
+              entry['hash'] as String,
+              verified: entry['verified'] as bool,
+            ),
+          );
+        }).toList();
+        final deleted = (data['deleted'] as List).cast<String>().toList();
+        final active = data['active'] as Map<String, dynamic>?;
+        _user = active == null ? null : _decodeUser(active);
+        _accounts.addEntries(accounts);
+        _deletedDemoEmails.addAll(deleted);
+      } else {
+        final user = _user = _decodeUser(data);
+        // Las versiones anteriores no podían recuperar sus credenciales.
+        if (user.id.startsWith('local-')) _deletedDemoEmails.add(user.email);
+      }
+    } catch (_) {
       // Una sesión guardada con formato inválido se trata como sesión ausente.
     }
   }
 
+  AppUser _decodeUser(Map<String, dynamic> data) => AppUser(
+    id: data['id'] as String,
+    role: UserRole.values.byName(data['role'] as String),
+    name: data['name'] as String,
+    email: data['email'] as String,
+    photoUrl: data['photoUrl'] as String?,
+    city: data['city'] as String?,
+    adFree: data['adFree'] as bool,
+    onboardingCompleted: data['onboardingCompleted'] as bool,
+    createdAt: DateTime.parse(data['createdAt'] as String),
+  );
+
   Future<void> _setUser(AppUser? user) {
     _user = user;
     _changes.add(user);
+    return _persist();
+  }
+
+  Map<String, Object?> _encodeUser(AppUser user) => {
+    'id': user.id,
+    'role': user.role.name,
+    'name': user.name,
+    'email': user.email,
+    'photoUrl': user.photoUrl,
+    'city': user.city,
+    'adFree': user.adFree,
+    'onboardingCompleted': user.onboardingCompleted,
+    'createdAt': user.createdAt.toIso8601String(),
+  };
+
+  Future<void> _persist() {
     final preferences = _preferences;
     if (preferences == null) return Future<void>.value();
+    final user = _user;
+    final snapshot =
+        user == null && _accounts.isEmpty && _deletedDemoEmails.isEmpty
+        ? null
+        : jsonEncode({
+            'active': user == null ? null : _encodeUser(user),
+            'accounts': [
+              for (final account in _accounts.values)
+                {
+                  'user': _encodeUser(account.user),
+                  'hash': account.passwordHash,
+                  'verified': account.verified,
+                },
+            ],
+            'deleted': _deletedDemoEmails.toList(),
+          });
     _writes = _writes.then((_) async {
       try {
-        if (user == null) {
+        if (snapshot == null) {
           await preferences.remove(_sessionKey);
         } else {
-          await preferences.setString(
-            _sessionKey,
-            jsonEncode({
-              'id': user.id,
-              'role': user.role.name,
-              'name': user.name,
-              'email': user.email,
-              'photoUrl': user.photoUrl,
-              'city': user.city,
-              'adFree': user.adFree,
-              'onboardingCompleted': user.onboardingCompleted,
-              'createdAt': user.createdAt.toIso8601String(),
-            }),
-          );
+          await preferences.setString(_sessionKey, snapshot);
         }
       } on Exception {
         // Los cambios se mantienen disponibles en memoria.
@@ -305,9 +431,19 @@ class MockAuthRepository implements AuthRepository {
 }
 
 class _MockAccount {
-  _MockAccount(this.user, this.password);
+  _MockAccount(this.user, this.passwordHash, {this.verified = false});
+  _MockAccount.withPassword(
+    AppUser user,
+    String password, {
+    bool verified = false,
+  }) : this(user, _hash(user, password), verified: verified);
 
   AppUser user;
-  final String password;
-  bool verified = false;
+  final String passwordHash;
+  bool verified;
+
+  bool matches(String password) => passwordHash == _hash(user, password);
+
+  static String _hash(AppUser user, String password) =>
+      sha256.convert(utf8.encode('${user.id}:$password')).toString();
 }

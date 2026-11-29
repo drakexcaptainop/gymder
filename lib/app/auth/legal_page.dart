@@ -17,7 +17,7 @@ class LegalPage extends StatelessWidget {
         child: ListView(
           padding: const EdgeInsets.all(AppSpacing.page),
           children: [
-            const Text('Its Gymtastic · Demo', style: AppTypography.section),
+            const Text('Its Gymtastic', style: AppTypography.section),
             const SizedBox(height: 16),
             Text(
               terms
