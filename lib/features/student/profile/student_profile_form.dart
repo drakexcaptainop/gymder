@@ -21,15 +21,20 @@ class StudentProfileForm extends StatelessWidget {
   final bool onboarding;
 
   @override
-  Widget build(BuildContext context) => ChangeNotifierProvider(
-    create: (context) => StudentProfileEditor(
-      user: context.read<SessionController>().user!,
-      dependencies: context.read<AppDependencies>(),
-      auth: context.read<AuthRepository>(),
-      activity: context.read<StudentActivity>(),
-    )..load(),
-    child: _EditorView(onboarding: onboarding),
-  );
+  Widget build(BuildContext context) {
+    final user = context.watch<SessionController>().user;
+    if (user == null) return const SizedBox.shrink();
+    return ChangeNotifierProvider(
+      key: ValueKey((user.id, onboarding)),
+      create: (context) => StudentProfileEditor(
+        user: user,
+        dependencies: context.read<AppDependencies>(),
+        auth: context.read<AuthRepository>(),
+        activity: context.read<StudentActivity>(),
+      )..load(),
+      child: _EditorView(onboarding: onboarding),
+    );
+  }
 }
 
 class StudentProfileEditor extends ChangeNotifier {
@@ -154,7 +159,8 @@ class StudentProfileEditor extends ChangeNotifier {
       edit(() => step++);
       return false;
     }
-    if (name.text.trim().length < 3) return _invalid('Escribe tu nombre.');
+    final displayName = name.text.trim();
+    if (displayName.isEmpty) return _invalid('Escribe tu nombre.');
     final enteredAge = int.tryParse(age.text.trim());
     if (!skip &&
         age.text.trim().isNotEmpty &&
@@ -185,7 +191,7 @@ class StudentProfileEditor extends ChangeNotifier {
       await dependencies.updateStudentProfile(
         StudentProfile(
           userId: user.id,
-          name: name.text.trim(),
+          name: displayName,
           goals: goals.toList(),
           level: level,
           modality: modality,
@@ -213,7 +219,7 @@ class StudentProfileEditor extends ChangeNotifier {
           ),
         );
       }
-      activity.changed(catalog: true);
+      if (!_disposed) activity.changed(catalog: true);
       return true;
     } catch (failure) {
       saveError = failure;
@@ -587,7 +593,8 @@ class _EditorView extends StatelessWidget {
           isLoading: editor.pickingPhoto,
           expand: false,
         ),
-        if (!onboarding) ...[
+        if (!onboarding ||
+            (editor.current?.name ?? editor.user.name).trim().length < 3) ...[
           const SizedBox(height: 16),
           AppTextField(label: 'Nombre', controller: editor.name),
         ],
@@ -638,7 +645,10 @@ class _FormSection extends StatelessWidget {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(title, style: AppTypography.section),
+        Semantics(
+          header: true,
+          child: Text(title, style: AppTypography.section),
+        ),
         if (subtitle case final text?) ...[
           const SizedBox(height: 8),
           Text(text, style: AppTypography.secondary),
