@@ -451,13 +451,6 @@ class _CoachOnboardingPageState extends State<CoachOnboardingPage> {
           maxLength: CoachProfile.maxBioLength,
           onChanged: controller.updateBio,
         ),
-        Align(
-          alignment: Alignment.centerRight,
-          child: Text(
-            '${d.bio.length}/${CoachProfile.maxBioLength}',
-            style: AppTypography.secondary,
-          ),
-        ),
         const SizedBox(height: AppSpacing.lg),
         const Text('Certificaciones', style: AppTypography.section),
         const SizedBox(height: AppSpacing.sm),
@@ -670,7 +663,7 @@ class _CoachOnboardingPageState extends State<CoachOnboardingPage> {
                 borderRadius: BorderRadius.circular(AppRadii.control),
                 child: Container(
                   decoration: BoxDecoration(
-                    color: const Color(0xFFF5F7FA),
+                    color: AppColors.lightGray.withValues(alpha: 0.45),
                     borderRadius: BorderRadius.circular(AppRadii.control),
                     border: Border.all(color: AppColors.lightGray, width: 1.5),
                   ),

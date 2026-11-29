@@ -781,13 +781,6 @@ class _CoachProfileTabState extends State<CoachProfileTab> {
             enabled: !controller.isSaving,
             onChanged: (_) => setState(() {}),
           ),
-          Align(
-            alignment: Alignment.centerRight,
-            child: Text(
-              '${_bioCtrl.text.length}/${CoachProfile.maxBioLength}',
-              style: AppTypography.secondary,
-            ),
-          ),
           const SizedBox(height: AppSpacing.md),
           Row(
             children: [

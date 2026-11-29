@@ -509,7 +509,7 @@ class _InterestedStudentCard extends StatelessWidget {
               ),
               decoration: BoxDecoration(
                 color: AppColors.lightGray,
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: BorderRadius.circular(AppRadii.control),
               ),
               child: Text(
                 'Consultó: ${student.inquiredPlanTitle}',
