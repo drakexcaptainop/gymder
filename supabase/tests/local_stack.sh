@@ -2,15 +2,15 @@
 # Disposable, offline stack for schema verification. Never points at a cloud project.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-network=tests_network_gymder
-db=tests_db_gymder
-auth=tests_auth_gymder
-storage=tests_storage_gymder
+network=tests_network_$$_gymder
+db=tests_db_$$_gymder
+auth=tests_auth_$$_gymder
+storage=tests_storage_$$_gymder
 for image in postgres:17.12.0.000 gotrue:v2.198.0 storage-api:v1.96.0; do
   docker image inspect "public.ecr.aws/supabase/$image" >/dev/null
 done
 cleanup() {
-  docker rm -f "$storage" "$auth" "$db" >/dev/null 2>&1 || true
+  docker rm -fv "$storage" "$auth" "$db" >/dev/null 2>&1 || true
   docker network rm "$network" >/dev/null 2>&1 || true
 }
 trap cleanup EXIT
@@ -39,7 +39,7 @@ docker run -d --pull=never --name "$auth" --network "$network" \
   -e GOTRUE_EXTERNAL_EMAIL_ENABLED=true -e GOTRUE_DISABLE_SIGNUP=false \
   public.ecr.aws/supabase/gotrue:v2.198.0 >/dev/null
 for _ in {1..90}; do
-  if docker exec "$db" psql -U supabase_admin -d postgres -Atc "select to_regclass('auth.users') is not null" | grep -qx t; then break; fi
+  if docker exec "$db" psql -U supabase_admin -d postgres -Atc "select to_regclass('auth.users') is not null" 2>/dev/null | grep -qx t; then break; fi
   sleep 1
 done
 docker exec "$db" psql -U supabase_admin -d postgres -Atc "select to_regclass('auth.users') is not null" | grep -qx t
@@ -51,7 +51,7 @@ docker run -d --pull=never --name "$storage" --network "$network" \
   -e TENANT_ID=local -e IS_MULTITENANT=false \
   public.ecr.aws/supabase/storage-api:v1.96.0 >/dev/null
 for _ in {1..90}; do
-  if docker exec "$db" psql -U supabase_admin -d postgres -Atc "select to_regclass('storage.objects') is not null" | grep -qx t; then break; fi
+  if docker exec "$db" psql -U supabase_admin -d postgres -Atc "select to_regclass('storage.objects') is not null" 2>/dev/null | grep -qx t; then break; fi
   sleep 1
 done
 docker exec "$db" psql -U supabase_admin -d postgres -Atc "select to_regclass('storage.objects') is not null and to_regclass('storage.buckets') is not null" | grep -qx t
@@ -66,4 +66,28 @@ for file in supabase/tests/*.sql; do
   printf 'Testing %s\n' "$file"
   docker exec -i "$db" psql -v ON_ERROR_STOP=1 -U supabase_admin -d postgres < "$file" >/dev/null
 done
-printf 'Local schema tests passed.\n'
+# Force overlap between two transactions racing for the fifth active slot.
+docker exec -i "$db" psql -v ON_ERROR_STOP=1 -U supabase_admin -d postgres >/dev/null <<'SQL'
+insert into public.plans(coach_id,tier,title,price,currency_code)
+select '20000000-0000-4000-8000-000000000001','start','Race ' || n,1,'BOB' from generate_series(1,4) n;
+SQL
+(
+  docker exec -i "$db" psql -v ON_ERROR_STOP=1 -U supabase_admin -d postgres >/dev/null <<'SQL'
+begin;
+insert into public.plans(coach_id,tier,title,price,currency_code) values ('20000000-0000-4000-8000-000000000001','start','Race first',1,'BOB');
+select pg_sleep(2);
+commit;
+SQL
+) &
+first_pid=$!
+sleep 1
+if docker exec -i "$db" psql -v ON_ERROR_STOP=1 -U supabase_admin -d postgres >/dev/null 2>&1 <<'SQL'
+insert into public.plans(coach_id,tier,title,price,currency_code) values ('20000000-0000-4000-8000-000000000001','start','Race second',1,'BOB');
+SQL
+then
+  echo 'Concurrent sixth plan unexpectedly succeeded' >&2
+  exit 1
+fi
+wait "$first_pid"
+[[ $(docker exec "$db" psql -U supabase_admin -d postgres -Atc "select count(*) from public.plans where coach_id='20000000-0000-4000-8000-000000000001' and status='active'") = 5 ]]
+printf 'Local schema tests and concurrent plan limit passed.\n' 
