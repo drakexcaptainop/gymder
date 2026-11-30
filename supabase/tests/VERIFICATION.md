@@ -1,6 +1,6 @@
 # Verificación local del esquema
 
-La entrega agrega las migraciones `20261130000005`–`20261130000015`, pruebas en `supabase/tests/`, la función `supabase/functions/delete-account/index.ts`, el seed ampliado y `docs/SUPABASE_CONTRACT.md`. Las migraciones aplicadas `20261129000001`–`20261129000004` no se editaron. Los cambios están limitados a `supabase/**` y el contrato.
+La entrega agrega las migraciones `20261130000005`–`20261130000016`, pruebas en `supabase/tests/`, la función `supabase/functions/delete-account/index.ts`, el seed ampliado y `docs/SUPABASE_CONTRACT.md`. Las migraciones aplicadas `20261129000001`–`20261129000004` no se editaron. Los cambios están limitados a `supabase/**` y el contrato.
 
 ## Comandos ejecutados
 
@@ -23,3 +23,43 @@ supabase functions deploy delete-account
 ```
 
 Estos comandos no cargan `supabase/seed.sql` en la nube. Se debe revisar el contrato y validar de extremo a extremo Auth, PostgREST, Realtime, Storage y la Edge Function en el entorno de destino antes de activar los adaptadores. No hay preguntas abiertas adicionales sobre el esquema; esas verificaciones siguen pendientes.
+
+## Revisión posterior
+
+Comando ejecutado: `bash supabase/tests/local_stack.sh`. Resultado de la última ejecución: `Delete-account CORS checks passed.` y `Local schema tests and concurrent plan and super-interest limits passed.` El script usa imágenes existentes con `--pull=never`, ejecuta las migraciones desde cero, seed repetido y en límites, las pruebas SQL, el manejador de la función con solicitudes y servicios simulados en Node, y las dos pruebas de concurrencia; `node --version` informó v24.22.1. Los ensayos intermedios encontraron expectativas obsoletas de seed y el trigger propio de Storage que impide borrar metadatos directamente: las pruebas ajustadas simulan la configuración del servicio para comprobar la política de borrado.
+
+La siguiente matriz confirma que cada tabla pública tiene al menos un caso permitido y uno denegado ejecutados en la suite. `access_rules.sql` es la fuente principal; los nombres abreviados indican pruebas adicionales.
+
+| Tabla | Permitido | Denegado |
+| --- | --- | --- |
+| `profiles` | editar rol propio | insertar o editar otro perfil |
+| `coaches` | leer catálogo y editar ficha propia | escritura anónima o verificación propia |
+| `plans` | crear planes propios | crear planes ajenos, exceder cinco |
+| `coach_media` | agregar galería propia | agregar galería ajena |
+| `favorites` | crear propio mediante swipe | insertar como otro usuario |
+| `contact_requests` | crear propia, incluido super | crear como otro o superar cuota (`review_super_interest.sql`) |
+| `conversations` | crear mediante RPC para participante | inserción directa o lectura de ajeno |
+| `messages` | participante envía y lee | lectura de no participante o bloqueado |
+| `reviews` | insertar con solicitud aceptada | insertar sin aceptación o duplicado |
+| `notifications` | destinatario lee | inserción directa del cliente |
+| `ads` | lectura anónima de anuncio activo | escritura anónima |
+| `ad_events` | insertar impresión anónima | suplantar perfil |
+| `student_profiles` | escribir propio | escribir ajeno o `ad_free` |
+| `swipes` | crear mediante RPC | inserción directa o exceder límites |
+| `coach_certifications` | escribir propias | escribir certificaciones ajenas |
+| `coach_verifications` | enviar documentos propios mediante RPC | escribir estado verificado directamente |
+| `coach_quick_replies` | escribir propias | escribir plantillas ajenas |
+| `coach_profile_views` | insertar visita propia | suplantar visitante |
+| `moderation_reports` | crear reporte propio | suplantación u objetivo inválido |
+| `blocked_users` | insertar bloqueo propio | insertar por otro usuario |
+| `device_push_tokens` | upsert propio | escribir token de otro |
+| `user_consents` | upsert propio | escribir consentimiento de otro |
+| `analytics_events` | insertar evento propio | suplantar usuario |
+
+La vista `coach_stats` se lee anónimamente y se comprueba la revocación de INSERT, UPDATE y DELETE. `review_chat_media.sql` cubre carga, referencia falsificada, lectura del participante, no participante y bloqueo, y borrado del propietario; `review_account_cascade.sql` comprueba el borrado de Auth con las relaciones solicitadas; `review_seed.sql` verifica las cuatro fichas públicas, sus datos de elegibilidad, planes, anuncios y configuración de buckets.
+
+Verificaciones que siguen pendientes: Flutter no se ejecutó porque no hay `package_config.json` en este worktree; tampoco se probaron PostgREST, el servicio Realtime, el runtime Edge ni el transporte HTTP real de Storage. Las pruebas de CORS usan Node con `fetch` simulado, no son un despliegue. Las URL públicas de avatares y galería siguen accesibles a quien las conozca incluso después de un bloqueo, y las URL firmadas privadas siguen vigentes hasta su expiración. No hay preguntas abiertas adicionales.
+
+Después de que el usuario revise y autorice el destino, el comando exacto para aplicar el seed al proyecto remoto enlazado es `supabase db query --remote --file supabase/seed.sql`; no se ejecutó. El seed crea usuarios demo sin contraseña y actualiza las cuatro fichas demo, por lo que debe revisarse antes de utilizarlo en producción.
+
+Se ejecutó `supabase db query --help` en modo de ayuda para confirmar la sintaxis del comando de seed remoto; no se ejecutó la consulta ni ningún comando de cambio contra la nube. `git diff --cached --check` se usa antes de cada commit para verificar whitespace.
