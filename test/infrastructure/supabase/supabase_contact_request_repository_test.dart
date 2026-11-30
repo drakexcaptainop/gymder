@@ -32,6 +32,10 @@ void main() {
         return jsonResponse({'full_name': 'Ana', 'avatar_path': 'a'}, r);
       }
       if (r.url.path.endsWith('/coaches')) {
+        expect(
+          r.url.queryParameters['select'],
+          'profile_id,profiles!coaches_profile_id_fkey(full_name,avatar_path)',
+        );
         return jsonResponse({
           'profiles': {'full_name': 'Coach', 'avatar_path': 'b'},
         }, r);
@@ -83,6 +87,10 @@ void main() {
         return jsonResponse({'full_name': 'Ana'}, r);
       }
       if (r.url.path.endsWith('/coaches')) {
+        expect(
+          r.url.queryParameters['select'],
+          'profile_id,profiles!coaches_profile_id_fkey(full_name,avatar_path)',
+        );
         return jsonResponse({
           'profiles': {'full_name': 'Coach'},
         }, r);
@@ -115,4 +123,83 @@ void main() {
     );
     await repo.deleteRequestsForCoach('c');
   });
+  test(
+    'carga relaciones en lotes, conserva orden y cruza solo el par correcto',
+    () async {
+      final rows = List.generate(
+        101,
+        (i) => {
+          ...row,
+          'id': 'r$i',
+          'student_id': actor,
+          'coach_id': i.isEven ? 'c' : 'c2',
+        },
+      );
+      server.respond = (r) async {
+        if (r.url.path.endsWith('/contact_requests')) {
+          expect(r.url.queryParameters['student_id'], 'eq.$actor');
+          expect(
+            r.url.queryParameters['order'],
+            'created_at.desc.nullslast,id.desc.nullslast',
+          );
+          return jsonResponse(rows, r);
+        }
+        if (r.url.path.endsWith('/profiles')) {
+          expect(r.url.queryParameters['select'], 'id,full_name,avatar_path');
+          expect(r.url.queryParameters['id'], startsWith('in.('));
+          return jsonResponse([
+            {'id': actor, 'full_name': 'Ana', 'avatar_path': 'a'},
+            {'id': 'student2', 'full_name': 'Sol'},
+          ], r);
+        }
+        if (r.url.path.endsWith('/coaches')) {
+          expect(
+            r.url.queryParameters['select'],
+            'id,profile_id,profiles!coaches_profile_id_fkey(full_name,avatar_path)',
+          );
+          return jsonResponse([
+            {
+              'id': 'c',
+              'profile_id': 'p',
+              'profiles': {'full_name': 'Coach'},
+            },
+            {'id': 'c2', 'profile_id': 'p2', 'profiles': null},
+          ], r);
+        }
+        if (r.url.path.endsWith('/conversations')) {
+          expect(r.url.queryParameters['student_id'], startsWith('in.('));
+          expect(r.url.queryParameters['coach_id'], startsWith('in.('));
+          return jsonResponse([
+            {'id': 'chat', 'student_id': actor, 'coach_id': 'c'},
+            {'id': 'other', 'student_id': 'student2', 'coach_id': 'c2'},
+          ], r);
+        }
+        fail('Ruta inesperada: ${r.url.path}');
+      };
+      final requests = await repo.getStudentRequests(actor);
+      expect(requests.length, 101);
+      expect(requests.first.id, 'r0');
+      expect(requests[1].id, 'r1');
+      expect(requests.first.studentName, 'Ana');
+      expect(requests.first.coachName, 'Coach');
+      expect(requests.first.conversationId, 'chat');
+      expect(requests[1].studentName, 'Ana');
+      expect(requests[1].coachName, isNull);
+      expect(requests[1].conversationId, isNull);
+      expect(
+        server.requests.where((r) => r.url.path.endsWith('/profiles')).length,
+        3,
+      );
+      expect(
+        server.requests.where((r) => r.url.path.endsWith('/coaches')).length,
+        3,
+      );
+      expect(
+        server.requests
+            .where((r) => r.url.path.endsWith('/conversations'))
+            .length,
+        3,
+      );
+    },
+  );
 }

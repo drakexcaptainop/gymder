@@ -13,7 +13,7 @@ class SupabaseStudentProfileRepository implements StudentProfileRepository {
   ) => studentGuard(() async {
     final row = await _client
         .from('student_profiles')
-        .select('*,profiles(full_name)')
+        .select('*,profiles!student_profiles_user_id_fkey(full_name)')
         .eq('user_id', userId)
         .maybeSingle();
     if (row == null) return null;

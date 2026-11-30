@@ -62,7 +62,9 @@ Future<ContactRequest> studentMapRequest(
       .maybeSingle();
   final coach = await client
       .from('coaches')
-      .select('profile_id,profiles(full_name,avatar_path)')
+      .select(
+        'profile_id,profiles!coaches_profile_id_fkey(full_name,avatar_path)',
+      )
       .eq('id', row['coach_id'])
       .maybeSingle();
   final profile = coach?['profiles'] as Map<String, dynamic>?;
@@ -72,6 +74,15 @@ Future<ContactRequest> studentMapRequest(
       .eq('student_id', row['student_id'])
       .eq('coach_id', row['coach_id'])
       .maybeSingle();
+  return _studentRequestFromRows(row, student, profile, conversation);
+}
+
+ContactRequest _studentRequestFromRows(
+  Map<String, dynamic> row,
+  Map<String, dynamic>? student,
+  Map<String, dynamic>? profile,
+  Map<String, dynamic>? conversation,
+) {
   return ContactRequest(
     id: row['id'] as String,
     studentId: row['student_id'] as String,
@@ -92,4 +103,68 @@ Future<ContactRequest> studentMapRequest(
         ? null
         : DateTime.parse(row['resolved_at'] as String),
   );
+}
+
+/// Resolve visible related rows in bounded batches and retain request ordering.
+Future<List<ContactRequest>> studentMapRequests(
+  SupabaseClient client,
+  List<Map<String, dynamic>> rows,
+) async {
+  const batchSize = 50;
+  final result = <ContactRequest>[];
+  for (var offset = 0; offset < rows.length; offset += batchSize) {
+    final batch = rows.skip(offset).take(batchSize).toList();
+    final studentIds = batch
+        .map((r) => r['student_id'] as String)
+        .toSet()
+        .toList();
+    final coachIds = batch.map((r) => r['coach_id'] as String).toSet().toList();
+    final students = await studentPages(
+      (start, end) async => await client
+          .from('profiles')
+          .select('id,full_name,avatar_path')
+          .inFilter('id', studentIds)
+          .order('id')
+          .range(start, end),
+    );
+    final coaches = await studentPages(
+      (start, end) async => await client
+          .from('coaches')
+          .select(
+            'id,profile_id,profiles!coaches_profile_id_fkey(full_name,avatar_path)',
+          )
+          .inFilter('id', coachIds)
+          .order('id')
+          .range(start, end),
+    );
+    final conversations = await studentPages(
+      (start, end) async => await client
+          .from('conversations')
+          .select('id,student_id,coach_id')
+          .inFilter('student_id', studentIds)
+          .inFilter('coach_id', coachIds)
+          .order('id')
+          .range(start, end),
+    );
+    final studentById = {for (final r in students) r['id'] as String: r};
+    final coachById = {for (final r in coaches) r['id'] as String: r};
+    final conversationByPair = {
+      for (final r in conversations)
+        (r['student_id'] as String, r['coach_id'] as String): r,
+    };
+    for (final row in batch) {
+      final studentId = row['student_id'] as String;
+      final coachId = row['coach_id'] as String;
+      final coach = coachById[coachId];
+      result.add(
+        _studentRequestFromRows(
+          row,
+          studentById[studentId],
+          coach?['profiles'] as Map<String, dynamic>?,
+          conversationByPair[(studentId, coachId)],
+        ),
+      );
+    }
+  }
+  return result;
 }

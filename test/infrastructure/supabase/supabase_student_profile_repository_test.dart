@@ -27,6 +27,10 @@ void main() {
         expect(data.containsKey('updated_at'), false);
         return jsonResponse(null, r, 201);
       }
+      expect(
+        r.url.queryParameters['select'],
+        '*,profiles!student_profiles_user_id_fkey(full_name)',
+      );
       return jsonResponse({
         'user_id': actor,
         'profiles': {'full_name': 'Ana'},

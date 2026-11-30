@@ -44,7 +44,7 @@ class SupabaseContactRequestRepository implements ContactRequestRepository {
               .order('id', ascending: false)
               .range(start, end),
         );
-        return Future.wait(rows.map((r) => studentMapRequest(_client, r)));
+        return studentMapRequests(_client, rows);
       });
   @override
   Future<List<ContactRequest>> getStudentRequests(String studentId) async {
