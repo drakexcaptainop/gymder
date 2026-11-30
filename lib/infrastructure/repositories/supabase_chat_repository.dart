@@ -329,7 +329,6 @@ class SupabaseChatRepository implements ChatRepository {
   }) => Stream.multi((out) {
     RealtimeChannel? channel;
     var closed = false;
-    var subscribed = false;
     Future<void> pending = Future.value();
     void refresh() {
       pending = pending.then((_) async {
@@ -360,8 +359,7 @@ class SupabaseChatRepository implements ChatRepository {
           )
           .subscribe((status, error) {
             if (status == RealtimeSubscribeStatus.subscribed) {
-              if (subscribed) refresh();
-              subscribed = true;
+              refresh();
             }
           });
       refresh();
@@ -386,7 +384,6 @@ class SupabaseChatRepository implements ChatRepository {
   Stream<String> get onConversationsChanged => Stream.multi((out) {
     RealtimeChannel? channel;
     var closed = false;
-    var subscribed = false;
 
     try {
       chatActor(client);
@@ -403,8 +400,7 @@ class SupabaseChatRepository implements ChatRepository {
           )
           .subscribe((status, error) {
             if (status == RealtimeSubscribeStatus.subscribed) {
-              if (subscribed && !closed) out.add('');
-              subscribed = true;
+              if (!closed) out.add('');
             }
           });
     } catch (e, s) {
