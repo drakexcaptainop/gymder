@@ -137,7 +137,7 @@ Después de revisar el destino y obtener autorización para modificarlo, desde e
 
 ```sh
 supabase link --project-ref <PROJECT_REF>
-supabase db push
+supabase db push --remote
 supabase functions deploy delete-account
 supabase db query --remote --file supabase/seed.sql
 ```

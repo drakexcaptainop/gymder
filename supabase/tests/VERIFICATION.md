@@ -18,7 +18,7 @@ Con autorización para modificar el proyecto remoto, desde la raíz y sustituyen
 
 ```sh
 supabase link --project-ref <PROJECT_REF>
-supabase db push
+supabase db push --remote
 supabase functions deploy delete-account
 ```
 
