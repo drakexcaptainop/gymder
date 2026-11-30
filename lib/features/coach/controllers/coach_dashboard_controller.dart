@@ -66,14 +66,22 @@ class CoachDashboardController extends ChangeNotifier {
        _analytics = analytics,
        _preferences = preferences {
     if (onProfileChanged != null) {
-      _profileChangeSub = onProfileChanged.listen((changedCoachId) {
-        if (!_disposed &&
-            !_isTogglingVisibility &&
-            _coachId.isNotEmpty &&
-            changedCoachId == _coachId) {
-          unawaited(_refreshProfileSilently());
-        }
-      });
+      _profileChangeSub = onProfileChanged.listen(
+        (changedCoachId) {
+          if (!_disposed &&
+              !_isTogglingVisibility &&
+              _coachId.isNotEmpty &&
+              changedCoachId == _coachId) {
+            unawaited(_refreshProfileSilently());
+          }
+        },
+        onError: (Object error, StackTrace stack) {
+          if (_disposed) return;
+          _errorMessage =
+              'No pudimos actualizar el perfil. Intenta nuevamente.';
+          _safeNotify();
+        },
+      );
     }
   }
 

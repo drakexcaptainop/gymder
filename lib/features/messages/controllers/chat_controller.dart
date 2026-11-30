@@ -30,6 +30,7 @@ class ChatController extends ChangeNotifier {
   final GetConversationSummaries _getSummaries;
   final GetCoachDetail _getCoachDetail;
   final WatchChatMessages _watchMessages;
+  final GetChatMessages? _getMessages;
   final SendChatMessage _sendChatMessage;
   final SendChatImageMessage _sendChatImageMessage;
   final MarkChatMessagesRead _markMessagesRead;
@@ -61,6 +62,7 @@ class ChatController extends ChangeNotifier {
     required GetConversationSummaries getSummaries,
     required GetCoachDetail getCoachDetail,
     required WatchChatMessages watchMessages,
+    GetChatMessages? getMessages,
     required SendChatMessage sendChatMessage,
     required SendChatImageMessage sendChatImageMessage,
     required MarkChatMessagesRead markMessagesRead,
@@ -87,6 +89,7 @@ class ChatController extends ChangeNotifier {
        _getSummaries = getSummaries,
        _getCoachDetail = getCoachDetail,
        _watchMessages = watchMessages,
+       _getMessages = getMessages,
        _sendChatMessage = sendChatMessage,
        _sendChatImageMessage = sendChatImageMessage,
        _markMessagesRead = markMessagesRead,
@@ -102,6 +105,8 @@ class ChatController extends ChangeNotifier {
        _preferences = preferences;
 
   StreamSubscription<List<ChatMessage>>? _subscription;
+  Timer? _mediaRefreshTimer;
+  int _messageRevision = 0;
   StreamSubscription<void>? _blocksSubscription;
   int _initGeneration = 0;
   bool _disposed = false;
@@ -153,6 +158,7 @@ class ChatController extends ChangeNotifier {
     }
     return _disabledReason;
   }
+
   bool get isSending => _isSending;
   String? get sendError => _sendError;
   bool get hasRetryableSendError =>
@@ -171,6 +177,7 @@ class ChatController extends ChangeNotifier {
 
   Future<void> init() async {
     final gen = ++_initGeneration;
+    _mediaRefreshTimer?.cancel();
     await _subscription?.cancel();
     _subscription = null;
     await _blocksSubscription?.cancel();
@@ -293,46 +300,52 @@ class ChatController extends ChangeNotifier {
       if (!_isCurrentInit(gen)) return;
 
       final firstEmission = Completer<void>();
-      _subscription = _watchMessages(
-        conversationId,
-        readerId: currentProfileId,
-      ).listen(
-        (list) {
-          if (!_isCurrentInit(gen)) return;
-          _messages = list;
-          _errorMessage = null;
-          _canSend = true;
-          _isLoading = false;
-          if (!firstEmission.isCompleted) firstEmission.complete();
-          _safeNotify();
-          if (list.any((m) => m.senderId != currentProfileId && !m.isRead)) {
-            unawaited(_markReadSafely());
-          }
-        },
-        onError: (Object error, StackTrace _) {
-          if (!_isCurrentInit(gen)) return;
-          _isLoading = false;
-          _canSend = false;
-          _messages = const [];
-          _errorMessage = error is StateError
-              ? 'No tienes permiso para acceder a esta conversación.'
-              : 'No pudimos cargar los mensajes. Intenta de nuevo.';
-          if (!firstEmission.isCompleted) firstEmission.complete();
-          _safeNotify();
-        },
-        onDone: () {
-          if (!_isCurrentInit(gen)) return;
-          if (!firstEmission.isCompleted) {
-            _isLoading = false;
-            _canSend = false;
-            _errorMessage =
-                'La conexión del chat se cerró antes de cargar los mensajes. Intenta de nuevo.';
-            firstEmission.complete();
-            _safeNotify();
-          }
-        },
-      );
+      _subscription = _watchMessages(conversationId, readerId: currentProfileId)
+          .listen(
+            (list) {
+              if (!_isCurrentInit(gen)) return;
+              _messageRevision++;
+              _messages = list;
+              _errorMessage = null;
+              _canSend = true;
+              _isLoading = false;
+              if (!firstEmission.isCompleted) firstEmission.complete();
+              _safeNotify();
+              if (list.any(
+                (m) => m.senderId != currentProfileId && !m.isRead,
+              )) {
+                unawaited(_markReadSafely());
+              }
+            },
+            onError: (Object error, StackTrace _) {
+              if (!_isCurrentInit(gen)) return;
+              _isLoading = false;
+              _canSend = false;
+              _messages = const [];
+              _errorMessage = error is StateError
+                  ? 'No tienes permiso para acceder a esta conversación.'
+                  : 'No pudimos cargar los mensajes. Intenta de nuevo.';
+              if (!firstEmission.isCompleted) firstEmission.complete();
+              _safeNotify();
+            },
+            onDone: () {
+              if (!_isCurrentInit(gen)) return;
+              if (!firstEmission.isCompleted) {
+                _isLoading = false;
+                _canSend = false;
+                _errorMessage =
+                    'La conexión del chat se cerró antes de cargar los mensajes. Intenta de nuevo.';
+                firstEmission.complete();
+                _safeNotify();
+              }
+            },
+          );
 
+      if (_getMessages != null) {
+        _mediaRefreshTimer = Timer.periodic(const Duration(seconds: 45), (_) {
+          unawaited(_refreshMedia(gen));
+        });
+      }
       try {
         await firstEmission.future.timeout(initialLoadTimeout);
       } on TimeoutException {
@@ -357,6 +370,33 @@ class ChatController extends ChangeNotifier {
       _isLoading = false;
       _canSend = false;
       _errorMessage = 'No pudimos abrir esta conversación. Intenta de nuevo.';
+      _safeNotify();
+    }
+  }
+
+  Future<void> refreshMedia() => _refreshMedia(_initGeneration);
+
+  Future<void> _refreshMedia(int generation) async {
+    if (!_messages.any((message) => message.imageUrl != null)) return;
+    final revision = _messageRevision;
+    try {
+      final messages = await _getMessages!(
+        _activeConversationId,
+        readerId: currentProfileId,
+      );
+      if (!_isCurrentInit(generation) || revision != _messageRevision) return;
+      _messages = messages;
+      _messageRevision++;
+      if (_errorMessage ==
+          'No pudimos actualizar las imágenes. Intenta de nuevo.') {
+        _errorMessage = null;
+        _canSend = true;
+      }
+      _safeNotify();
+    } catch (_) {
+      if (!_isCurrentInit(generation)) return;
+      _errorMessage = 'No pudimos actualizar las imágenes. Intenta de nuevo.';
+      _canSend = false;
       _safeNotify();
     }
   }
@@ -393,14 +433,12 @@ class ChatController extends ChangeNotifier {
       );
       _conversation = opened;
       await _subscription?.cancel();
-      _subscription = _watchMessages(
-        opened.id,
-        readerId: currentProfileId,
-      ).listen((list) {
-        _messages = list;
-        _errorMessage = null;
-        _safeNotify();
-      });
+      _subscription = _watchMessages(opened.id, readerId: currentProfileId)
+          .listen((list) {
+            _messages = list;
+            _errorMessage = null;
+            _safeNotify();
+          });
       return opened.id;
     }
     return conversationId;
@@ -507,11 +545,7 @@ class ChatController extends ChangeNotifier {
       final img = _failedImageDraft!;
       final caption = _failedImageCaption ?? '';
       final uploaded = _failedUploadedMedia;
-      return _sendImageInternal(
-        img,
-        caption: caption,
-        reusedUpload: uploaded,
-      );
+      return _sendImageInternal(img, caption: caption, reusedUpload: uploaded);
     }
     if (_failedTextDraft != null) {
       final draft = _failedTextDraft!;
@@ -669,6 +703,7 @@ class ChatController extends ChangeNotifier {
   void dispose() {
     _initGeneration++;
     _disposed = true;
+    _mediaRefreshTimer?.cancel();
     _discardPendingUpload();
     unawaited(_subscription?.cancel());
     unawaited(_blocksSubscription?.cancel());

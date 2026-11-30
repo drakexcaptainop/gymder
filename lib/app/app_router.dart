@@ -23,11 +23,13 @@ import 'auth/legal_page.dart';
 import 'auth/splash_page.dart';
 import 'coach_shell.dart';
 import 'session_controller.dart';
+import 'public_coaches_page.dart';
 import 'student_shell.dart';
 
 const _splash = '/inicio';
 const _welcome = '/bienvenida';
 const _login = '/iniciar-sesion';
+const _publicCoaches = '/explorar';
 const _register = '/crear-cuenta';
 const _reset = '/recuperar-contrasena';
 const _terms = '/terminos';
@@ -41,7 +43,7 @@ const _studentRoot = '/estudiante';
 const _coachRoot = '/coach';
 const _studentHome = '$_studentRoot/descubrir';
 const _coachHome = '$_coachRoot/panel';
-const _publicPaths = {_welcome, _login, _register, _reset};
+const _publicPaths = {_welcome, _login, _register, _reset, _publicCoaches};
 
 /// Router reactivo a la sesión, con una pila independiente por pestaña.
 GoRouter buildAppRouter(SessionController session) => GoRouter(
@@ -51,6 +53,7 @@ GoRouter buildAppRouter(SessionController session) => GoRouter(
   routes: [
     _page(_splash, AppRoutes.splash, const SplashPage()),
     _page(_welcome, AppRoutes.welcome, const WelcomePage()),
+    _page(_publicCoaches, AppRoutes.publicCoaches, const PublicCoachesPage()),
     _page(_login, AppRoutes.login, const LoginPage()),
     _page(_register, AppRoutes.register, const RegisterPage()),
     _page(_reset, AppRoutes.passwordReset, const PasswordResetPage()),

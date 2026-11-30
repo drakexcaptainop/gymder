@@ -82,6 +82,11 @@ class WelcomePage extends StatelessWidget {
                           label: 'Iniciar sesión',
                           onPressed: () => context.pushNamed(AppRoutes.login),
                         ),
+                        TextButton(
+                          onPressed: () =>
+                              context.pushNamed(AppRoutes.publicCoaches),
+                          child: const Text('Explorar coaches sin cuenta'),
+                        ),
                         const SizedBox(height: AppSpacing.sm),
                         Center(
                           child: Wrap(
