@@ -150,7 +150,7 @@ returns table(request_id uuid,student_id uuid,student_name text,student_avatar_p
 language plpgsql stable security definer set search_path='' as $$
 begin
  if not private.owns_coach(p_coach_id) then raise exception using errcode='P0001',message='coach_not_owned'; end if;
- return query select r.id,r.student_id,p.full_name,p.avatar_path,s.age,coalesce(s.goals,'{}'::text[]),coalesce(s.level,'beginner'),coalesce(s.modality,'hybrid'::public.coaching_modality),coalesce(s.budget_min,0),coalesce(s.budget_max,300),coalesce(s.currency_code,'BOB'),r.is_super_interest,r.inquired_plan_id,r.inquired_plan_title,r.student_goal,r.status,r.created_at
+ return query select r.id,r.student_id,p.full_name::text,p.avatar_path,s.age,coalesce(s.goals,'{}'::text[]),coalesce(s.level,'beginner'),coalesce(s.modality,'hybrid'::public.coaching_modality),coalesce(s.budget_min,0),coalesce(s.budget_max,300),coalesce(s.currency_code,'BOB'),r.is_super_interest,r.inquired_plan_id,r.inquired_plan_title,r.student_goal,r.status,r.created_at
  from public.contact_requests r join public.profiles p on p.id=r.student_id left join public.student_profiles s on s.user_id=r.student_id
  where r.coach_id=p_coach_id and private.pair_unblocked(r.student_id,r.coach_id) order by r.created_at desc,r.id desc;
 end $$;

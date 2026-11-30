@@ -42,6 +42,8 @@ select pg_temp.denied($q$insert into public.profiles(id,full_name) values ('9000
 with changed as (update public.profiles set full_name='forged' where id='90000000-0000-4000-8000-000000000002' returning 1) select pg_temp.assert_true(count(*)=0,'cannot update other profile') from changed;
 update public.profiles set role='coach' where id='90000000-0000-4000-8000-000000000001';
 select pg_temp.assert_true((select role='coach' from public.profiles where id='90000000-0000-4000-8000-000000000001'),'switch role');
+select public.record_swipe('20000000-0000-4000-8000-000000000001','pass','role-switch');
+select public.reset_passed_coaches();
 update public.profiles set role='student' where id='90000000-0000-4000-8000-000000000001';
 insert into public.student_profiles(user_id,goals) values ('90000000-0000-4000-8000-000000000001',array['fuerza']);
 select pg_temp.denied($q$insert into public.student_profiles(user_id) values ('90000000-0000-4000-8000-000000000002')$q$,'cannot create other student profile');
@@ -88,6 +90,8 @@ select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000002'
 set local role authenticated;
 update public.contact_requests set status='accepted' where student_id='90000000-0000-4000-8000-000000000001' and status='pending';
 select pg_temp.assert_true((select count(*) from public.student_profiles where user_id='90000000-0000-4000-8000-000000000001')=1,'coach can read interested student');
+select pg_temp.assert_true((select count(*) from public.get_interested_students('20000000-0000-4000-8000-000000000001'))=2,'interested students RPC');
+select pg_temp.assert_true((public.get_coach_dashboard_metrics('20000000-0000-4000-8000-000000000001',7)->'matches'->>'current')::int=1,'dashboard metrics RPC');
 reset role;
 select set_config('request.jwt.claim.sub','90000000-0000-4000-8000-000000000001',true);
 set local role authenticated;
@@ -163,7 +167,11 @@ select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000002'
 set local role authenticated;
 select pg_temp.assert_true((select count(*) from public.messages)=0,'blocked coach cannot read messages');
 select pg_temp.assert_true((select count(*) from public.conversations)=0,'blocked coach cannot read conversations');
+select public.delete_coach_conversations('20000000-0000-4000-8000-000000000001');
+select public.delete_coach_requests('20000000-0000-4000-8000-000000000001');
 reset role;
+select pg_temp.assert_true((select count(*) from public.conversations where coach_id='20000000-0000-4000-8000-000000000001')=0,'owner cleanup removes blocked conversation');
+select pg_temp.assert_true((select count(*) from public.contact_requests where coach_id='20000000-0000-4000-8000-000000000001')=0,'owner cleanup removes blocked requests');
 select pg_temp.assert_true(exists(select 1 from pg_publication_tables where pubname='supabase_realtime' and schemaname='public' and tablename='messages'),'messages in realtime publication');
 select pg_temp.assert_true(not has_function_privilege('anon','public.record_swipe(uuid,text,text,text,uuid,text)','EXECUTE'),'anonymous swipe denied');
 select pg_temp.assert_true(not has_function_privilege('authenticated','public.check_review_has_conversation()','EXECUTE'),'trigger function not callable');
