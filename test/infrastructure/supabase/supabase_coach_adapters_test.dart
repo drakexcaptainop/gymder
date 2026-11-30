@@ -216,6 +216,10 @@ void main() {
       greaterThan(0),
     );
     expect(requests.first.url.queryParameters['id'], 'eq.coach');
+    expect(
+      requests.first.url.queryParameters['select'],
+      '*,profiles!coaches_profile_id_fkey(full_name,avatar_path)',
+    );
   });
   test(
     'perfil guarda JSON completo y envía rutas relativas de verificación',
@@ -378,4 +382,348 @@ void main() {
       throwsArgumentError,
     );
   });
+  test(
+    'eventos conservan identidad nula sin consentimiento y leen solo propios',
+    () async {
+      await login();
+      response = (_) => null;
+      final service = SupabaseAnalyticsService(client);
+      await service.track(name: AnalyticsEventName.profileViewed);
+      expect(jsonDecode(requests.last.body)['user_id'], isNull);
+      response = (_) => [
+        {
+          'id': 'event',
+          'user_id': uid,
+          'name': 'sign_up',
+          'properties': {'source': 'app'},
+          'created_at': '2026-01-01T00:00:00Z',
+        },
+      ];
+      final events = await service.getTrackedEvents();
+      expect(events.single.name, AnalyticsEventName.signUp);
+      expect(events.single.userId, uid);
+      expect(events.single.timestamp, DateTime.utc(2026));
+      expect(requests.last.url.queryParameters['user_id'], 'eq.$uid');
+      expect(
+        requests.last.url.queryParameters['order'],
+        'created_at.asc.nullslast,id.asc.nullslast',
+      );
+    },
+  );
+  test('eventos anónimos no se consultan ni atribuyen', () async {
+    response = (_) => null;
+    final service = SupabaseAnalyticsService(client);
+    expect(await service.getTrackedEvents(), isEmpty);
+    expect(requests, isEmpty);
+    await service.track(name: AnalyticsEventName.swipe);
+    expect(jsonDecode(requests.single.body)['user_id'], isNull);
+    await expectLater(
+      service.track(name: AnalyticsEventName.swipe, userId: uid),
+      throwsStateError,
+    );
+  });
+  test(
+    'provisión verifica identidad, actualiza nombre e inserta sin sobrescribir',
+    () async {
+      await login();
+      response = (req) => req.url.path.endsWith('/profiles')
+          ? {'id': uid}
+          : req.method == 'GET'
+          ? {'id': 'coach'}
+          : null;
+      final repo = SupabaseCoachProfileRepository(client);
+      expect(
+        await repo.ensureCoachProfile(
+          profileId: uid,
+          displayName: ' Coach ',
+          city: ' La Paz ',
+        ),
+        'coach',
+      );
+      expect(requests[0].url.queryParameters['role'], 'eq.coach');
+      expect(jsonDecode(requests[0].body)['full_name'], 'Coach');
+      expect(requests[1].url.queryParameters['on_conflict'], 'profile_id');
+      expect(
+        requests[1].headers['prefer'],
+        contains('resolution=ignore-duplicates'),
+      );
+      expect(jsonDecode(requests[1].body), {
+        'profile_id': uid,
+        'city': 'La Paz',
+        'visible': false,
+      });
+      expect(requests[2].url.queryParameters['profile_id'], 'eq.$uid');
+      await expectLater(
+        repo.ensureCoachProfile(profileId: 'other', displayName: 'Coach'),
+        throwsStateError,
+      );
+      response = (_) => null;
+      await expectLater(
+        repo.ensureCoachProfile(profileId: uid, displayName: 'Coach'),
+        throwsStateError,
+      );
+    },
+  );
+  test(
+    'perfil oculto y modificaciones vacías se tratan según su contrato',
+    () async {
+      await login();
+      response = (_) => null;
+      final repo = SupabaseCoachProfileRepository(client);
+      expect(await repo.getCoachProfile('hidden'), isNull);
+      await expectLater(repo.getProfileCompletion('hidden'), throwsStateError);
+      await expectLater(
+        repo.setVisibility(coachId: 'hidden', visible: true),
+        throwsStateError,
+      );
+      expect(jsonDecode(requests.last.body), {'visible': true});
+      expect(requests.last.url.queryParameters['id'], 'eq.hidden');
+      await expectLater(
+        repo.updateCoachProfile(
+          const CoachProfile(coachId: 'c', profileId: uid, publicName: ' '),
+        ),
+        throwsArgumentError,
+      );
+      await expectLater(
+        repo.reorderGallery(
+          coachId: 'c',
+          orderedUrls: List.filled(7, 'https://example.invalid/a'),
+        ),
+        throwsArgumentError,
+      );
+    },
+  );
+  test('planes rechazan entradas inválidas, filas vacías y permisos', () async {
+    final repo = SupabasePlanRepository(client);
+    await expectLater(
+      repo.createPlan(
+        const Plan(
+          id: '',
+          coachId: 'c',
+          title: ' ',
+          price: 1,
+          currencyCode: 'BOB',
+        ),
+      ),
+      throwsArgumentError,
+    );
+    await expectLater(
+      repo.createPlan(
+        const Plan(
+          id: '',
+          coachId: 'c',
+          title: 'P',
+          price: -1,
+          currencyCode: 'BOB',
+        ),
+      ),
+      throwsArgumentError,
+    );
+    response = (_) => null;
+    expect(await repo.getPlanById('missing'), isNull);
+    await expectLater(
+      repo.setPlanActive(coachId: 'c', planId: 'missing', isActive: true),
+      throwsStateError,
+    );
+    await expectLater(
+      repo.setPopularPlan(coachId: 'c', planId: 'missing'),
+      throwsStateError,
+    );
+    response = (_) => http.Response(
+      jsonEncode({'code': '42501', 'message': 'permission denied'}),
+      403,
+      headers: {'content-type': 'application/json'},
+    );
+    await expectLater(repo.getCoachPlans('c'), throwsStateError);
+    response = (_) => http.Response(
+      jsonEncode({'code': '23514', 'message': 'plans_price_check'}),
+      400,
+      headers: {'content-type': 'application/json'},
+    );
+    await expectLater(
+      repo.createPlan(
+        const Plan(
+          id: '',
+          coachId: 'c',
+          title: 'P',
+          price: 1,
+          currencyCode: 'BOB',
+        ),
+      ),
+      throwsArgumentError,
+    );
+    response = (_) => http.Response(
+      jsonEncode({'code': 'P0001', 'message': 'unknown_failure'}),
+      400,
+      headers: {'content-type': 'application/json'},
+    );
+    await expectLater(
+      repo.getCoachPlans('c'),
+      throwsA(isA<PostgrestException>()),
+    );
+    response = (_) => throw http.ClientException('offline');
+    await expectLater(
+      repo.getCoachPlans('c'),
+      throwsA(isA<http.ClientException>()),
+    );
+  });
+  test('visita anónima y métricas denegadas no inventan datos', () async {
+    response = (_) => null;
+    final repo = SupabaseCoachAnalyticsRepository(client);
+    await repo.recordProfileView(coachId: 'coach');
+    expect(jsonDecode(requests.last.body), {
+      'coach_id': 'coach',
+      'viewer_id': null,
+    });
+    await expectLater(
+      repo.getDashboardMetrics(coachId: 'coach', range: DashboardRange.days30),
+      throwsStateError,
+    );
+    response = (_) => http.Response(
+      jsonEncode({'code': '42501', 'message': 'permission denied'}),
+      403,
+      headers: {'content-type': 'application/json'},
+    );
+    await expectLater(
+      repo.recordProfileView(coachId: 'coach'),
+      throwsStateError,
+    );
+  });
+  test(
+    'storage publica avatares y galería, firma privadas y borra ruta',
+    () async {
+      await login();
+      response = (req) => req.method == 'DELETE'
+          ? []
+          : req.url.path.contains('/sign/')
+          ? {'signedURL': '/object/sign/chat-media/signed'}
+          : {'Key': 'unused'};
+      final service = SupabaseMediaStorage(client);
+      final avatar = await service.uploadMedia(
+        ownerId: uid,
+        fileName: 'a.png',
+        mediaType: MediaType.image,
+        bytes: [1],
+      );
+      expect(avatar.url, contains('/object/public/avatars/$uid/'));
+      expect(avatar.storagePath, startsWith('avatars/$uid/'));
+      expect(requests.last.body, contains('content-type: image/png'));
+      final video = await service.uploadMedia(
+        ownerId: uid,
+        fileName: 'v.mov',
+        mediaType: MediaType.video,
+        bytes: [2],
+        folder: 'coach-gallery',
+      );
+      expect(video.url, contains('/object/public/coach-gallery/$uid/'));
+      expect(requests.last.body, contains('content-type: video/quicktime'));
+      final chat = await service.uploadMedia(
+        ownerId: uid,
+        fileName: 'a.gif',
+        mediaType: MediaType.image,
+        bytes: [1],
+        folder: 'chat-media',
+      );
+      expect(chat.url, startsWith('storage://chat-media/$uid/'));
+      expect(
+        await service.resolveDisplayUrl('https://example.invalid/a'),
+        'https://example.invalid/a',
+      );
+      expect(
+        await service.resolveDisplayUrl(chat.url),
+        contains('/object/sign/chat-media/signed'),
+      );
+      expect(jsonDecode(requests.last.body)['expiresIn'], 60);
+      expect(requests.last.url.path, contains('/object/sign/chat-media/$uid/'));
+      await service.deleteMedia(chat.storagePath);
+      expect(requests.last.method, 'DELETE');
+      expect(jsonDecode(requests.last.body)['prefixes'], [
+        chat.storagePath.substring('chat-media/'.length),
+      ]);
+      expect(service.resolveLocalBytes(chat.url), isNull);
+    },
+  );
+  test(
+    'storage rechaza tamaño, formato, rutas e identidad inválidos',
+    () async {
+      await login();
+      final service = SupabaseMediaStorage(client);
+      await expectLater(
+        service.uploadMedia(
+          ownerId: uid,
+          fileName: 'a.png',
+          mediaType: MediaType.image,
+          bytes: List.filled(10 * 1024 * 1024 + 1, 0),
+        ),
+        throwsArgumentError,
+      );
+      await expectLater(
+        service.uploadMedia(
+          ownerId: uid,
+          fileName: 'a.exe',
+          mediaType: MediaType.document,
+          bytes: [1],
+        ),
+        throwsArgumentError,
+      );
+      await expectLater(
+        service.uploadMedia(
+          ownerId: uid,
+          fileName: 'a.png',
+          mediaType: MediaType.image,
+          bytes: [],
+        ),
+        throwsArgumentError,
+      );
+      await expectLater(
+        service.uploadMedia(
+          ownerId: 'other',
+          fileName: 'a.png',
+          mediaType: MediaType.image,
+          bytes: [1],
+        ),
+        throwsStateError,
+      );
+      await expectLater(
+        service.deleteMedia('chat-media/../a'),
+        throwsArgumentError,
+      );
+      await expectLater(
+        service.resolveDisplayUrl('storage://chat-media/$uid/a?x=1'),
+        throwsArgumentError,
+      );
+      expect(requests, isEmpty);
+    },
+  );
+  test(
+    'storage conserva errores de acceso y no convierte fallos desconocidos',
+    () async {
+      await login();
+      final service = SupabaseMediaStorage(client);
+      response = (_) => http.Response(
+        jsonEncode({
+          'statusCode': '403',
+          'message': 'denied',
+          'error': 'Forbidden',
+        }),
+        403,
+        headers: {'content-type': 'application/json'},
+      );
+      await expectLater(
+        service.resolveDisplayUrl('storage://chat-media/$uid/a.png'),
+        throwsA(
+          isA<StorageException>().having((e) => e.statusCode, 'status', '403'),
+        ),
+      );
+      response = (_) => http.Response(
+        jsonEncode({'statusCode': '500', 'message': 'server error'}),
+        500,
+        headers: {'content-type': 'application/json'},
+      );
+      await expectLater(
+        service.deleteMedia('chat-media/$uid/a.png'),
+        throwsA(isA<StorageException>()),
+      );
+    },
+  );
 }

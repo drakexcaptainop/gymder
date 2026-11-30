@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../domain/models/coach.dart';
 import '../../domain/models/coach_profile.dart';
@@ -8,16 +10,99 @@ class SupabaseCoachProfileRepository implements CoachProfileRepository {
   SupabaseCoachProfileRepository(this._client);
   final SupabaseClient _client;
   @override
-  Stream<String> get onProfileChanged async* {
-    var previous = <String>{};
-    await for (final rows
-        in _client.from('coaches').stream(primaryKey: ['id'])) {
-      final current = rows.map((row) => row['id'] as String).toSet();
-      for (final id in {...previous, ...current}) {
-        yield id;
+  Stream<String> get onProfileChanged {
+    late StreamController<String> controller;
+    RealtimeChannel? channel;
+    var closed = false;
+    var refreshing = false;
+    var refreshPending = false;
+    var initialized = false;
+    var version = 0;
+    var snapshot = <String, String?>{};
+
+    Future<void> refresh() async {
+      refreshPending = true;
+      if (refreshing) return;
+      refreshing = true;
+      try {
+        while (refreshPending && !closed) {
+          refreshPending = false;
+          final before = version;
+          final next = <String, String?>{};
+          var offset = 0;
+          while (true) {
+            final page = await _client
+                .from('coaches')
+                .select('id,updated_at')
+                .order('id', ascending: true)
+                .range(offset, offset + 999);
+            for (final row in page) {
+              next[row['id'] as String] = row['updated_at'] as String?;
+            }
+            if (page.length < 1000) break;
+            offset += page.length;
+          }
+          if (closed) return;
+          if (before != version) {
+            refreshPending = true;
+            continue;
+          }
+          if (initialized) {
+            for (final id in {...snapshot.keys, ...next.keys}) {
+              if (!snapshot.containsKey(id) ||
+                  !next.containsKey(id) ||
+                  snapshot[id] != next[id]) {
+                controller.add(id);
+              }
+            }
+          }
+          snapshot = next;
+          initialized = true;
+        }
+      } catch (error, stack) {
+        if (!closed) controller.addError(error, stack);
+      } finally {
+        refreshing = false;
       }
-      previous = current;
     }
+
+    controller = StreamController<String>(
+      onListen: () {
+        channel =
+            _client.channel(
+                'coach-profile-changes-${identityHashCode(controller)}',
+              )
+              ..onPostgresChanges(
+                event: PostgresChangeEvent.all,
+                schema: 'public',
+                table: 'coaches',
+                callback: (payload) {
+                  final record = payload.eventType == PostgresChangeEvent.delete
+                      ? payload.oldRecord
+                      : payload.newRecord;
+                  final id = record['id'];
+                  if (closed || id is! String) return;
+                  version++;
+                  if (payload.eventType == PostgresChangeEvent.delete) {
+                    snapshot.remove(id);
+                  } else {
+                    snapshot[id] = record['updated_at'] as String?;
+                  }
+                  controller.add(id);
+                },
+              )
+              ..subscribe((status, [error]) {
+                if (!closed && status == RealtimeSubscribeStatus.subscribed) {
+                  unawaited(refresh());
+                }
+              });
+      },
+      onCancel: () async {
+        closed = true;
+        if (channel != null) await _client.removeChannel(channel!);
+      },
+    );
+    return controller.stream;
   }
 
   @override
@@ -62,7 +147,7 @@ class SupabaseCoachProfileRepository implements CoachProfileRepository {
   Future<CoachProfile?> getCoachProfile(String coachId) => coachGuard(() async {
     final c = await _client
         .from('coaches')
-        .select('*,profiles(full_name,avatar_path)')
+        .select('*,profiles!coaches_profile_id_fkey(full_name,avatar_path)')
         .eq('id', coachId)
         .maybeSingle();
     if (c == null) return null;

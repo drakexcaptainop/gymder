@@ -15,7 +15,7 @@ class SupabaseAnalyticsService implements AnalyticsService {
     if (userId != null && userId != actor)
       throw StateError('Identidad no válida');
     await _client.from('analytics_events').insert({
-      'user_id': actor,
+      'user_id': userId,
       'name': coachSnake(name.name),
       'properties': properties,
     });
