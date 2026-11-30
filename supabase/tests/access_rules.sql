@@ -1,5 +1,8 @@
 -- Each test runs in a transaction on the offline stack. No fixture survives.
 begin;
+delete from public.plans where coach_id='20000000-0000-4000-8000-000000000001';
+delete from public.coach_media where coach_id='20000000-0000-4000-8000-000000000001';
+delete from public.coach_certifications where coach_id='20000000-0000-4000-8000-000000000001';
 create function pg_temp.assert_true(ok boolean, description text) returns void language plpgsql as $$
 begin if not coalesce(ok,false) then raise exception 'assertion failed: %',description; end if; end $$;
 create function pg_temp.expect_error(statement text, expected_code text, expected_message text) returns void language plpgsql as $$
@@ -17,7 +20,8 @@ begin
 end $$;
 insert into auth.users(id,aud,role,created_at,updated_at) values
  ('90000000-0000-4000-8000-000000000001','authenticated','authenticated',now(),now()),
- ('90000000-0000-4000-8000-000000000002','authenticated','authenticated',now(),now());
+ ('90000000-0000-4000-8000-000000000002','authenticated','authenticated',now(),now()),
+ ('90000000-0000-4000-8000-000000000003','authenticated','authenticated',now(),now());
 insert into public.profiles(id,full_name,role) values
  ('90000000-0000-4000-8000-000000000001','Test Student','student'),
  ('90000000-0000-4000-8000-000000000002','Test Other','student');
@@ -27,18 +31,18 @@ set local role anon;
 select pg_temp.assert_true((select count(*) from public.coaches)>0,'anonymous coach listing');
 select pg_temp.assert_true((select count(*) from public.coach_stats)>0,'anonymous coach statistics');
 select pg_temp.assert_true((select count(*) from public.profiles)>0,'anonymous public coach profile');
-select pg_temp.assert_true((select count(*) from public.ads)=1,'anonymous active ads');
+select pg_temp.assert_true((select count(*) from public.ads where id='80000000-0000-4000-8000-000000000001')=1,'anonymous active ads');
 select pg_temp.denied($q$insert into public.ads(advertiser_name,title,destination_url) values ('x','x','x')$q$,'ads server managed');
 select pg_temp.denied($q$insert into public.coaches(profile_id) values ('90000000-0000-4000-8000-000000000001')$q$,'anonymous cannot create coach');
 insert into public.ad_events(ad_id,event_type) values ('80000000-0000-4000-8000-000000000001','impression');
 select pg_temp.denied($q$insert into public.ad_events(ad_id,event_type,profile_id) values ('80000000-0000-4000-8000-000000000001','click','90000000-0000-4000-8000-000000000001')$q$,'anonymous cannot impersonate ad user');
-select pg_temp.assert_true((select count(*) from public.plans)=0,'anonymous inactive or absent plans');
+select pg_temp.assert_true((select count(*) from public.plans)>0,'anonymous active plans');
 select pg_temp.denied($q$insert into public.student_profiles(user_id) values ('90000000-0000-4000-8000-000000000001')$q$,'anon cannot insert student');
 select pg_temp.denied($q$select public.open_direct_conversation('20000000-0000-4000-8000-000000000001')$q$,'anon cannot open direct chat');
 reset role;
 select set_config('request.jwt.claim.sub','90000000-0000-4000-8000-000000000001',true);
 set local role authenticated;
-select pg_temp.denied($q$insert into public.profiles(id,full_name) values ('90000000-0000-4000-8000-000000000002','Forged')$q$,'cannot create another profile');
+select pg_temp.denied($q$insert into public.profiles(id,full_name) values ('90000000-0000-4000-8000-000000000003','Forged')$q$,'cannot create another profile');
 with changed as (update public.profiles set full_name='forged' where id='90000000-0000-4000-8000-000000000002' returning 1) select pg_temp.assert_true(count(*)=0,'cannot update other profile') from changed;
 update public.profiles set role='coach' where id='90000000-0000-4000-8000-000000000001';
 select pg_temp.assert_true((select role='coach' from public.profiles where id='90000000-0000-4000-8000-000000000001'),'switch role');
@@ -72,7 +76,7 @@ select pg_temp.denied($q$insert into public.coach_media(coach_id,image_url) valu
 select pg_temp.denied($q$insert into public.favorites(profile_id,coach_id) values ('90000000-0000-4000-8000-000000000002','20000000-0000-4000-8000-000000000001')$q$,'other favorite');
 select pg_temp.denied($q$insert into public.contact_requests(student_id,coach_id) values ('90000000-0000-4000-8000-000000000002','20000000-0000-4000-8000-000000000001')$q$,'other contact request');
 select pg_temp.denied($q$insert into public.conversations(student_id,coach_id) values ('90000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000001')$q$,'conversation only via function');
-select pg_temp.expect_error($q$select public.open_direct_conversation('20000000-0000-4000-8000-000000000002')$q$,'P0001','direct_chat_unavailable');
+select pg_temp.expect_error($q$select public.open_direct_conversation('20000000-0000-4000-8000-000000000005')$q$,'P0001','direct_chat_unavailable');
 select public.open_direct_conversation('20000000-0000-4000-8000-000000000001');
 select pg_temp.expect_error($q$insert into public.reviews(student_id,coach_id,rating) values ('90000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000001',5)$q$,'P0001','accepted_request_required');
 insert into public.messages(conversation_id,sender_id,body) select id,'90000000-0000-4000-8000-000000000001','hello' from public.conversations where coach_id='20000000-0000-4000-8000-000000000001';
@@ -100,9 +104,9 @@ select pg_temp.denied($q$insert into public.reviews(student_id,coach_id,rating) 
 insert into storage.objects(bucket_id,name) values ('avatars','90000000-0000-4000-8000-000000000001/test.png');
 select pg_temp.denied($q$insert into storage.objects(bucket_id,name) values ('avatars','90000000-0000-4000-8000-000000000002/test.png')$q$,'storage owner path');
 insert into storage.objects(bucket_id,name) values ('verification-docs','90000000-0000-4000-8000-000000000001/id.pdf');
-insert into storage.objects(bucket_id,name) select 'chat-media',id::text || '/90000000-0000-4000-8000-000000000001/photo.png' from public.conversations where coach_id='20000000-0000-4000-8000-000000000001';
+insert into storage.objects(bucket_id,name) values ('chat-media','90000000-0000-4000-8000-000000000001/photo.png');
 select pg_temp.assert_true((select count(*) from storage.objects where bucket_id='chat-media')=1,'chat participant can upload and read');
-select pg_temp.assert_true((select count(*) from public.my_account_storage_objects())=2,'enumerate own storage');
+select pg_temp.assert_true((select count(*) from public.my_account_storage_objects())=3,'enumerate own storage');
 reset role;
 select set_config('request.jwt.claim.sub','90000000-0000-4000-8000-000000000002',true);
 set local role authenticated;
@@ -126,15 +130,15 @@ insert into public.coach_quick_replies(coach_id,title,body) values ('20000000-00
 insert into public.coach_media(coach_id,image_url) values ('20000000-0000-4000-8000-000000000001','test-gallery');
 select pg_temp.assert_true((select count(*) from public.coach_media where image_url='test-gallery')=1,'owner gallery');
 select public.save_coach_profile('20000000-0000-4000-8000-000000000001','{"public_name":"Coach Test","specialties":["Fuerza"],"languages":["Español"],"experience_years":4,"currency_code":"BOB","gallery":["a","b"],"certifications":[{"name":"Certificate","institution":"Test","year":2020}]}');
-select pg_temp.assert_true((select count(*) from public.coach_media)=2,'atomic profile gallery');
+select pg_temp.assert_true((select count(*) from public.coach_media where coach_id='20000000-0000-4000-8000-000000000001')=2,'atomic profile gallery');
 select pg_temp.expect_error($q$select public.replace_coach_gallery('20000000-0000-4000-8000-000000000001',array['a','b','c','d','e','f','g'])$q$,'22023','invalid_gallery');
-select pg_temp.assert_true((select count(*) from public.coach_media)=2,'failed replacement preserves gallery');
+select pg_temp.assert_true((select count(*) from public.coach_media where coach_id='20000000-0000-4000-8000-000000000001')=2,'failed replacement preserves gallery');
 select pg_temp.assert_true((select count(*) from public.notifications)>0,'owner contact notification');
 select public.reply_to_review((select id from public.reviews where student_id='90000000-0000-4000-8000-000000000001'),'Thanks');
 select pg_temp.assert_true((select coach_reply='Thanks' from public.reviews where student_id='90000000-0000-4000-8000-000000000001'),'coach reply');
 select pg_temp.denied($q$insert into public.notifications(recipient_id,notification_type,contact_request_id) values ('10000000-0000-4000-8000-000000000002','contact_request_created',gen_random_uuid())$q$,'notifications are server created');
 select pg_temp.assert_true((select count(*) from public.coach_profile_views)=1,'owner views');
-select pg_temp.assert_true((select count(*) from public.coach_certifications)=1,'owner certification');
+select pg_temp.assert_true((select count(*) from public.coach_certifications where coach_id='20000000-0000-4000-8000-000000000001')=1,'owner certification');
 select pg_temp.assert_true((select count(*) from public.coach_quick_replies)=1,'owner quick reply');
 select public.submit_coach_verification('20000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000002/id','10000000-0000-4000-8000-000000000002/certificate');
 select pg_temp.assert_true((select count(*) from public.coach_verifications)=1,'owner verification');

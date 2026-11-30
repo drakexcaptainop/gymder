@@ -1,5 +1,6 @@
 -- Run after all migrations against a disposable local database; no pgTAP required.
 begin;
+delete from public.plans where coach_id='20000000-0000-4000-8000-000000000001';
 do $$
 declare
   coach uuid := '20000000-0000-4000-8000-000000000001';

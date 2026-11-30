@@ -73,8 +73,10 @@ for file in supabase/tests/*.sql; do
   printf 'Testing %s\n' "$file"
   docker exec -i "$db" psql -v ON_ERROR_STOP=1 -U supabase_admin -d postgres < "$file" >/dev/null
 done
+node --disable-warning=ExperimentalWarning supabase/tests/delete_account_cors.cjs
 # Force overlap between two transactions racing for the fifth active slot.
 docker exec -i "$db" psql -v ON_ERROR_STOP=1 -U supabase_admin -d postgres >/dev/null <<'SQL'
+delete from public.plans where coach_id='20000000-0000-4000-8000-000000000001';
 insert into public.plans(coach_id,tier,title,price,currency_code)
 select '20000000-0000-4000-8000-000000000001','start','Race ' || n,1,'BOB' from generate_series(1,4) n;
 SQL
@@ -97,4 +99,46 @@ then
 fi
 wait "$first_pid"
 [[ $(docker exec "$db" psql -U supabase_admin -d postgres -Atc "select count(*) from public.plans where coach_id='20000000-0000-4000-8000-000000000001' and status='active'") = 5 ]]
-printf 'Local schema tests and concurrent plan limit passed.\n' 
+# Re-running seed when the demo coach already has the maximum gallery size and
+# five plans must not fire limit triggers for already-present seed rows.
+docker exec -i "$db" psql -v ON_ERROR_STOP=1 -U supabase_admin -d postgres >/dev/null <<'SQL'
+delete from public.plans where coach_id='20000000-0000-4000-8000-000000000001';
+insert into public.plans(id,coach_id,tier,title,price,currency_code,is_popular)
+values ('50000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000001','start','Plan fuerza',150,'BOB',true);
+insert into public.plans(coach_id,tier,title,price,currency_code)
+select '20000000-0000-4000-8000-000000000001','start','Additional ' || n,1,'BOB' from generate_series(1,4) n;
+insert into public.coach_media(coach_id,image_url,sort_order)
+select '20000000-0000-4000-8000-000000000001','https://example.invalid/additional-' || n,n+2 from generate_series(1,3) n;
+SQL
+docker exec -i "$db" psql -v ON_ERROR_STOP=1 -U supabase_admin -d postgres < supabase/seed.sql >/dev/null
+# Direct super-request and swipe share one locked UTC-day budget.
+docker exec -i "$db" psql -v ON_ERROR_STOP=1 -U supabase_admin -d postgres >/dev/null <<'SQL'
+insert into auth.users(id,aud,role,created_at,updated_at) values ('96000000-0000-4000-8000-000000000001','authenticated','authenticated',now(),now());
+insert into public.profiles(id,full_name) values ('96000000-0000-4000-8000-000000000001','Concurrency Test');
+SQL
+(
+ docker exec -i "$db" psql -v ON_ERROR_STOP=1 -U supabase_admin -d postgres >/dev/null <<'SQL'
+begin;
+select set_config('request.jwt.claim.sub','96000000-0000-4000-8000-000000000001',true);
+set local role authenticated;
+insert into public.contact_requests(student_id,coach_id,is_super_interest) values ('96000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000001',true);
+select pg_sleep(2);
+commit;
+SQL
+) &
+first_pid=$!
+sleep 1
+if docker exec -i "$db" psql -v ON_ERROR_STOP=1 -U supabase_admin -d postgres >/dev/null 2>&1 <<'SQL'
+begin;
+select set_config('request.jwt.claim.sub','96000000-0000-4000-8000-000000000001',true);
+set local role authenticated;
+select public.record_swipe('20000000-0000-4000-8000-000000000002','super_interest','concurrent');
+commit;
+SQL
+then
+ echo 'Concurrent super-interest limit unexpectedly bypassed' >&2
+ exit 1
+fi
+wait "$first_pid"
+[[ $(docker exec "$db" psql -U supabase_admin -d postgres -Atc "select count(*) from private.super_interest_usage where student_id='96000000-0000-4000-8000-000000000001'") = 1 ]]
+printf 'Local schema tests and concurrent plan and super-interest limits passed.\n'

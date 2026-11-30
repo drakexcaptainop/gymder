@@ -55,7 +55,7 @@ declare actor uuid:=auth.uid();
 begin
  if actor is null then raise exception using errcode='P0001',message='authentication_required'; end if;
  if nullif(btrim(p_session_id),'') is null then raise exception using errcode='22023',message='invalid_session'; end if;
- return jsonb_build_object('super_interests_used_today',(select count(*) from public.swipes where student_id=actor and type='super_interest' and created_at >= date_trunc('day',now() at time zone 'UTC') at time zone 'UTC'),
+ return jsonb_build_object('super_interests_used_today',(select count(*) from private.super_interest_usage where student_id=actor and usage_day=(now() at time zone 'UTC')::date),
  'undos_used_in_session',(select count(*) from private.swipe_undos where student_id=actor and session_id=p_session_id),
  'has_undoable_swipe',exists(select 1 from public.swipes where student_id=actor and session_id=p_session_id));
 end $$;
@@ -67,7 +67,7 @@ begin
  if p_type not in ('like','pass','super_interest') or nullif(btrim(p_session_id),'') is null then raise exception using errcode='22023',message='invalid_swipe'; end if;
  perform 1 from public.profiles where id=actor for update;
  if not private.is_listed_coach(p_coach_id) or exists(select 1 from public.coaches where id=p_coach_id and profile_id=actor) then raise exception using errcode='P0001',message='coach_unavailable'; end if;
- if p_type='super_interest' and exists(select 1 from public.swipes where student_id=actor and type='super_interest' and created_at >= date_trunc('day',now() at time zone 'UTC') at time zone 'UTC') then raise exception using errcode='P0001',message='super_interest_limit'; end if;
+ if p_type='super_interest' and exists(select 1 from private.super_interest_usage where student_id=actor and usage_day=(now() at time zone 'UTC')::date) then raise exception using errcode='P0001',message='super_interest_limit'; end if;
  if p_type <> 'pass' then
    insert into public.favorites(profile_id,coach_id) values(actor,p_coach_id) on conflict do nothing;
    made_favorite:=found;
@@ -95,6 +95,7 @@ begin
  insert into private.swipe_undos(student_id,session_id) values(actor,p_session_id);
  if entry.created_favorite then delete from public.favorites where profile_id=actor and coach_id=entry.coach_id; end if;
  if entry.created_contact_request_id is not null then update public.contact_requests set status='cancelled',resolved_at=now() where id=entry.created_contact_request_id and status='pending'; end if;
+ delete from private.super_interest_usage where student_id=actor and swipe_id=entry.id;
  delete from public.swipes where id=entry.id;
  return entry;
 end $$;
