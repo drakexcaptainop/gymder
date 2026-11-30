@@ -19,6 +19,7 @@ class CoachPhotoBox extends StatelessWidget {
     this.fit = BoxFit.cover,
     this.mediaStorage,
     this.placeholderColor,
+    this.onNetworkError,
   });
 
   final String? url;
@@ -27,6 +28,7 @@ class CoachPhotoBox extends StatelessWidget {
   final BoxFit fit;
   final MediaStorage? mediaStorage;
   final Color? placeholderColor;
+  final VoidCallback? onNetworkError;
 
   MediaStorage? _resolveStorage(BuildContext context) {
     if (mediaStorage != null) return mediaStorage;
@@ -91,7 +93,14 @@ class CoachPhotoBox extends StatelessWidget {
         width: double.infinity,
         height: double.infinity,
         semanticLabel: fallbackLabel,
-        errorBuilder: (_, _, _) => placeholder,
+        errorBuilder: (_, _, _) {
+          if (onNetworkError != null) {
+            WidgetsBinding.instance.addPostFrameCallback(
+              (_) => onNetworkError!(),
+            );
+          }
+          return placeholder;
+        },
         loadingBuilder: (context, child, progress) {
           if (progress == null) return child;
           return placeholder;

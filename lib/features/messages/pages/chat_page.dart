@@ -56,6 +56,10 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
   late final TextEditingController _inputController;
   final _scrollController = ScrollController();
 
+  /// Último reintento por mensaje: las URLs firmadas caducan a los 60 s, y un
+  /// objeto borrado no debe provocar un bucle de recargas.
+  final _imageRetries = <String, DateTime>{};
+
   @override
   void initState() {
     super.initState();
@@ -463,6 +467,17 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
         return _MessageBubble(
           message: msg,
           isMine: isMine,
+          onImageError: () {
+            final last = _imageRetries[msg.id];
+            final now = DateTime.now();
+            if (!mounted ||
+                (last != null &&
+                    now.difference(last) < const Duration(seconds: 60))) {
+              return;
+            }
+            _imageRetries[msg.id] = now;
+            unawaited(controller.refreshMedia());
+          },
           onReport: isMine ? null : () => _openReportMessage(msg),
         );
       },
@@ -758,11 +773,13 @@ class _MessageBubble extends StatelessWidget {
     required this.message,
     required this.isMine,
     this.onReport,
+    this.onImageError,
   });
 
   final ChatMessage message;
   final bool isMine;
   final VoidCallback? onReport;
+  final VoidCallback? onImageError;
 
   String _formatTime(DateTime dateTime) {
     final local = dateTime.toLocal();
@@ -795,7 +812,11 @@ class _MessageBubble extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               if (message.hasImage) ...[
-                _ChatImagePreview(url: message.imageUrl!, isMine: isMine),
+                _ChatImagePreview(
+                  url: message.imageUrl!,
+                  isMine: isMine,
+                  onError: onImageError,
+                ),
                 if (message.text.isNotEmpty)
                   const SizedBox(height: AppSpacing.sm),
               ],
@@ -855,10 +876,15 @@ class _MessageBubble extends StatelessWidget {
 }
 
 class _ChatImagePreview extends StatelessWidget {
-  const _ChatImagePreview({required this.url, required this.isMine});
+  const _ChatImagePreview({
+    required this.url,
+    required this.isMine,
+    this.onError,
+  });
 
   final String url;
   final bool isMine;
+  final VoidCallback? onError;
 
   @override
   Widget build(BuildContext context) {
@@ -868,6 +894,7 @@ class _ChatImagePreview extends StatelessWidget {
       child: CoachPhotoBox(
         url: url,
         fallbackLabel: 'Imagen adjunta',
+        onNetworkError: onError,
         borderRadius: AppRadii.control,
         placeholderColor: isMine
             ? AppColors.white.withValues(alpha: 0.14)

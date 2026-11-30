@@ -1,3 +1,4 @@
+import '../../../app/role_switch_button.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -771,7 +772,8 @@ class _CoachProfileTabState extends State<CoachProfileTab> {
                     if (result.isError) {
                       AppSnack.show(
                         context,
-                        result.errorMessage ?? 'No pudimos seleccionar la foto.',
+                        result.errorMessage ??
+                            'No pudimos seleccionar la foto.',
                         isError: true,
                       );
                       return;
@@ -1551,7 +1553,12 @@ class _CoachProfileTabState extends State<CoachProfileTab> {
           CoachToggleRow(
             title: 'Notificaciones',
             value: controller.notificationsEnabled,
-            onChanged: controller.setNotificationsEnabled,
+            onChanged: (enabled) async {
+              final error = await controller.setNotificationsEnabled(enabled);
+              if (error != null && mounted) {
+                AppSnack.show(context, error, isError: true);
+              }
+            },
           ),
           const Divider(height: 16, color: AppColors.lightGray),
           CoachToggleRow(
@@ -1584,6 +1591,7 @@ class _CoachProfileTabState extends State<CoachProfileTab> {
             },
           ),
           const Divider(height: 16, color: AppColors.lightGray),
+          const RoleSwitchButton(target: UserRole.student),
           ListTile(
             contentPadding: EdgeInsets.zero,
             leading: const Icon(LucideIcons.userCog, color: AppColors.navy),
@@ -1601,10 +1609,7 @@ class _CoachProfileTabState extends State<CoachProfileTab> {
           const Divider(height: 1, color: AppColors.lightGray),
           ListTile(
             contentPadding: EdgeInsets.zero,
-            leading: const Icon(
-              LucideIcons.trash2,
-              color: AppColors.errorText,
-            ),
+            leading: const Icon(LucideIcons.trash2, color: AppColors.errorText),
             title: const Text(
               'Eliminar cuenta',
               style: TextStyle(color: AppColors.errorText),

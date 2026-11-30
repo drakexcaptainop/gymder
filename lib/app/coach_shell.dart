@@ -2,8 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../ui/ui.dart';
-import '../domain/auth/app_user.dart';
-import 'role_switch_button.dart';
 
 /// Cáscara del coach con una pila preservada por destino.
 class CoachShell extends StatelessWidget {
@@ -20,12 +18,7 @@ class CoachShell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    body: Column(
-      children: [
-        const RoleSwitchButton(target: UserRole.student),
-        Expanded(child: navigationShell),
-      ],
-    ),
+    body: navigationShell,
     bottomNavigationBar: AppBottomNav(
       destinations: destinations,
       currentIndex: navigationShell.currentIndex,

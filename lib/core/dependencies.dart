@@ -324,6 +324,22 @@ class AppDependencies {
     if (client == null || userId == null) {
       throw StateError('Inicia sesión para cambiar de rol.');
     }
+    final metadata =
+        client.auth.currentUser?.userMetadata ?? const <String, dynamic>{};
+    if (metadata['onboarding_completed'] == true &&
+        metadata['onboarding_origin_role'] == null &&
+        metadata['role'] == null) {
+      final profile = await client
+          .from('profiles')
+          .select('role')
+          .eq('id', userId)
+          .single();
+      await client.auth.updateUser(
+        UserAttributes(data: {'onboarding_origin_role': profile['role']}),
+      );
+      if (client.auth.currentUser?.id != userId)
+        throw StateError('La sesión cambió.');
+    }
     final row = await client
         .from('profiles')
         .update({'role': role.name})

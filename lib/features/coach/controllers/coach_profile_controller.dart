@@ -631,18 +631,27 @@ class CoachProfileController extends ChangeNotifier {
 
   // ==================== AJUSTES Y CUENTA ====================
 
-  Future<void> setNotificationsEnabled(bool enabled) async {
+  /// Devuelve un mensaje de error, o `null` si el cambio quedó aplicado.
+  Future<String?> setNotificationsEnabled(bool enabled) async {
+    final previous = _notificationsEnabled;
     _notificationsEnabled = enabled;
     _safeNotify();
-    await _preferences.setBool(PrefKeys.notificationsEnabled, enabled);
-    if (!enabled) {
-      final token = await _pushService.getRegisteredToken(coachProfileId);
-      if (token != null) {
-        await _pushService.unregisterToken(
-          userId: coachProfileId,
-          token: token,
-        );
+    try {
+      if (!enabled) {
+        final token = await _pushService.getRegisteredToken(coachProfileId);
+        if (token != null) {
+          await _pushService.unregisterToken(
+            userId: coachProfileId,
+            token: token,
+          );
+        }
       }
+      await _preferences.setBool(PrefKeys.notificationsEnabled, enabled);
+      return null;
+    } catch (_) {
+      _notificationsEnabled = previous;
+      _safeNotify();
+      return 'No pudimos actualizar las notificaciones. Intenta de nuevo.';
     }
   }
 

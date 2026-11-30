@@ -1,3 +1,4 @@
+import '../../../app/role_switch_button.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -441,6 +442,7 @@ class _ProfileView extends StatelessWidget {
                       ),
                     ],
                   ),
+                  const RoleSwitchButton(target: UserRole.coach),
                   const SizedBox(height: 16),
                   AppCard(
                     child: Column(

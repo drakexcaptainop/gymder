@@ -6,8 +6,6 @@ import '../features/student/discovery/discovery_page.dart';
 import '../features/student/profile/student_consent.dart';
 import '../features/student/student_match_page.dart';
 import '../ui/ui.dart';
-import '../domain/auth/app_user.dart';
-import 'role_switch_button.dart';
 
 /// Cáscara del estudiante con una pila preservada por destino.
 class StudentShell extends StatelessWidget {
@@ -31,12 +29,7 @@ class StudentShell extends StatelessWidget {
             navigationShell.currentIndex == 0 &&
                 (ModalRoute.isCurrentOf(context) ?? true),
           ),
-          child: Column(
-            children: [
-              const RoleSwitchButton(target: UserRole.coach),
-              Expanded(child: navigationShell),
-            ],
-          ),
+          child: navigationShell,
         ),
         bottomNavigationBar: AppBottomNav(
           destinations: destinations,

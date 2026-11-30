@@ -105,7 +105,6 @@ class ChatController extends ChangeNotifier {
        _preferences = preferences;
 
   StreamSubscription<List<ChatMessage>>? _subscription;
-  Timer? _mediaRefreshTimer;
   int _messageRevision = 0;
   StreamSubscription<void>? _blocksSubscription;
   int _initGeneration = 0;
@@ -177,7 +176,6 @@ class ChatController extends ChangeNotifier {
 
   Future<void> init() async {
     final gen = ++_initGeneration;
-    _mediaRefreshTimer?.cancel();
     await _subscription?.cancel();
     _subscription = null;
     await _blocksSubscription?.cancel();
@@ -341,11 +339,6 @@ class ChatController extends ChangeNotifier {
             },
           );
 
-      if (_getMessages != null) {
-        _mediaRefreshTimer = Timer.periodic(const Duration(seconds: 45), (_) {
-          unawaited(_refreshMedia(gen));
-        });
-      }
       try {
         await firstEmission.future.timeout(initialLoadTimeout);
       } on TimeoutException {
@@ -377,27 +370,21 @@ class ChatController extends ChangeNotifier {
   Future<void> refreshMedia() => _refreshMedia(_initGeneration);
 
   Future<void> _refreshMedia(int generation) async {
-    if (!_messages.any((message) => message.imageUrl != null)) return;
+    if (_getMessages == null ||
+        !_messages.any((message) => message.imageUrl != null))
+      return;
     final revision = _messageRevision;
     try {
-      final messages = await _getMessages!(
+      final messages = await _getMessages(
         _activeConversationId,
         readerId: currentProfileId,
       );
       if (!_isCurrentInit(generation) || revision != _messageRevision) return;
       _messages = messages;
       _messageRevision++;
-      if (_errorMessage ==
-          'No pudimos actualizar las imágenes. Intenta de nuevo.') {
-        _errorMessage = null;
-        _canSend = true;
-      }
       _safeNotify();
     } catch (_) {
-      if (!_isCurrentInit(generation)) return;
-      _errorMessage = 'No pudimos actualizar las imágenes. Intenta de nuevo.';
-      _canSend = false;
-      _safeNotify();
+      // El mensaje permanece visible y se podrá volver a intentar al reanudar.
     }
   }
 
@@ -434,11 +421,22 @@ class ChatController extends ChangeNotifier {
       _conversation = opened;
       await _subscription?.cancel();
       _subscription = _watchMessages(opened.id, readerId: currentProfileId)
-          .listen((list) {
-            _messages = list;
-            _errorMessage = null;
-            _safeNotify();
-          });
+          .listen(
+            (list) {
+              if (_disposed) return;
+              _messageRevision++;
+              _messages = list;
+              _errorMessage = null;
+              _safeNotify();
+            },
+            onError: (Object error, StackTrace stack) {
+              if (_disposed) return;
+              _canSend = false;
+              _errorMessage =
+                  'No pudimos cargar los mensajes. Intenta de nuevo.';
+              _safeNotify();
+            },
+          );
       return opened.id;
     }
     return conversationId;
@@ -703,7 +701,6 @@ class ChatController extends ChangeNotifier {
   void dispose() {
     _initGeneration++;
     _disposed = true;
-    _mediaRefreshTimer?.cancel();
     _discardPendingUpload();
     unawaited(_subscription?.cancel());
     unawaited(_blocksSubscription?.cancel());

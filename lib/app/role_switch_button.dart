@@ -40,17 +40,14 @@ class _RoleSwitchButtonState extends State<RoleSwitchButton> {
     if (!context.read<AppDependencies>().supportsRoleSwitch) {
       return const SizedBox.shrink();
     }
-    return SafeArea(
-      bottom: false,
-      child: Align(
-        alignment: Alignment.centerRight,
-        child: TextButton(
-          onPressed: _busy ? null : _switch,
-          child: Text(
-            widget.target == UserRole.coach
-                ? 'Cambiar a coach'
-                : 'Cambiar a estudiante',
-          ),
+    return Align(
+      alignment: Alignment.centerRight,
+      child: TextButton(
+        onPressed: _busy ? null : _switch,
+        child: Text(
+          widget.target == UserRole.coach
+              ? 'Cambiar a coach'
+              : 'Cambiar a estudiante',
         ),
       ),
     );
