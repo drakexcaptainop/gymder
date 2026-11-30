@@ -33,6 +33,8 @@ Map<String, Object?> _authUser({List<Object?>? identities}) => {
 class _FakeSupabase {
   Map<String, Object?>? profile;
   bool offline = false;
+  int functionStatus = 204;
+  int functionCalls = 0;
 
   Future<http.Response> handle(http.Request request) async {
     if (offline) throw http.ClientException('offline');
@@ -53,6 +55,12 @@ class _FakeSupabase {
         'expires_in': 3600,
         'user': _authUser(),
       });
+    }
+    if (path.endsWith('/delete-account')) {
+      functionCalls++;
+      expect(request.method, 'POST');
+      expect(request.body, isEmpty);
+      return http.Response('', functionStatus, request: request);
     }
     if (path.endsWith('/signup')) return _json(_authUser(identities: []));
     if (path.endsWith('/logout')) return http.Response('', 204);
@@ -167,13 +175,39 @@ void main() {
     expect(await repository.currentUser, isNull);
   });
 
-  test('Google, Apple y borrar cuenta no simulan éxito', () async {
+  test('Google, Apple y borrar cuenta sin sesión no simulan éxito', () async {
+    await expectLater(
+      repository.deleteAccount(),
+      failsWith(AuthFailureCode.credencialesInvalidas),
+    );
     for (final action in [
       repository.signInWithGoogle,
       repository.signInWithApple,
-      repository.deleteAccount,
     ]) {
       await expectLater(action(), failsWith(AuthFailureCode.desconocido));
     }
   });
+
+  test(
+    'borrar cuenta invoca función y limpia sesión solo tras éxito',
+    () async {
+      await signIn();
+      server.functionStatus = 401;
+      await expectLater(
+        repository.deleteAccount(),
+        failsWith(AuthFailureCode.credencialesInvalidas),
+      );
+      expect(await repository.currentUser, isNotNull);
+      server.functionStatus = 500;
+      await expectLater(
+        repository.deleteAccount(),
+        failsWith(AuthFailureCode.desconocido),
+      );
+      expect(await repository.currentUser, isNotNull);
+      server.functionStatus = 204;
+      await repository.deleteAccount();
+      expect(server.functionCalls, 3);
+      expect(await repository.currentUser, isNull);
+    },
+  );
 }

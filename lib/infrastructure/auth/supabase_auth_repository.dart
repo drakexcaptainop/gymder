@@ -208,11 +208,21 @@ class SupabaseAuthRepository implements AuthRepository {
     _emit(null);
   });
 
-  // Borrar una cuenta exige la clave secreta, así que necesita una función en el
-  // servidor que todavía no existe. Falla en lugar de aparentar que se borró.
   @override
-  Future<void> deleteAccount() async =>
+  Future<void> deleteAccount() => _guard(() async {
+    if (_auth.currentUser == null) {
+      throw const AuthFailure(AuthFailureCode.credencialesInvalidas);
+    }
+    final response = await _client.functions.invoke(
+      'delete-account',
+      method: HttpMethod.post,
+    );
+    if (response.status != 204) {
       throw const AuthFailure(AuthFailureCode.desconocido);
+    }
+    await _auth.signOut(scope: SignOutScope.local);
+    _emit(null);
+  });
 
   @override
   Future<void> markOnboardingCompleted() => _guard(() async {
@@ -316,6 +326,12 @@ class SupabaseAuthRepository implements AuthRepository {
         'otp_expired' => AuthFailureCode.codigoInvalido,
         _ => AuthFailureCode.desconocido,
       });
+    } on FunctionException catch (error) {
+      throw AuthFailure(
+        error.status == 401
+            ? AuthFailureCode.credencialesInvalidas
+            : AuthFailureCode.desconocido,
+      );
     } on ClientException {
       throw const AuthFailure(AuthFailureCode.sinConexion);
     } catch (error) {
