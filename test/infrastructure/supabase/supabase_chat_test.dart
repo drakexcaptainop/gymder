@@ -675,7 +675,7 @@ void main() {
     },
   );
   test(
-    'realtime initial subscribe, changes and reconnect emit only needed refreshes',
+    'realtime initial subscribe, changes and reconnect trigger refreshes',
     () async {
       final repo = SupabaseChatRepository(client, FakeMedia());
       final notifications = <String>[];
@@ -686,7 +686,7 @@ void main() {
       final channel = client.getChannels().single;
       channel.joinPush.trigger('ok', {});
       await Future<void>.delayed(Duration.zero);
-      expect(notifications, isEmpty);
+      expect(notifications, ['']);
       channel.trigger('insert', {
         'schema': 'public',
         'table': 'conversations',
@@ -697,17 +697,17 @@ void main() {
         ],
       });
       await Future<void>.delayed(Duration.zero);
-      expect(notifications, ['changed']);
+      expect(notifications, ['', 'changed']);
       channel.joinPush.resend(const Duration(seconds: 1));
       channel.joinPush.trigger('ok', {});
       await Future<void>.delayed(Duration.zero);
-      expect(notifications, ['changed', '']);
+      expect(notifications, ['', 'changed', '']);
       expect(requests, isEmpty);
       await sub.cancel();
     },
   );
   test(
-    'message stream loads once initially and refreshes on reconnect even with an image failure',
+    'message stream refreshes on initial subscribe and reconnect even with an image failure',
     () async {
       final bad = 'storage://chat-media/$actor/bad';
       final repo = SupabaseChatRepository(client, FakeMedia({bad}));
@@ -727,20 +727,25 @@ void main() {
         'created_at': stamp,
         'read_at': null,
       };
-      replies.addAll([
-        json(conversation),
-        json([message]),
-      ]);
+      replies.addAll([json(conversation), json([])]);
       final received = <List<dynamic>>[];
       final sub = repo
           .watchMessages('c')
           .listen(received.add, onError: (Object e) => fail('$e'));
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(received, hasLength(1));
+      expect(received.single, isEmpty);
+      // The message appears after the initial fetch but before the join.
+      replies.addAll([
+        json(conversation),
+        json([message]),
+      ]);
       final channel = client.getChannels().single;
       channel.joinPush.trigger('ok', {});
       await Future<void>.delayed(const Duration(milliseconds: 20));
-      expect(received, hasLength(1));
-      expect(received.single.single.imageUrl, isNull);
-      expect(requests, hasLength(2));
+      expect(received, hasLength(2));
+      expect(received.last.single.imageUrl, isNull);
+      expect(requests, hasLength(4));
       replies.addAll([
         json(conversation),
         json([message]),
@@ -748,8 +753,8 @@ void main() {
       channel.joinPush.resend(const Duration(seconds: 1));
       channel.joinPush.trigger('ok', {});
       await Future<void>.delayed(const Duration(milliseconds: 20));
-      expect(received, hasLength(2));
-      expect(requests, hasLength(4));
+      expect(received, hasLength(3));
+      expect(requests, hasLength(6));
       replies.addAll([
         json(conversation),
         json([message]),
@@ -764,45 +769,43 @@ void main() {
         ],
       });
       await Future<void>.delayed(const Duration(milliseconds: 20));
-      expect(received, hasLength(3));
-      expect(requests, hasLength(6));
+      expect(received, hasLength(4));
+      expect(requests, hasLength(8));
       await sub.cancel();
     },
   );
-  test(
-    'block stream only refreshes on reconnect, not initial subscribe',
-    () async {
-      final service = SupabaseModerationService(client);
-      var changes = 0;
-      final sub = service.onBlocksChanged.listen(
-        (_) => changes++,
-        onError: (Object e) => fail('$e'),
-      );
-      final channel = client.getChannels().single;
-      channel.joinPush.trigger('ok', {});
-      await Future<void>.delayed(Duration.zero);
-      expect(changes, 0);
-      expect(requests, isEmpty);
-      replies.add(json([]));
-      channel.joinPush.resend(const Duration(seconds: 1));
-      channel.joinPush.trigger('ok', {});
-      await Future<void>.delayed(const Duration(milliseconds: 20));
-      expect(changes, 1);
-      expect(requests.single.url.path, endsWith('/rpc/get_mutual_blocks'));
-      channel.trigger('insert', {
-        'schema': 'public',
-        'table': 'blocked_users',
-        'type': 'INSERT',
-        'record': {'blocker_id': actor},
-        'columns': [
-          {'name': 'blocker_id', 'type': 'text'},
-        ],
-      });
-      await Future<void>.delayed(Duration.zero);
-      expect(changes, 2);
-      await sub.cancel();
-    },
-  );
+  test('block stream refreshes on initial subscribe and reconnect', () async {
+    final service = SupabaseModerationService(client);
+    var changes = 0;
+    final sub = service.onBlocksChanged.listen(
+      (_) => changes++,
+      onError: (Object e) => fail('$e'),
+    );
+    final channel = client.getChannels().single;
+    replies.add(json([]));
+    channel.joinPush.trigger('ok', {});
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(changes, 1);
+    expect(requests.single.url.path, endsWith('/rpc/get_mutual_blocks'));
+    replies.add(json([]));
+    channel.joinPush.resend(const Duration(seconds: 1));
+    channel.joinPush.trigger('ok', {});
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(changes, 2);
+    expect(requests.last.url.path, endsWith('/rpc/get_mutual_blocks'));
+    channel.trigger('insert', {
+      'schema': 'public',
+      'table': 'blocked_users',
+      'type': 'INSERT',
+      'record': {'blocker_id': actor},
+      'columns': [
+        {'name': 'blocker_id', 'type': 'text'},
+      ],
+    });
+    await Future<void>.delayed(Duration.zero);
+    expect(changes, 3);
+    await sub.cancel();
+  });
   test('summary requests last message and count concurrently', () async {
     final repo = SupabaseChatRepository(client, FakeMedia());
     final conversation = {
