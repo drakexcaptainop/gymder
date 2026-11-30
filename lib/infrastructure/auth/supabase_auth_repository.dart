@@ -226,8 +226,12 @@ class SupabaseAuthRepository implements AuthRepository {
 
   @override
   Future<void> markOnboardingCompleted() => _guard(() async {
+    final authUser = _auth.currentUser;
+    if (authUser == null)
+      throw const AuthFailure(AuthFailureCode.credencialesInvalidas);
+    final current = await _load(authUser);
     final response = await _auth.updateUser(
-      UserAttributes(data: {'onboarding_completed': true}),
+      UserAttributes(data: {'onboarding_completed_${current.role.name}': true}),
     );
     await _loadAndEmit(response.user);
   });
@@ -294,8 +298,15 @@ class SupabaseAuthRepository implements AuthRepository {
       name: row['full_name'] as String,
       email: authUser.email ?? '',
       createdAt: DateTime.parse(authUser.createdAt),
-      onboardingCompleted:
-          authUser.userMetadata?['onboarding_completed'] == true,
+      onboardingCompleted: () {
+        final metadata = authUser.userMetadata ?? const <String, dynamic>{};
+        final role = row!['role'] == 'coach' ? 'coach' : 'student';
+        final explicit = metadata['onboarding_completed_$role'];
+        if (explicit is bool) return explicit;
+        final origin =
+            metadata['onboarding_origin_role'] ?? metadata['role'] ?? role;
+        return metadata['onboarding_completed'] == true && origin == role;
+      }(),
       hasPassword: _hasPassword(authUser),
     );
   }

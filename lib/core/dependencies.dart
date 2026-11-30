@@ -1,3 +1,23 @@
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../infrastructure/repositories/supabase_ad_repository.dart';
+import '../infrastructure/repositories/supabase_chat_repository.dart';
+import '../infrastructure/repositories/supabase_coach_analytics_repository.dart';
+import '../infrastructure/repositories/supabase_coach_profile_repository.dart';
+import '../infrastructure/repositories/supabase_coach_repository.dart';
+import '../infrastructure/repositories/supabase_contact_request_repository.dart';
+import '../infrastructure/repositories/supabase_favorite_repository.dart';
+import '../infrastructure/repositories/supabase_notification_repository.dart';
+import '../infrastructure/repositories/supabase_plan_repository.dart';
+import '../infrastructure/repositories/supabase_quick_reply_repository.dart';
+import '../infrastructure/repositories/supabase_review_repository.dart';
+import '../infrastructure/repositories/supabase_student_profile_repository.dart';
+import '../infrastructure/repositories/supabase_swipe_repository.dart';
+import '../infrastructure/services/supabase_analytics_service.dart';
+import '../infrastructure/services/supabase_consent_service.dart';
+import '../infrastructure/services/supabase_media_storage.dart';
+import '../infrastructure/services/supabase_moderation_service.dart';
+import '../infrastructure/services/supabase_push_notification_service.dart';
 import '../application/ads/ad_use_cases.dart';
 import '../application/chat/chat_use_cases.dart';
 import '../application/coach/coach_use_cases.dart';
@@ -14,6 +34,7 @@ import '../application/student_profile/student_profile_use_cases.dart';
 import '../application/swipes/swipe_use_cases.dart';
 import '../domain/repositories/ad_repository.dart';
 import '../domain/models/conversation.dart';
+import '../domain/auth/app_user.dart';
 import '../domain/repositories/chat_repository.dart';
 import '../domain/repositories/coach_analytics_repository.dart';
 import '../domain/repositories/coach_profile_repository.dart';
@@ -66,6 +87,9 @@ typedef OpenStudentConversation =
 class AppDependencies {
   static final AppDependencies _instance = AppDependencies._internal();
   factory AppDependencies() => _instance;
+  AppDependencies.supabase(SupabaseClient client, {AppPreferences? preferences})
+    : this._internal(preferences: preferences, client: client);
+
   AppDependencies.withPreferences(AppPreferences preferences)
     : this._internal(preferences: preferences);
 
@@ -287,12 +311,54 @@ class AppDependencies {
   late final IsBlockedBetween isBlockedBetween;
 
   // Estudiante en sesión (simulado: Jorge Barahona del seed). Luego vendrá del login.
-  final String currentStudentId = kMockStudentId;
+  String get currentStudentId => _mockIdentity(kMockStudentId);
   // Coach simulado para desarrollar las pantallas del segundo rol.
-  final String currentCoachId = kMockCoachId;
-  final String currentCoachProfileId = kMockCoachProfileId;
+  String get currentCoachId => _mockIdentity(kMockCoachId);
+  String get currentCoachProfileId => _mockIdentity(kMockCoachProfileId);
+  SupabaseClient? _client;
+  bool get supportsRoleSwitch => _client != null;
+
+  Future<void> switchRole(UserRole role) async {
+    final client = _client;
+    final userId = client?.auth.currentUser?.id;
+    if (client == null || userId == null) {
+      throw StateError('Inicia sesión para cambiar de rol.');
+    }
+    final metadata =
+        client.auth.currentUser?.userMetadata ?? const <String, dynamic>{};
+    if (metadata['onboarding_completed'] == true &&
+        metadata['onboarding_origin_role'] == null &&
+        metadata['role'] == null) {
+      final profile = await client
+          .from('profiles')
+          .select('role')
+          .eq('id', userId)
+          .single();
+      await client.auth.updateUser(
+        UserAttributes(data: {'onboarding_origin_role': profile['role']}),
+      );
+      if (client.auth.currentUser?.id != userId)
+        throw StateError('La sesión cambió.');
+    }
+    final row = await client
+        .from('profiles')
+        .update({'role': role.name})
+        .eq('id', userId)
+        .select('id')
+        .maybeSingle();
+    if (row == null || client.auth.currentUser?.id != userId) {
+      throw StateError('No se pudo cambiar el rol de la sesión.');
+    }
+  }
+
+  bool _realMode = false;
+  String _mockIdentity(String value) {
+    if (_realMode) throw StateError('Se requiere una identidad de sesión.');
+    return value;
+  }
 
   AppDependencies._internal({
+    SupabaseClient? client,
     AppPreferences? preferences,
     CoachRepository? coachRepositoryOverride,
     StudentProfileRepository? studentProfileRepositoryOverride,
@@ -313,64 +379,89 @@ class AppDependencies {
     double? Function(String studentId, String coachId)? distanceLookupOverride,
   }) {
     _preferences = preferences;
-    // Los mocks comparten estado entre sí para imitar los triggers de la base.
-    // Pendiente de Supabase (I17): al introducir adaptadores remotos, reemplazar
-    // este bloque creando un conjunto coherente de adaptadores Supabase.
-    final chat = MockChatRepository();
-    final notifications = MockNotificationRepository();
-    final reviews = MockReviewRepository(chat, notifications);
-    final coaches = MockCoachRepository(reviews);
-    final favorites = MockFavoriteRepository(reviews, coaches: coaches);
-    final contacts = MockContactRequestRepository(
-      chat,
-      notifications,
-      coaches: coaches,
-    );
-    final plans = MockPlanRepository();
-    final quickReplies = MockQuickReplyRepository();
-    final ads = MockAdRepository();
-    final studentProfiles = MockStudentProfileRepository();
-    final coachProfiles = MockCoachProfileRepository(coaches);
-    final swipes = MockSwipeRepository(
-      coaches: coaches,
-      favorites: favorites,
-      contactRequests: contacts,
-    );
-
-    coachRepository = coachRepositoryOverride ?? coaches;
-    favoriteRepository = favorites;
-    chatRepository = chatRepositoryOverride ?? chat;
-    contactRequestRepository = contactRequestRepositoryOverride ?? contacts;
-    planRepository = planRepositoryOverride ?? plans;
-    quickReplyRepository = quickReplyRepositoryOverride ?? quickReplies;
-    reviewRepository = reviewRepositoryOverride ?? reviews;
-    notificationRepository = notifications;
-    adRepository = ads;
-    swipeRepository = swipes;
-    studentProfileRepository =
-        studentProfileRepositoryOverride ?? studentProfiles;
-    coachProfileRepository = coachProfileRepositoryOverride ?? coachProfiles;
-    coachAnalyticsRepository =
-        coachAnalyticsRepositoryOverride ??
-        MockCoachAnalyticsRepository(contactRequests: contactRequestRepository);
-
+    _realMode = client != null;
+    _client = client;
     adFeedInserter = const AdFeedInserter();
-    analyticsService = analyticsServiceOverride ?? MockAnalyticsService();
-    mediaStorage = mediaStorageOverride ?? MockMediaStorage();
-    final defaultModeration = MockModerationService()
-      ..attachValidators(
-        messageExists: chat.hasMessage,
-        conversationExists: chat.hasConversation,
+    if (client != null) {
+      final coaches = SupabaseCoachRepository(client);
+      final storage = SupabaseMediaStorage(client);
+      coachRepository = coaches;
+      favoriteRepository = SupabaseFavoriteRepository(client, coaches);
+      chatRepository = SupabaseChatRepository(client, storage);
+      contactRequestRepository = SupabaseContactRequestRepository(client);
+      planRepository = SupabasePlanRepository(client);
+      quickReplyRepository = SupabaseQuickReplyRepository(client);
+      reviewRepository = SupabaseReviewRepository(client);
+      notificationRepository = SupabaseNotificationRepository(client);
+      adRepository = SupabaseAdRepository(client);
+      swipeRepository = SupabaseSwipeRepository(client, coaches: coaches);
+      studentProfileRepository = SupabaseStudentProfileRepository(client);
+      coachProfileRepository = SupabaseCoachProfileRepository(client);
+      coachAnalyticsRepository = SupabaseCoachAnalyticsRepository(client);
+      analyticsService = SupabaseAnalyticsService(client);
+      mediaStorage = storage;
+      moderationService = SupabaseModerationService(client);
+      pushNotificationService = SupabasePushNotificationService(client);
+      consentService = SupabaseConsentService(client);
+    } else {
+      // Los mocks comparten estado entre sí para imitar los triggers de la base.
+      final chat = MockChatRepository();
+      final notifications = MockNotificationRepository();
+      final reviews = MockReviewRepository(chat, notifications);
+      final coaches = MockCoachRepository(reviews);
+      final favorites = MockFavoriteRepository(reviews, coaches: coaches);
+      final contacts = MockContactRequestRepository(
+        chat,
+        notifications,
+        coaches: coaches,
       );
-    moderationService = moderationServiceOverride ?? defaultModeration;
-    pushNotificationService =
-        pushNotificationServiceOverride ?? MockPushNotificationService();
-    consentService = consentServiceOverride ?? MockConsentService();
-    chat.attachRepositories(
-      coaches: coaches,
-      studentProfiles: studentProfiles,
-      moderation: moderationService,
-    );
+      final plans = MockPlanRepository();
+      final quickReplies = MockQuickReplyRepository();
+      final ads = MockAdRepository();
+      final studentProfiles = MockStudentProfileRepository();
+      final coachProfiles = MockCoachProfileRepository(coaches);
+      final swipes = MockSwipeRepository(
+        coaches: coaches,
+        favorites: favorites,
+        contactRequests: contacts,
+      );
+
+      coachRepository = coachRepositoryOverride ?? coaches;
+      favoriteRepository = favorites;
+      chatRepository = chatRepositoryOverride ?? chat;
+      contactRequestRepository = contactRequestRepositoryOverride ?? contacts;
+      planRepository = planRepositoryOverride ?? plans;
+      quickReplyRepository = quickReplyRepositoryOverride ?? quickReplies;
+      reviewRepository = reviewRepositoryOverride ?? reviews;
+      notificationRepository = notifications;
+      adRepository = ads;
+      swipeRepository = swipes;
+      studentProfileRepository =
+          studentProfileRepositoryOverride ?? studentProfiles;
+      coachProfileRepository = coachProfileRepositoryOverride ?? coachProfiles;
+      coachAnalyticsRepository =
+          coachAnalyticsRepositoryOverride ??
+          MockCoachAnalyticsRepository(
+            contactRequests: contactRequestRepository,
+          );
+
+      analyticsService = analyticsServiceOverride ?? MockAnalyticsService();
+      mediaStorage = mediaStorageOverride ?? MockMediaStorage();
+      final defaultModeration = MockModerationService()
+        ..attachValidators(
+          messageExists: chat.hasMessage,
+          conversationExists: chat.hasConversation,
+        );
+      moderationService = moderationServiceOverride ?? defaultModeration;
+      pushNotificationService =
+          pushNotificationServiceOverride ?? MockPushNotificationService();
+      consentService = consentServiceOverride ?? MockConsentService();
+      chat.attachRepositories(
+        coaches: coaches,
+        studentProfiles: studentProfiles,
+        moderation: moderationService,
+      );
+    }
 
     getDiscoveryCoaches = GetDiscoveryCoaches(coachRepository);
     getCoachDetail = GetCoachDetail(coachRepository);
@@ -441,7 +532,9 @@ class AppDependencies {
       moderation: moderationService,
       distanceLookup:
           distanceLookupOverride ??
-          (studentId, _) => kMockStudentDistancesKm[studentId],
+          (client == null
+              ? (studentId, _) => kMockStudentDistancesKm[studentId]
+              : (_, _) => null),
     );
 
     getConversations = GetConversations(chatRepository);
@@ -457,6 +550,14 @@ class AppDependencies {
           inquiredPlanId,
           inquiredPlanTitle,
         }) async {
+          if (client != null) {
+            return chatRepository.openDirectConversation(
+              studentId: studentId,
+              coachId: coachId,
+              inquiredPlanId: inquiredPlanId,
+              inquiredPlanTitle: inquiredPlanTitle,
+            );
+          }
           if (chatRepositoryOverride != null) {
             throw UnsupportedError(
               'El adaptador debe abrir la conversación directa.',
@@ -478,7 +579,7 @@ class AppDependencies {
               blocked.$2.contains(studentId)) {
             throw StateError('Esta conversación no está disponible.');
           }
-          return chat.openConversation(
+          return (chatRepository as MockChatRepository).openConversation(
             studentId,
             coachId,
             inquiredPlanId: inquiredPlanId,

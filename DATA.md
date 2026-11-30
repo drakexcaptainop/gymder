@@ -1,6 +1,6 @@
 # DATA.md — Contrato de datos de Its Gymtastic (Gymder)
 
-Este documento describe el contrato vigente entre dominio, repositorios, servicios transversales, mocks, migraciones y la futura UI. La aplicación tiene dos roles: **estudiante** y **coach**.
+Este documento describe el contrato vigente entre dominio, repositorios, servicios transversales, mocks, migraciones y la UI. La aplicación tiene dos roles: **estudiante** y **coach**.
 
 ## 1. Estado actual y fuentes de verdad
 
@@ -10,9 +10,9 @@ Este documento describe el contrato vigente entre dominio, repositorios, servici
 - `seed/seed.sql`: dataset reproducible base.
 - `lib/domain/`: modelos, servicios puros (`computeCompatibility`, `AdFeedInserter`) y puertos (agnósticos del proveedor, sin dependencias de Flutter, Supabase ni SQLite).
 - `lib/application/`: casos de uso que debe invocar la UI.
-- `lib/infrastructure/`: implementaciones mock en memoria, conectadas en `AppDependencies`.
+- `lib/infrastructure/`: implementaciones mock en memoria y adaptadores Supabase, seleccionados en `AppDependencies`.
 
-Todavía no existe servidor REST ni conexión real a Supabase. La UI debe desarrollarse contra los casos de uso y servicios de `AppDependencies`, nunca leyendo las listas mock directamente. Un backend remoto futuro (Supabase) debe implementar los mismos puertos.
+Con `SUPABASE_URL` y `SUPABASE_PUBLISHABLE_KEY` se inicializa el cliente y se componen los adaptadores Supabase; sin ambas variables se usan mocks. La UI accede a casos de uso y servicios de `AppDependencies`. Véase `docs/SUPABASE_CONTRACT.md` para el contrato remoto. La integración de pantallas y las políticas no se han verificado aquí contra un servidor real.
 
 ## 2. Identidades
 
@@ -235,7 +235,7 @@ Todos están disponibles desde `AppDependencies()`.
 
 Al abrir una conversación, la UI ejecuta `markChatMessagesRead` con el profile ID de la sesión y luego consume el historial/stream. El método sólo marca mensajes entrantes pendientes.
 
-## 6. Correspondencia con SQLite y Supabase futuro
+## 6. Correspondencia con SQLite y Supabase
 
 | Dominio / Puerto | Tabla / operación en Supabase |
 |---|---|
@@ -291,9 +291,9 @@ Los mocks usan:
 
 La UI debe convertirlos en mensajes para el usuario y no mostrar excepciones crudas.
 
-## 9. Backend remoto futuro (Supabase)
+## 9. Backend remoto (Supabase)
 
-Para producción faltan autenticación real, conexión a Supabase, almacenamiento remoto y push reales. La implementación debe:
+Hay adaptadores para autenticación, repositorios, almacenamiento, analítica, consentimiento y registro de tokens. La entrega efectiva de push, la configuración del servidor y los recorridos completos requieren verificación. La implementación debe:
 
 1. Mantener intactos los modelos y puertos de `lib/domain` salvo cambio de producto explícito.
 2. Colocar DTO/mappers fuera del dominio (en `lib/infrastructure/`).
@@ -312,4 +312,4 @@ Para producción faltan autenticación real, conexión a Supabase, almacenamient
 - [x] Catálogo mock ampliado a §12.4 sin romper identidades del seed.
 - [x] Migraciones ejecutables sin `bookings`.
 - [x] Análisis estático y pruebas automatizadas en verde.
-- [ ] Autenticación real y adaptadores Supabase de producción; fuera del alcance de la capa mock.
+- [ ] Verificar autenticación y adaptadores Supabase contra un servidor real y en dispositivos.

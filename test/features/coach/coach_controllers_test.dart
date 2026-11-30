@@ -17,8 +17,15 @@ import 'package:gymder/features/coach/controllers/coach_interested_controller.da
 import 'package:gymder/features/coach/controllers/coach_profile_controller.dart';
 import 'package:gymder/features/messages/utils/media_picker_helper.dart';
 import 'package:gymder/infrastructure/auth/mock_auth_repository.dart';
+import 'package:gymder/infrastructure/services/mock_push_notification_service.dart';
 
 import '../../support/fixtures.dart';
+
+class _OfflinePushService extends MockPushNotificationService {
+  @override
+  Future<String?> getRegisteredToken(String userId) async =>
+      throw Exception('sin red');
+}
 
 void main() {
   late Fixture f;
@@ -156,7 +163,9 @@ void main() {
   });
 
   group('CoachProfileController', () {
-    CoachProfileController buildProfile() => CoachProfileController(
+    CoachProfileController buildProfile({
+      MockPushNotificationService? push,
+    }) => CoachProfileController(
       coachId: carlosCoach,
       coachProfileId: carlosProfile,
       getCoachProfile: GetCoachProfile(f.coachProfiles),
@@ -176,11 +185,21 @@ void main() {
       getCoachReviews: GetCoachReviews(f.reviews),
       replyToReview: ReplyToReview(f.reviews),
       mediaStorage: f.mediaStorage,
-      pushService: f.push,
+      pushService: push ?? f.push,
       analyticsService: f.analytics,
       authRepository: auth,
       preferences: prefs,
     );
+
+    test('un fallo al desactivar notificaciones no parece un éxito', () async {
+      final ctrl = buildProfile(push: _OfflinePushService());
+
+      final error = await ctrl.setNotificationsEnabled(false);
+
+      expect(error, isNotNull);
+      expect(ctrl.notificationsEnabled, isTrue);
+      ctrl.dispose();
+    });
 
     test('respeta tope de 5 planes activos y un único plan Más popular', () async {
       final ctrl = buildProfile();

@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gymder/application/chat/chat_use_cases.dart';
+import 'package:gymder/domain/models/chat_message.dart';
 import 'package:gymder/application/coach/coach_use_cases.dart';
 import 'package:gymder/application/moderation/moderation_use_cases.dart';
 import 'package:gymder/application/quick_replies/quick_reply_use_cases.dart';
@@ -10,6 +11,15 @@ import 'package:gymder/features/messages/controllers/messages_list_controller.da
 import 'package:gymder/features/messages/utils/media_picker_helper.dart';
 
 import '../../support/fixtures.dart';
+
+class _FailingGetMessages implements GetChatMessages {
+  @override
+  Future<List<ChatMessage>> call(String conversationId, {String? readerId}) =>
+      throw Exception('sin red');
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
 
 void main() {
   late Fixture f;
@@ -26,6 +36,7 @@ void main() {
     required String profileId,
     String? coachId,
     String? planTitle,
+    GetChatMessages? getMessages,
   }) => ChatController(
     conversationId: conversationId,
     role: role,
@@ -36,6 +47,7 @@ void main() {
     getSummaries: GetConversationSummaries(f.chat),
     getCoachDetail: GetCoachDetail(f.coaches),
     watchMessages: WatchChatMessages(f.chat),
+    getMessages: getMessages,
     sendChatMessage: SendChatMessage(f.chat),
     sendChatImageMessage: SendChatImageMessage(f.chat, f.mediaStorage),
     markMessagesRead: MarkChatMessagesRead(f.chat),
@@ -103,6 +115,29 @@ void main() {
       await ctrl2.init();
       expect(ctrl2.showSafetyNotice, isFalse);
       ctrl2.dispose();
+    });
+
+    test('un fallo al renovar imágenes no inutiliza el chat', () async {
+      final ctrl = buildChat(
+        conversationId: convJorgeCarlos,
+        role: UserRole.student,
+        profileId: jorge,
+        coachId: carlosCoach,
+        getMessages: _FailingGetMessages(),
+      );
+      await ctrl.init();
+      await ctrl.sendImage(
+        const PickedMediaFile(fileName: 'foto.jpg', bytes: [1, 2, 3]),
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      final before = ctrl.messages.length;
+
+      await ctrl.refreshMedia();
+
+      expect(ctrl.messages, hasLength(before));
+      expect(ctrl.canSend, isTrue);
+      expect(ctrl.errorMessage, isNull);
+      ctrl.dispose();
     });
 
     test('envía mensajes de texto e imagen y marca leídos en tiempo real', () async {
