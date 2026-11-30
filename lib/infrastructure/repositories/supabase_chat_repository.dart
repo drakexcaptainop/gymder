@@ -29,14 +29,21 @@ class SupabaseChatRepository implements ChatRepository {
   );
   Future<ChatMessage> _message(Map<String, dynamic> r) async {
     final image = r['image_url'] as String?;
+    String? resolved;
+    if (image != null) {
+      try {
+        resolved = await mediaStorage.resolveDisplayUrl(image);
+      } catch (_) {
+        // Un objeto ausente o inaccesible no debe ocultar el mensaje.
+        resolved = null;
+      }
+    }
     return ChatMessage(
       id: r['id'],
       conversationId: r['conversation_id'],
       senderId: r['sender_id'],
       text: r['body'] ?? '',
-      imageUrl: image == null
-          ? null
-          : await mediaStorage.resolveDisplayUrl(image),
+      imageUrl: resolved,
       sentAt: chatDate(r['created_at']),
       readAt: chatOptionalDate(r['read_at']),
     );
@@ -87,7 +94,17 @@ class SupabaseChatRepository implements ChatRepository {
     required String studentId,
     required String coachId,
   }) => chatRequest(() async {
-    chatActor(client, studentId);
+    final actor = chatActor(client);
+    if (actor != studentId) {
+      final owner = await client
+          .from('coaches')
+          .select('id')
+          .eq('id', coachId)
+          .eq('profile_id', actor)
+          .maybeSingle();
+      if (owner == null)
+        throw StateError('No tienes permiso para consultar esta conversación');
+    }
     final row = await client
         .from('conversations')
         .select()
@@ -136,62 +153,102 @@ class SupabaseChatRepository implements ChatRepository {
           .order('id', ascending: false)
           .range(a, b);
     });
-    final result = <ConversationSummary>[];
-    for (final row in rows) {
-      final c = _conversation(row);
-      String other;
-      if (c.studentId == profileId) {
-        final cr = await client
-            .from('coaches')
-            .select('profile_id')
-            .eq('id', c.coachId)
-            .maybeSingle();
-        if (cr == null) continue;
-        other = cr['profile_id'] as String;
-      } else {
-        other = c.studentId;
+    final conversations = rows.map(_conversation).toList();
+    // Dividir los filtros evita URLs demasiado largas; cada lote también se pagina.
+    Future<List<Map<String, dynamic>>> batch(
+      String table,
+      String columns,
+      String key,
+      Set<String> ids,
+    ) async {
+      final values = ids.toList();
+      final batches = <Future<List<Map<String, dynamic>>>>[];
+      const chunkSize = 100;
+      for (var i = 0; i < values.length; i += chunkSize) {
+        final chunk = values.skip(i).take(chunkSize).toList();
+        batches.add(
+          _pages(
+            (a, b) => client
+                .from(table)
+                .select(columns)
+                .inFilter(key, chunk)
+                .order(key, ascending: true)
+                .range(a, b),
+          ),
+        );
       }
-      final profile = await client
-          .from('profiles')
-          .select('full_name,avatar_path')
-          .eq('id', other)
-          .maybeSingle();
-      if (profile == null) continue;
-      final plan = c.inquiredPlanId == null
-          ? null
-          : await client
-                .from('plans')
-                .select('title')
-                .eq('id', c.inquiredPlanId!)
-                .maybeSingle();
-      final last = await client
-          .from('messages')
-          .select()
-          .eq('conversation_id', c.id)
-          .order('created_at', ascending: false)
-          .order('id', ascending: false)
-          .limit(1);
-      final message = last.isEmpty ? null : await _message(last.first);
-      final count = await client
-          .from('messages')
-          .count(CountOption.exact)
-          .eq('conversation_id', c.id)
-          .neq('sender_id', profileId)
-          .isFilter('read_at', null);
-      result.add(
-        ConversationSummary(
+      return (await Future.wait(batches)).expand((batch) => batch).toList();
+    }
+
+    final coachRows = await batch(
+      'coaches',
+      'id,profile_id',
+      'id',
+      conversations
+          .where((c) => c.studentId == profileId)
+          .map((c) => c.coachId)
+          .toSet(),
+    );
+    final coachProfiles = {
+      for (final r in coachRows) r['id'] as String: r['profile_id'] as String,
+    };
+    final otherIds = <String>{};
+    for (final c in conversations) {
+      final other = c.studentId == profileId
+          ? coachProfiles[c.coachId]
+          : c.studentId;
+      if (other != null) otherIds.add(other);
+    }
+    final planIds = conversations
+        .map((c) => c.inquiredPlanId)
+        .whereType<String>()
+        .toSet();
+    final lookups = await Future.wait([
+      batch('profiles', 'id,full_name,avatar_path', 'id', otherIds),
+      batch('plans', 'id,title', 'id', planIds),
+    ]);
+    final profiles = {for (final r in lookups[0]) r['id'] as String: r};
+    final plans = {for (final r in lookups[1]) r['id'] as String: r};
+    final summaries = await Future.wait(
+      conversations.map((c) async {
+        final other = c.studentId == profileId
+            ? coachProfiles[c.coachId]
+            : c.studentId;
+        final profile = profiles[other];
+        if (other == null || profile == null) return null;
+        final results = await Future.wait<Object>([
+          client
+              .from('messages')
+              .select()
+              .eq('conversation_id', c.id)
+              .order('created_at', ascending: false)
+              .order('id', ascending: false)
+              .limit(1),
+          client
+              .from('messages')
+              .count(CountOption.exact)
+              .eq('conversation_id', c.id)
+              .neq('sender_id', profileId)
+              .isFilter('read_at', null),
+        ]);
+        final last = results[0] as List<Map<String, dynamic>>;
+        final message = last.isEmpty ? null : await _message(last.first);
+        return ConversationSummary(
           conversationId: c.id,
           otherProfileId: other,
           otherDisplayName: profile['full_name'] ?? 'Usuario',
           otherAvatarPath: profile['avatar_path'],
           inquiredPlanId: c.inquiredPlanId,
-          inquiredPlanTitle: c.inquiredPlanTitle ?? plan?['title'] as String?,
+          inquiredPlanTitle:
+              c.inquiredPlanTitle ??
+              plans[c.inquiredPlanId]?['title'] as String?,
           lastMessage: message,
-          unreadCount: count,
+          unreadCount: results[1] as int,
           updatedAt: message?.sentAt ?? c.createdAt,
-        ),
-      );
-    }
+        );
+      }),
+    );
+    final result = summaries.whereType<ConversationSummary>().toList();
     result.sort((a, b) {
       final cmp = b.updatedAt.compareTo(a.updatedAt);
       return cmp != 0 ? cmp : b.conversationId.compareTo(a.conversationId);
@@ -272,6 +329,7 @@ class SupabaseChatRepository implements ChatRepository {
   }) => Stream.multi((out) {
     RealtimeChannel? channel;
     var closed = false;
+    var subscribed = false;
     Future<void> pending = Future.value();
     void refresh() {
       pending = pending.then((_) async {
@@ -301,7 +359,10 @@ class SupabaseChatRepository implements ChatRepository {
             callback: (_) => refresh(),
           )
           .subscribe((status, error) {
-            if (status == RealtimeSubscribeStatus.subscribed) refresh();
+            if (status == RealtimeSubscribeStatus.subscribed) {
+              if (subscribed) refresh();
+              subscribed = true;
+            }
           });
       refresh();
     } catch (e, s) {
@@ -325,23 +386,7 @@ class SupabaseChatRepository implements ChatRepository {
   Stream<String> get onConversationsChanged => Stream.multi((out) {
     RealtimeChannel? channel;
     var closed = false;
-    Future<void> refresh() async {
-      try {
-        chatActor(client);
-        final rows = await _pages(
-          (a, b) => client
-              .from('conversations')
-              .select('id')
-              .order('id', ascending: true)
-              .range(a, b),
-        );
-        for (final row in rows) {
-          if (!closed) out.add(row['id'] as String);
-        }
-      } catch (e, s) {
-        if (!closed) out.addError(e, s);
-      }
-    }
+    var subscribed = false;
 
     try {
       chatActor(client);
@@ -357,8 +402,10 @@ class SupabaseChatRepository implements ChatRepository {
             },
           )
           .subscribe((status, error) {
-            if (status == RealtimeSubscribeStatus.subscribed)
-              unawaited(refresh());
+            if (status == RealtimeSubscribeStatus.subscribed) {
+              if (subscribed && !closed) out.add('');
+              subscribed = true;
+            }
           });
     } catch (e, s) {
       out.addError(e, s);

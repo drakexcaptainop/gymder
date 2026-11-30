@@ -159,6 +159,7 @@ class SupabaseModerationService implements ModerationService {
     StreamSubscription<void>? local;
     _ResumeObserver? observer;
     var closed = false;
+    var subscribed = false;
     Future<void> refresh() async {
       try {
         final actor = chatActor(client);
@@ -192,8 +193,10 @@ class SupabaseModerationService implements ModerationService {
             },
           )
           .subscribe((status, error) {
-            if (status == RealtimeSubscribeStatus.subscribed)
-              unawaited(refresh());
+            if (status == RealtimeSubscribeStatus.subscribed) {
+              if (subscribed) unawaited(refresh());
+              subscribed = true;
+            }
           });
     } catch (e, s) {
       out.addError(e, s);
