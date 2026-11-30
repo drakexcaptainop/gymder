@@ -1,4 +1,5 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'supabase_errors.dart';
 import '../domain/models/contact_request.dart';
 
 String studentActor(SupabaseClient client, [String? expected]) {
@@ -13,27 +14,28 @@ Future<T> studentGuard<T>(Future<T> Function() action) async {
   try {
     return await action();
   } on PostgrestException catch (e) {
-    final message = '${e.message} ${e.details ?? ''}';
-    if ((e.code == 'P0001' &&
+    final (:code, :message) = postgrestError(e);
+    if ((code == 'P0001' &&
             RegExp(
               r'plan_limit_reached|super_interest_limit|undo_limit|coach_unavailable|direct_chat_unavailable|accepted_request_required|blocked_pair|coach_not_owned|plan_not_found|review_not_found|authentication_required|profile_not_found|invalid_contact_participants',
             ).hasMatch(message)) ||
-        e.code == '42501' ||
-        e.code == '23503' ||
-        (e.code == '23505' && RegExp(r'uq_|_pkey|_key').hasMatch(message))) {
-      throw StateError(e.message);
+        code == '42501' ||
+        code == 'PGRST116' ||
+        code == '23503' ||
+        (code == '23505' && RegExp(r'uq_|_pkey|_key').hasMatch(message))) {
+      throw StateError(message);
     }
-    if ((e.code == '22023' &&
+    if ((code == '22023' &&
             RegExp(
               r'invalid_swipe|invalid_session|invalid_review_reply|verification_documents_required|invalid_document_path|invalid_dashboard_range|invalid_report_target|invalid_gallery|invalid_public_name|invalid_inquired_plan',
             ).hasMatch(message)) ||
-        (e.code == 'P0001' && message.contains('invalid_inquired_plan')) ||
-        (e.code == '23514' &&
+        (code == 'P0001' && message.contains('invalid_inquired_plan')) ||
+        (code == '23514' &&
             RegExp(
               r'ck_|plans_title_check|plans_price_check|rating|budget|invalid_inquired_plan|student_profiles_.*_check',
             ).hasMatch(message)) ||
-        ['22P02', '22003', '23502'].contains(e.code)) {
-      throw ArgumentError(e.message);
+        ['22P02', '22003', '23502'].contains(code)) {
+      throw ArgumentError(message);
     }
     rethrow;
   }

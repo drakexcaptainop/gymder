@@ -1,10 +1,11 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'supabase_errors.dart';
 
 Future<T> coachGuard<T>(Future<T> Function() action) async {
   try {
     return await action();
   } on PostgrestException catch (e) {
-    final message = '${e.message} ${e.details ?? ''}';
+    final (:code, :message) = postgrestError(e);
     const state = [
       'plan_limit_reached',
       'coach_not_owned',
@@ -19,16 +20,17 @@ Future<T> coachGuard<T>(Future<T> Function() action) async {
       'invalid_gallery',
       'invalid_public_name',
     ];
-    if (e.code == '42501' ||
-        e.code == '23503' ||
-        (e.code == 'P0001' && state.any(message.contains)) ||
-        (e.code == '23505' && message.contains('duplicate'))) {
+    if (code == '42501' ||
+        code == 'PGRST116' ||
+        code == '23503' ||
+        (code == 'P0001' && state.any(message.contains)) ||
+        (code == '23505' && message.contains('duplicate'))) {
       throw StateError(message);
     }
-    if ((e.code == 'P0001' && message.contains('gallery_limit_reached')) ||
-        (e.code == '22023' && argument.any(message.contains)) ||
-        ['22P02', '22003', '23502'].contains(e.code) ||
-        (e.code == '23514' &&
+    if ((code == 'P0001' && message.contains('gallery_limit_reached')) ||
+        (code == '22023' && argument.any(message.contains)) ||
+        ['22P02', '22003', '23502'].contains(code) ||
+        (code == '23514' &&
             (message.contains('ck_') ||
                 message.contains('plans_title_check') ||
                 message.contains('plans_price_check')))) {

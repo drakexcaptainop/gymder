@@ -67,3 +67,17 @@ Se ejecutó `supabase db query --help` en modo de ayuda para confirmar la sintax
 ## Eventos anónimos con sesión
 
 La migración `20261130000017` actualiza las políticas de inserción de `ad_events` y `analytics_events` para aceptar null o el identificador del usuario autenticado sin permitir suplantación. `anonymous_events.sql` prueba ambos valores permitidos con sesión, null sin sesión, deniega IDs de otras personas en ambos roles y conserva la validación del anuncio. La ejecución de `bash supabase/tests/local_stack.sh` pasó desde cero, incluida `anonymous_events.sql`, con salida final `Local schema tests and concurrent plan and super-interest limits passed.`; no se ejecutó ningún comando remoto ni se descargó ninguna imagen.
+
+## Integración contra el servidor local
+
+`bash supabase/tests/e2e_local.sh` levanta Postgres, GoTrue, PostgREST, Storage, Realtime y Kong con las imágenes ya presentes (`--pull=never`), aplica todas las migraciones y el seed, y ejecuta `test_e2e/` con los adaptadores reales a través de HTTP y WebSocket. Las claves se generan en cada ejecución y no se guardan. Última ejecución: 4 pruebas aprobadas, como visitante, estudiante y coach.
+
+Defectos que solo aparecieron contra el servidor real, ya corregidos:
+
+- Ningún coach nuevo podía crear su ficha (`20261130000018`).
+- Tras bloquear a un coach no se podía consultar ni deshacer el bloqueo por su id (`20261130000019`).
+- Guardar un precio en una ficha nueva violaba la restricción de moneda.
+- Algunos rechazos llegaban a las pantallas como errores sin traducir.
+- Un mensaje enviado mientras se abría el chat podía perderse hasta el siguiente.
+
+No se ejercitaron: la Edge Function `delete-account` (arrancarla podría descargar módulos), correo (confirmación, código y recuperación), OAuth de Google y Apple, entrega de push, ni la reconexión de Realtime tras una caída.

@@ -1,6 +1,6 @@
 # Its Gymtastic · Lo que falta por hacer
 
-Estado al 28 de noviembre de 2026, rama `app/entrega`. Este documento separa lo que ya está, lo que está en curso y lo que sigue pendiente, para que quien continúe (persona o agente) no tenga que reconstruirlo.
+Estado al 30 de noviembre de 2026, rama `feature/supabase-data-layer`. Este documento separa lo que ya está, lo que está en curso y lo que sigue pendiente, para que quien continúe (persona o agente) no tenga que reconstruirlo.
 
 ## 1. Estado actual
 
@@ -13,40 +13,49 @@ Estado al 28 de noviembre de 2026, rama `app/entrega`. Este documento separa lo 
 | App del estudiante (Descubrir, filtros, perfil de coach, planes, favoritos, match, ajustes) | Hecho. |
 | App del coach (onboarding, Panel, Interesados, Mi perfil con planes) y Mensajes | Hecho. |
 | Preparación de iOS (`Info.plist`, entitlements, privacidad, lanzamiento) | Configurada, **sin compilar** (ver sección 5). |
-| Integración, `flutter analyze` y tests | Rama `app/entrega`: 344 tests en verde, análisis sin incidencias. |
+| Capa de datos Supabase | Migraciones, adaptadores de todos los puertos y composición por configuración. Probada contra un servidor local; **no contra la nube**. |
+| Integración, `flutter analyze` y tests | 431 tests en verde; análisis sin errores ni advertencias (quedan avisos informativos). |
 | Revisión cruzada de código | Hecha: 7 críticos, 30 importantes y 17 menores (`docs/REVISION_COACH.md`, `docs/REVISION_ESTUDIANTE.md`). **Todos los críticos están corregidos**; cada hallazgo lleva su estado y commit en esos informes. |
 
 ## 2. Qué quedó de la revisión
 
-Cada hallazgo corregido tiene su test de regresión. Lo que sigue abierto depende de un backend real o de un dispositivo:
+Cada hallazgo corregido tiene su test de regresión. Con la capa Supabase quedan resueltos I15 (migraciones Postgres), I17 (composición por entorno) y C2 en el servidor (RLS del chat). Sigue abierto:
 
-- **Partes remotas de I10 e I13 (estudiante):** privacidad, notificaciones y eliminación de cuenta del lado del servidor.
-- **I15 (coach):** las migraciones SQLite no soportan las reglas nuevas del catálogo ni los datos del chat; hay que rehacerlas para Postgres.
-- **I17 (coach):** `AppDependencies.withPorts` ya permite inyectar puertos, pero la composición por defecto sigue siendo de mocks.
-- **Autorización por participante en el chat (C2):** está corregida en el mock; hay que replicar la misma regla en las políticas RLS de Supabase.
-- **Adaptadores reales** de OAuth, recuperación de contraseña, chat directo, publicidad y notificaciones push (hoy son seams con mock).
+- **Partes remotas de I10 e I13 (estudiante):** las preferencias de privacidad y notificaciones siguen solo en el dispositivo; el borrado de cuenta usa una función del servidor aún sin desplegar ni probar.
+- **OAuth, recuperación de contraseña y push:** implementados en el cliente, sin verificar contra los proveedores. Push solo guarda el token: nada envía notificaciones.
 - **ATT:** el puente existe, pero su diálogo solo se puede validar en un iPhone.
 - **URL legales** (Términos y Privacidad): falta publicarlas.
 
 ## 3. Deuda técnica conocida de la integración
 
-1. **Dos caminos para abrir un chat directo:** el estudiante usa `openStudentConversation` (agregado en la rama del estudiante) y el dominio del coach expone `openDirectConversation` con `ConversationOrigin`. Hacen lo mismo con reglas parecidas; hay que unificarlos en uno antes de conectar Supabase.
-2. **Identidad del coach:** el router ya pasa `profileId` y nombre de la sesión a todas las pantallas del coach, y cada una resuelve o crea su propia ficha. Los IDs del seed (Carlos Mendoza) quedan solo como respaldo para demos y tests.
-3. **Verificación manual pendiente:** los 344 tests y el análisis estático pasan, pero **nadie ha recorrido la app completa a mano** en un simulador o navegador (registro, onboarding, swipe con anuncio, match, chat, en ambos roles). Hacerlo antes de dar la entrega por buena.
-4. **PR:** al momento de escribir esto la rama no se ha subido ni hay PR abierto.
+1. **Dos caminos para abrir un chat directo:** el estudiante usa `openStudentConversation` y el dominio del coach expone `openDirectConversation`. En modo real ambos llegan a la misma función del servidor; conviene unificarlos.
+2. **Identidad:** en modo real los identificadores fijos del seed lanzan error; todo sale de la sesión. Siguen como respaldo solo en demos y tests.
+3. **Verificación manual pendiente:** **nadie ha recorrido la app completa a mano** contra Supabase (registro, onboarding, cambio de rol, swipe con anuncio, match, chat con imágenes pasados 60 segundos, bloqueo, reseña).
+4. **PR:** la rama no se ha subido ni hay PR abierto.
 
-## 4. Pendiente para conectar Supabase
+## 4. Pendiente con Supabase
 
-La UI solo habla con puertos y casos de uso (`AppDependencies`, `AuthRepository`). Conectar el backend es sustituir las implementaciones `Mock*` por unas de Supabase, sin tocar pantallas.
+Pasos que modifican el proyecto en la nube y debe ejecutar el equipo:
 
-- **Auth** (`AuthRepository`): email + código OTP, Google, Apple, recuperación de contraseña, cerrar sesión, **borrar cuenta** (requiere una función del servidor: el cliente no puede borrar su propio usuario de Auth), y recibir el callback `itsgymtastic://auth/callback`.
-- **Identidad**: hoy el desarrollo usa identidades fijas del seed (`currentStudentId`, `currentCoachId`...). Deben salir de la sesión.
-- **Base de datos**: llevar `migrations/` y `seed/` a Postgres. Las migraciones actuales son de SQLite y no soportan todas las reglas nuevas del catálogo ni los datos del chat (hallazgo I15 de la revisión del coach). Definir políticas de seguridad por fila (RLS): solo editar el propio perfil, solo leer conversaciones donde se es participante, bloqueos en ambos sentidos.
-- **Repositorios a implementar**: coach, planes, favoritos, solicitudes de contacto, chat (con `watchChatMessages` sobre Realtime), reseñas, notificaciones, anuncios, swipes, perfil de estudiante, perfil de coach, analítica del coach, plantillas rápidas.
-- **Servicios**: `MediaStorage` sobre Supabase Storage (fotos y video), `ModerationService` (reportes y bloqueos), `ConsentService`, `AnalyticsService`, `PushNotificationService` (token y envío).
-- **Composición**: `lib/core/dependencies.dart` está acoplado a los mocks concretos (hallazgo I17). Hay que separar la composición para poder elegir implementación por entorno.
-- **Compatibilidad y feed**: hoy se calculan en el cliente sobre datos mock. Con muchos coaches conviene paginar y calcular distancia en el servidor.
-- Referencia: `DATA.md` (contrato de datos) y el comentario de cabecera de cada puerto, que indica la tabla u operación de Supabase que le corresponde.
+```sh
+supabase link --project-ref <PROJECT_REF>
+supabase db push --remote --dry-run
+supabase db push --remote
+supabase functions deploy delete-account
+supabase db query --remote --file supabase/seed.sql   # solo si quieren los datos demo
+```
+
+Además, en el panel: URLs de redirección (incluida `itsgymtastic://auth/callback`), plantillas de correo y SMTP, y los proveedores Google y Apple.
+
+Huecos conocidos:
+
+- Un coach puede borrar su ficha y crearla de nuevo, lo que elimina sus reseñas.
+- Las visitas a perfiles se pueden inflar, incluso sin sesión.
+- Los buckets `avatars` y `coach-gallery` son públicos (incluidas fotos de estudiantes), también tras un bloqueo.
+- Quien envía una imagen de chat puede sobrescribirla después.
+- Compatibilidad, distancia y filtrado del feed se calculan en el cliente; la distancia real no existe.
+
+Referencias: `docs/SUPABASE_CONTRACT.md`, `supabase/tests/VERIFICATION.md` y `DATA.md`.
 
 ## 5. Pendiente para publicar en iOS
 
@@ -65,9 +74,9 @@ Nada de esto se pudo verificar: esta Mac solo tiene las herramientas de línea d
 
 - Galería opcional de resultados antes/después con consentimiento (§7.3 punto 10).
 - Cambio de correo y de contraseña desde Cuenta (requiere soporte en `AuthRepository`).
-- Publicidad real: hoy los anuncios son mock. La comparación de redes y la recomendación (AdMob nativo, luego mediación, más patrocinios directos) están en `docs/MONETIZACION_PUBLICIDAD.md`.
+- Publicidad real: los anuncios salen de la tabla `ads`, sin red publicitaria. La comparación de redes y la recomendación (AdMob nativo, luego mediación, más patrocinios directos) están en `docs/MONETIZACION_PUBLICIDAD.md`.
 - Ubicación real y cálculo de distancia (hoy es mock), y precarga de imágenes con caché en disco.
-- Notificaciones push reales (hoy es un servicio sin efecto).
+- Notificaciones push reales (solo se guarda el token).
 - Plan "Sin anuncios" (existe la bandera `adFree`; la opción está deshabilitada como "Próximamente").
 - Mapa estático de la zona de entrenamiento en el perfil del coach.
 - Textos legales finales (Términos y Privacidad): los actuales son provisionales.
@@ -75,7 +84,7 @@ Nada de esto se pudo verificar: esta Mac solo tiene las herramientas de línea d
 
 ## 7. Decisiones que necesita el equipo
 
-1. Backend: Supabase fue la recomendación; falta confirmarlo con el equipo.
+1. Datos: decidir si las fotos públicas son aceptables y si se impide borrar una ficha con reseñas.
 2. Red publicitaria: la propuesta es AdMob nativo con mediación posterior (ver `docs/MONETIZACION_PUBLICIDAD.md`); falta confirmarla y definir la política de anuncios personalizados.
 3. Bundle id y nombre comercial definitivos.
 4. Quién provee el arte del ícono y las capturas.
@@ -84,11 +93,13 @@ Nada de esto se pudo verificar: esta Mac solo tiene las herramientas de línea d
 ## 8. Cómo ejecutar hoy
 
 ```bash
-git checkout <rama integrada>
 flutter pub get
 flutter analyze
 flutter test
-flutter run            # simulador o emulador
+flutter run                                          # mocks
+flutter run --dart-define-from-file=env.json         # Supabase
+bash supabase/tests/local_stack.sh                   # esquema desde cero (Docker)
+bash supabase/tests/e2e_local.sh                     # adaptadores contra servidor local (Docker)
 ```
 
-Cuentas de demostración del login simulado: un correo que empiece con `coach` entra como coach; la contraseña `error` provoca el estado de error; el código de verificación válido es `123456`.
+Con mocks: un correo que empiece con `coach` entra como coach; la contraseña `error` provoca el estado de error; el código de verificación válido es `123456`.

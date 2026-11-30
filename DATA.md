@@ -12,7 +12,7 @@ Este documento describe el contrato vigente entre dominio, repositorios, servici
 - `lib/application/`: casos de uso que debe invocar la UI.
 - `lib/infrastructure/`: implementaciones mock en memoria y adaptadores Supabase, seleccionados en `AppDependencies`.
 
-Con `SUPABASE_URL` y `SUPABASE_PUBLISHABLE_KEY` se inicializa el cliente y se componen los adaptadores Supabase; sin ambas variables se usan mocks. La UI accede a casos de uso y servicios de `AppDependencies`. Véase `docs/SUPABASE_CONTRACT.md` para el contrato remoto. La integración de pantallas y las políticas no se han verificado aquí contra un servidor real.
+Con `SUPABASE_URL` y `SUPABASE_PUBLISHABLE_KEY` se inicializa el cliente y se componen los adaptadores Supabase; sin ambas variables se usan mocks. La UI accede a casos de uso y servicios de `AppDependencies`. Véase `docs/SUPABASE_CONTRACT.md` para el contrato remoto. Los adaptadores y las políticas se prueban contra un servidor local con `bash supabase/tests/e2e_local.sh`; las pantallas no se han recorrido a mano contra un servidor.
 
 ## 2. Identidades
 
@@ -312,4 +312,5 @@ Hay adaptadores para autenticación, repositorios, almacenamiento, analítica, c
 - [x] Catálogo mock ampliado a §12.4 sin romper identidades del seed.
 - [x] Migraciones ejecutables sin `bookings`.
 - [x] Análisis estático y pruebas automatizadas en verde.
-- [ ] Verificar autenticación y adaptadores Supabase contra un servidor real y en dispositivos.
+- [x] Adaptadores Supabase probados contra un servidor local (`test_e2e/`).
+- [ ] Verificar el proyecto en la nube, los recorridos de interfaz y los dispositivos.

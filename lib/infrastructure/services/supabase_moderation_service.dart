@@ -14,7 +14,13 @@ class SupabaseModerationService implements ModerationService {
         .select('profile_id')
         .eq('id', id)
         .maybeSingle();
-    return coach == null ? id : coach['profile_id'] as String;
+    if (coach != null) return coach['profile_id'] as String;
+    // Un coach bloqueado ya no es visible: se resuelve con la función dedicada.
+    final blocked = await client.rpc(
+      'blocked_coach_profile',
+      params: {'p_coach_id': id},
+    );
+    return blocked as String? ?? id;
   }
 
   ModerationReport _map(Map<String, dynamic> r) => ModerationReport(

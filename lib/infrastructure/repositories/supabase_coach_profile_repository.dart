@@ -196,7 +196,8 @@ class SupabaseCoachProfileRepository implements CoachProfileRepository {
       zone: c['zone'],
       schedule: c['schedule'],
       startingPrice: (c['starting_price'] as num?)?.toDouble(),
-      currencyCode: c['currency_code'],
+      // Una ficha nueva aún no tiene moneda; sin ella no se puede guardar precio.
+      currencyCode: c['currency_code'] as String? ?? 'BOB',
       gallery: media.map((e) => e['image_url'] as String).toList(),
       shortVideoUrl: c['short_video_url'],
       visible: c['visible'],

@@ -280,7 +280,7 @@ void main() {
       ]);
       await m.blockUser(blockerId: actor, blockedUserId: 'coach');
       expect(body(requests.last)['blocked_id'], 'other');
-      replies.addAll([json(null), http.Response('', 204)]);
+      replies.addAll([json(null), json(null), http.Response('', 204)]);
       await m.unblockUser(blockerId: actor, blockedUserId: 'other');
       replies.add(
         json([
@@ -309,6 +309,21 @@ void main() {
       );
     },
   );
+  test('a blocked, hidden coach id still resolves to its person', () async {
+    final m = SupabaseModerationService(client);
+    replies.addAll([
+      json([
+        {'blocked_id': 'owner'},
+      ]),
+      json(null),
+      json('owner'),
+    ]);
+    expect(
+      await m.isBlocked(blockerId: actor, targetUserId: 'hidden-coach'),
+      isTrue,
+    );
+    expect(requests.last.url.path, endsWith('/rpc/blocked_coach_profile'));
+  });
   test('chat maps rows, signs image and protects identity', () async {
     final c = SupabaseChatRepository(
       client,
@@ -477,12 +492,14 @@ void main() {
           {'blocked_id': 'other'},
         ]),
         json(null),
+        json(null),
       ]);
       expect(
         await m.isBlocked(blockerId: actor, targetUserId: 'other'),
         isTrue,
       );
       replies.addAll([
+        json(null),
         json(null),
         json([
           {'profile_id': 'other'},
