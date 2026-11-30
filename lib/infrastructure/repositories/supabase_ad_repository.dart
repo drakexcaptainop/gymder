@@ -1,6 +1,7 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../domain/models/ad.dart';
 import '../../domain/repositories/ad_repository.dart';
+import '../../domain/services/ad_feed_inserter.dart';
 import '../supabase_catalog_support.dart';
 
 class SupabaseAdRepository implements AdRepository {
@@ -56,14 +57,16 @@ class SupabaseAdRepository implements AdRepository {
     int? feedPosition,
   }) => catalogErrors(() async {
     final actor = _client.auth.currentUser?.id;
-    if (profileId != null && profileId != actor)
+    if (profileId != null && profileId != actor) {
       throw StateError('Identidad inválida');
+    }
+    if (adId == AdFeedInserter.defaultHouseAd.id) return;
     if ((viewedSeconds != null && viewedSeconds < 0) ||
         (feedPosition != null && feedPosition < 0))
       throw ArgumentError('Valor negativo');
     await _client.from('ad_events').insert({
       'ad_id': adId,
-      'profile_id': actor,
+      'profile_id': profileId,
       'event_type': type.name,
       'viewed_seconds': viewedSeconds,
       'feed_position': feedPosition,

@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gymder/domain/models/ad.dart';
+import 'package:gymder/domain/services/ad_feed_inserter.dart';
 import 'package:gymder/infrastructure/repositories/supabase_ad_repository.dart';
 import 'supabase_catalog_test_support.dart';
 
@@ -60,7 +61,24 @@ void main() {
     );
     await server.signIn();
     await repo.trackEvent(adId: 'a', type: AdEventType.click);
+    expect(jsonDecode(server.requests.last.body)['profile_id'], isNull);
+    await repo.trackEvent(adId: 'a', type: AdEventType.click, profileId: actor);
     expect(jsonDecode(server.requests.last.body)['profile_id'], actor);
+    final before = server.requests.length;
+    await repo.trackEvent(
+      adId: AdFeedInserter.defaultHouseAd.id,
+      type: AdEventType.click,
+    );
+    expect(server.requests.length, before);
+    await expectLater(
+      repo.trackEvent(
+        adId: AdFeedInserter.defaultHouseAd.id,
+        type: AdEventType.click,
+        profileId: 'other',
+      ),
+      throwsStateError,
+    );
+    expect(server.requests.length, before);
     await server.client.dispose();
   });
   test('paginación y denegación de eventos', () async {

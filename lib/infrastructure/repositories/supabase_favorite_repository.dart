@@ -3,11 +3,12 @@ import '../../domain/models/coach.dart';
 import '../../domain/repositories/coach_repository.dart';
 import '../../domain/repositories/favorite_repository.dart';
 import '../supabase_catalog_support.dart';
+import '../supabase_catalog_coach_loader.dart';
 
 class SupabaseFavoriteRepository implements FavoriteRepository {
   final SupabaseClient _client;
-  final CoachRepository _coaches;
-  SupabaseFavoriteRepository(this._client, this._coaches);
+  // Keep the existing constructor contract for integration with port wiring.
+  SupabaseFavoriteRepository(this._client, CoachRepository coaches);
   @override
   Future<void> addFavorite({
     required String studentId,
@@ -61,11 +62,8 @@ class SupabaseFavoriteRepository implements FavoriteRepository {
               .order('coach_id', ascending: true)
               .range(from, to),
         );
-        final result = <Coach>[];
-        for (final row in rows) {
-          final coach = await _coaches.getCoachById(row['coach_id'] as String);
-          if (coach != null) result.add(coach);
-        }
-        return result;
+        return CatalogCoachLoader(
+          _client,
+        ).loadIds(rows.map((r) => r['coach_id'] as String).toList());
       });
 }

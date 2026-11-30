@@ -6,18 +6,32 @@ import '../supabase_catalog_support.dart';
 class SupabaseReviewRepository implements ReviewRepository {
   final SupabaseClient _client;
   SupabaseReviewRepository(this._client);
-  Future<Review> _map(Map<String, dynamic> row) async {
-    final profile = await _client
-        .from('profiles')
-        .select('full_name')
-        .eq('id', row['student_id'])
-        .maybeSingle();
-    if (profile == null) throw StateError('Perfil de reseña no visible');
+  Future<Map<String, String>> _names(Iterable<String> ids) async {
+    final unique = ids.toSet().toList();
+    final names = <String, String>{};
+    for (var i = 0; i < unique.length; i += 100) {
+      final batch = unique.skip(i).take(100).toList();
+      final rows = await catalogPages(
+        (from, to) async => await _client
+            .from('profiles')
+            .select('id,full_name')
+            .inFilter('id', batch)
+            .order('id', ascending: true)
+            .range(from, to),
+      );
+      for (final row in rows) {
+        names[row['id'] as String] = row['full_name'] as String;
+      }
+    }
+    return names;
+  }
+
+  Review _map(Map<String, dynamic> row, Map<String, String> names) {
     return Review(
       id: row['id'] as String,
       coachId: row['coach_id'] as String,
       studentId: row['student_id'] as String,
-      studentName: profile['full_name'] as String,
+      studentName: names[row['student_id']] ?? 'Estudiante',
       rating: row['rating'] as int,
       comment: row['comment'] as String?,
       coachReply: row['coach_reply'] as String?,
@@ -40,11 +54,8 @@ class SupabaseReviewRepository implements ReviewRepository {
               .order('id', ascending: false)
               .range(from, to),
         );
-        final result = <Review>[];
-        for (final row in rows) {
-          result.add(await _map(row));
-        }
-        return result;
+        final names = await _names(rows.map((r) => r['student_id'] as String));
+        return rows.map((r) => _map(r, names)).toList();
       });
   @override
   Future<Review> createReview({
@@ -63,7 +74,7 @@ class SupabaseReviewRepository implements ReviewRepository {
       'comment': trimmed == null || trimmed.isEmpty ? null : trimmed,
     }).select();
     if (row.isEmpty) throw StateError('Reseña no creada');
-    return _map(row.single);
+    return _map(row.single, await _names([row.single['student_id'] as String]));
   });
   @override
   Future<Review> replyToReview({
@@ -82,6 +93,6 @@ class SupabaseReviewRepository implements ReviewRepository {
     final row = Map<String, dynamic>.from(data as Map);
     if (row['coach_id'] != coachId)
       throw StateError('La reseña no pertenece a este coach');
-    return _map(row);
+    return _map(row, await _names([row['student_id'] as String]));
   });
 }

@@ -21,13 +21,25 @@ void main() {
     final server = CatalogServer();
     await server.signIn();
     server.handler = (r) async {
-      if (r.method != 'GET') return jsonResponse(null, status: 201, request: r);
-      if (r.url.queryParameters.containsKey('coach_id'))
-        return jsonResponse({'coach_id': 'visible'}, request: r);
-      return jsonResponse([
-        {'coach_id': 'hidden'},
-        {'coach_id': 'visible'},
-      ], request: r);
+      if (r.url.path.endsWith('/favorites')) {
+        if (r.method != 'GET')
+          return jsonResponse(null, status: 201, request: r);
+        if (r.url.queryParameters.containsKey('coach_id'))
+          return jsonResponse({'coach_id': 'visible'}, request: r);
+        return jsonResponse([
+          {'coach_id': 'hidden'},
+          {'coach_id': 'visible'},
+        ], request: r);
+      }
+      if (r.url.path.endsWith('/coaches'))
+        return jsonResponse([
+          {...coachRow, 'id': 'visible'},
+        ], request: r);
+      if (r.url.path.endsWith('/profiles'))
+        return jsonResponse([
+          {'id': 'profile-1', 'full_name': 'C'},
+        ], request: r);
+      return jsonResponse([], request: r);
     };
     final repo = SupabaseFavoriteRepository(server.client, Coaches());
     await repo.addFavorite(studentId: actor, coachId: 'visible');
@@ -41,7 +53,14 @@ void main() {
     expect(await repo.isFavorite(studentId: actor, coachId: 'visible'), isTrue);
     expect((await repo.getFavoriteCoaches(actor)).single.id, 'visible');
     expect(
-      server.requests.last.url.queryParameters['order'],
+      server.requests
+          .firstWhere(
+            (r) =>
+                r.url.path.endsWith('/favorites') &&
+                r.url.queryParameters.containsKey('order'),
+          )
+          .url
+          .queryParameters['order'],
       'created_at.desc.nullslast,coach_id.asc.nullslast',
     );
     await repo.removeFavorite(studentId: actor, coachId: 'visible');
@@ -66,4 +85,49 @@ void main() {
     );
     await server.client.dispose();
   });
+  test(
+    'favoritos agrupan coaches y conservan orden omitiendo perfiles',
+    () async {
+      final server = CatalogServer();
+      await server.signIn();
+      server.handler = (r) async {
+        switch (r.url.path.split('/').last) {
+          case 'favorites':
+            return jsonResponse([
+              {'coach_id': 'c2'},
+              {'coach_id': 'c1'},
+              {'coach_id': 'c3'},
+            ], request: r);
+          case 'coaches':
+            return jsonResponse([
+              {...coachRow, 'id': 'c1', 'profile_id': 'p1'},
+              {...coachRow, 'id': 'c2', 'profile_id': 'p2'},
+              {...coachRow, 'id': 'c3', 'profile_id': 'p3'},
+            ], request: r);
+          case 'profiles':
+            return jsonResponse([
+              {'id': 'p1', 'full_name': 'Uno'},
+              {'id': 'p2', 'full_name': 'Dos'},
+            ], request: r);
+          default:
+            return jsonResponse([], request: r);
+        }
+      };
+      final coaches = await SupabaseFavoriteRepository(
+        server.client,
+        Coaches(),
+      ).getFavoriteCoaches(actor);
+      expect(coaches.map((c) => c.id), ['c2', 'c1']);
+      expect(server.requests.length, 6);
+      expect(
+        server.requests
+            .where((r) => r.url.path.endsWith('/coaches'))
+            .single
+            .url
+            .queryParameters['id'],
+        contains('in.('),
+      );
+      await server.client.dispose();
+    },
+  );
 }

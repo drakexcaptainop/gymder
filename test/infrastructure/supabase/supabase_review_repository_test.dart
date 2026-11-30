@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:gymder/infrastructure/repositories/supabase_review_repository.dart';
 import 'supabase_catalog_test_support.dart';
 
@@ -10,7 +11,9 @@ void main() {
       final server = CatalogServer();
       server.handler = (r) async {
         if (r.url.path.endsWith('/profiles'))
-          return jsonResponse({'full_name': 'Alumno'}, request: r);
+          return jsonResponse([
+            {'id': actor, 'full_name': 'Alumno'},
+          ], request: r);
         if (r.url.path.endsWith('/reply_to_review'))
           return jsonResponse({
             ...reviewRow,
@@ -96,6 +99,45 @@ void main() {
     await expectLater(
       repo.createReview(studentId: actor, coachId: 'c', rating: 3),
       throwsStateError,
+    );
+    await server.client.dispose();
+  });
+  test(
+    'autores se resuelven en lote y faltantes usan nombre neutral',
+    () async {
+      final server = CatalogServer();
+      server.handler = (r) async => r.url.path.endsWith('/reviews')
+          ? jsonResponse([
+              reviewRow,
+              {...reviewRow, 'id': 'review-2', 'student_id': 'hidden'},
+            ], request: r)
+          : jsonResponse([
+              {'id': actor, 'full_name': 'Alumno'},
+            ], request: r);
+      final reviews = await SupabaseReviewRepository(
+        server.client,
+      ).getCoachReviews('coach-1');
+      expect(reviews.map((r) => r.studentName), ['Alumno', 'Estudiante']);
+      expect(server.requests.length, 2);
+      expect(server.requests.last.url.queryParameters['id'], contains('in.('));
+      await server.client.dispose();
+    },
+  );
+  test('errores de validación, permiso y desconocidos se distinguen', () async {
+    final server = CatalogServer();
+    await server.signIn();
+    final repo = SupabaseReviewRepository(server.client);
+    server.handler = (r) async => failure(r, '22023', 'invalid_review_reply');
+    await expectLater(
+      repo.replyToReview(reviewId: 'r', coachId: 'c', reply: 'respuesta'),
+      throwsArgumentError,
+    );
+    server.handler = (r) async => failure(r, '42501', 'denied');
+    await expectLater(repo.getCoachReviews('c'), throwsStateError);
+    server.handler = (r) async => failure(r, 'P0001', 'unexpected');
+    await expectLater(
+      repo.getCoachReviews('c'),
+      throwsA(isA<PostgrestException>()),
     );
     await server.client.dispose();
   });
