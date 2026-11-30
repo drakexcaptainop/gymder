@@ -1,6 +1,6 @@
 # Contrato Supabase para adaptadores Gymder
 
-Este contrato describe las migraciones `20261129000001` a `20261130000016`. Los IDs son UUID; `profiles.id = auth.uid()` y `coaches.id` es un UUID distinto. Nunca derive el actor de un parámetro del cliente: para los métodos que reciben `studentId`, `profileId`, `userId`, `readerId`, `senderId`, `reporterId` o `blockerId`, compare el valor con `currentUser.id` y lance `StateError` si no coincide. Las funciones usan `auth.uid()`. `coachId` siempre es `coaches.id`. Fechas son UTC ISO-8601. Use RLS con la clave publicable y la sesión actual; nunca utilice una clave de servicio en Flutter.
+Este contrato describe las migraciones `20261129000001` a `20261130000017`. Los IDs son UUID; `profiles.id = auth.uid()` y `coaches.id` es un UUID distinto. Nunca derive el actor de un parámetro del cliente: para los métodos que reciben `studentId`, `profileId`, `userId`, `readerId`, `senderId`, `reporterId` o `blockerId`, compare todo valor no nulo con `currentUser.id` y lance `StateError` si no coincide; para eventos publicitarios y analíticos se permite además null aunque exista sesión. Las funciones usan `auth.uid()`. `coachId` siempre es `coaches.id`. Fechas son UTC ISO-8601. Use RLS con la clave publicable y la sesión actual; nunca utilice una clave de servicio en Flutter.
 
 Un coach activo y visible, cuyo perfil tiene rol `coach` y no está pausado, puede consultarse sin sesión. Un bloqueo en cualquier sentido oculta perfiles, catálogo, solicitudes, conversaciones y mensajes entre las partes. Los buckets públicos `avatars` y `coach-gallery` sirven sus URLs públicas a cualquiera que las conozca, incluso después de un bloqueo; no poner contenido privado en ellos. Respuestas vacías de RLS no distinguen inexistencia de falta de permiso: métodos obligatorios deben transformar cero filas en `StateError`; métodos que retornan nullable pueden devolver null. `profiles.role` es el rol actual y se puede actualizar sin borrar el otro perfil. El cliente debe paginar consultas de listado cuando superen el máximo de PostgREST; utilice siempre un desempate por `id`.
 
@@ -82,7 +82,7 @@ Un coach activo y visible, cuyo perfil tiene rol `coach` y no está pausado, pue
 ## AdRepository
 
 - `getActiveAds`: SELECT `ads` WHERE `status=active` y `(starts_at IS NULL OR starts_at<=now)` y `(ends_at IS NULL OR ends_at>now)`, ORDER BY `id`; RLS también aplica ventana.
-- `trackEvent`: INSERT `ad_events(ad_id,profile_id,event_type,viewed_seconds,feed_position)`; `profile_id` debe ser auth.uid() o null para anónimo; `event_type=impression|click|skipped`. No UPDATE ni DELETE.
+- `trackEvent`: INSERT `ad_events(ad_id,profile_id,event_type,viewed_seconds,feed_position)`; `profile_id` debe enviarse exactamente como lo recibió el método: null permanece null incluso con sesión, o el ID propio; un ID diferente al de la sesión es `StateError` y un usuario anónimo solo puede enviar null; `event_type=impression|click|skipped`. No UPDATE ni DELETE.
 
 ## SwipeRepository
 
@@ -119,7 +119,7 @@ Límites del bucket: `avatars` y `chat-media` 10 MiB, `verification-docs` 20 MiB
 
 ## AnalyticsService
 
-- `track`: INSERT `analytics_events(user_id,name,properties)` con actor de sesión o null anónimo, evento snake_case y objeto JSON; tiempo lo genera servidor. `getTrackedEvents`: SELECT propios por `user_id=auth.uid()` ORDER BY `created_at,id`; los anónimos no pueden leer eventos. No hay UPDATE/DELETE de cliente.
+- `track`: INSERT `analytics_events(user_id,name,properties)` con `user_id` exactamente igual al argumento: null permanece null incluso con sesión, un ID no nulo debe ser el de la sesión y otro ID es `StateError`; un usuario anónimo solo puede enviar null; evento snake_case y objeto JSON; tiempo lo genera servidor. `getTrackedEvents`: SELECT propios por `user_id=auth.uid()` ORDER BY `created_at,id`; los anónimos no pueden leer eventos. No hay UPDATE/DELETE de cliente.
 
 ## PushNotificationService
 
