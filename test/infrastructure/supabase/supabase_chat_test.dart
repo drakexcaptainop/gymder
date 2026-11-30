@@ -433,6 +433,7 @@ void main() {
         json([conv]),
         json({'profile_id': 'other'}),
         json({'full_name': 'Persona', 'avatar_path': 'avatar'}),
+        json({'title': 'Plan actualizado'}),
         json([msg]),
         json([], 200, {'content-range': '0-0/2'}),
       ]);

@@ -157,6 +157,13 @@ class SupabaseChatRepository implements ChatRepository {
           .eq('id', other)
           .maybeSingle();
       if (profile == null) continue;
+      final plan = c.inquiredPlanId == null
+          ? null
+          : await client
+                .from('plans')
+                .select('title')
+                .eq('id', c.inquiredPlanId!)
+                .maybeSingle();
       final last = await client
           .from('messages')
           .select()
@@ -178,7 +185,7 @@ class SupabaseChatRepository implements ChatRepository {
           otherDisplayName: profile['full_name'] ?? 'Usuario',
           otherAvatarPath: profile['avatar_path'],
           inquiredPlanId: c.inquiredPlanId,
-          inquiredPlanTitle: c.inquiredPlanTitle,
+          inquiredPlanTitle: c.inquiredPlanTitle ?? plan?['title'] as String?,
           lastMessage: message,
           unreadCount: count,
           updatedAt: message?.sentAt ?? c.createdAt,
