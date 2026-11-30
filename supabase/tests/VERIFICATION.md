@@ -1,6 +1,6 @@
 # Verificación local del esquema
 
-La entrega agrega las migraciones `20261130000005`–`20261130000016`, pruebas en `supabase/tests/`, la función `supabase/functions/delete-account/index.ts`, el seed ampliado y `docs/SUPABASE_CONTRACT.md`. Las migraciones aplicadas `20261129000001`–`20261129000004` no se editaron. Los cambios están limitados a `supabase/**` y el contrato.
+La entrega agrega las migraciones `20261130000005`–`20261130000017`, pruebas en `supabase/tests/`, la función `supabase/functions/delete-account/index.ts`, el seed ampliado y `docs/SUPABASE_CONTRACT.md`. Las migraciones aplicadas `20261129000001`–`20261129000004` no se editaron. Los cambios están limitados a `supabase/**` y el contrato.
 
 ## Comandos ejecutados
 
@@ -63,3 +63,7 @@ Verificaciones que siguen pendientes: Flutter no se ejecutó porque no hay `pack
 Después de que el usuario revise y autorice el destino, el comando exacto para aplicar el seed al proyecto remoto enlazado es `supabase db query --remote --file supabase/seed.sql`; no se ejecutó. El seed crea usuarios demo sin contraseña y actualiza las cuatro fichas demo, por lo que debe revisarse antes de utilizarlo en producción.
 
 Se ejecutó `supabase db query --help` en modo de ayuda para confirmar la sintaxis del comando de seed remoto; no se ejecutó la consulta ni ningún comando de cambio contra la nube. `git diff --cached --check` se usa antes de cada commit para verificar whitespace.
+
+## Eventos anónimos con sesión
+
+La migración `20261130000017` actualiza las políticas de inserción de `ad_events` y `analytics_events` para aceptar null o el identificador del usuario autenticado sin permitir suplantación. `anonymous_events.sql` prueba ambos valores permitidos con sesión, null sin sesión, deniega IDs de otras personas en ambos roles y conserva la validación del anuncio. La ejecución de `bash supabase/tests/local_stack.sh` pasó desde cero, incluida `anonymous_events.sql`, con salida final `Local schema tests and concurrent plan and super-interest limits passed.`; no se ejecutó ningún comando remoto ni se descargó ninguna imagen.
