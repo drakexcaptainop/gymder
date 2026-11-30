@@ -135,7 +135,7 @@ begin
   insert into public.plans(coach_id,tier,title,description,price,currency_code,status,is_popular,duration_weeks,billing_period,modality,sessions_per_week,includes,target_audience,requirements,cancellation_policy,sort_order)
   values(p_coach_id,coalesce(p_plan->>'tier','start')::public.plan_tier,btrim(p_plan->>'title'),p_plan->>'description',(p_plan->>'price')::numeric,p_plan->>'currency_code',coalesce(p_plan->>'status','active')::public.record_status,popular,
   (p_plan->>'duration_weeks')::integer,coalesce(p_plan->>'billing_period','monthly'),(p_plan->>'modality')::public.coaching_modality,(p_plan->>'sessions_per_week')::integer,
-  coalesce(array(select jsonb_array_elements_text(p_plan->'includes')),'{}'::text[]),p_plan->>'target_audience',p_plan->>'requirements',p_plan->>'cancellation_policy',coalesce((p_plan->>'sort_order')::integer,0)) returning * into result;
+  coalesce(array(select jsonb_array_elements_text(p_plan->'includes')),'{}'::text[]),p_plan->>'target_audience',p_plan->>'requirements',p_plan->>'cancellation_policy',case when coalesce((p_plan->>'sort_order')::integer,0)=0 then coalesce((select max(sort_order)+1 from public.plans where coach_id=p_coach_id),0) else (p_plan->>'sort_order')::integer end) returning * into result;
  else
   update public.plans set tier=coalesce(p_plan->>'tier','start')::public.plan_tier,title=btrim(p_plan->>'title'),description=p_plan->>'description',price=(p_plan->>'price')::numeric,
   currency_code=p_plan->>'currency_code',status=coalesce(p_plan->>'status','active')::public.record_status,is_popular=popular,duration_weeks=(p_plan->>'duration_weeks')::integer,
@@ -146,11 +146,11 @@ begin
  return result;
 end $$;
 create function public.get_interested_students(p_coach_id uuid)
-returns table(request_id uuid,student_id uuid,student_name text,student_avatar_path text,age integer,goals text[],level text,modality public.coaching_modality,budget_min numeric,budget_max numeric,currency_code text,is_super_interest boolean,inquired_plan_id uuid,inquired_plan_title text,status public.contact_request_status,created_at timestamptz)
+returns table(request_id uuid,student_id uuid,student_name text,student_avatar_path text,age integer,goals text[],level text,modality public.coaching_modality,budget_min numeric,budget_max numeric,currency_code text,is_super_interest boolean,inquired_plan_id uuid,inquired_plan_title text,student_goal text,status public.contact_request_status,created_at timestamptz)
 language plpgsql stable security definer set search_path='' as $$
 begin
  if not private.owns_coach(p_coach_id) then raise exception using errcode='P0001',message='coach_not_owned'; end if;
- return query select r.id,r.student_id,p.full_name,p.avatar_path,s.age,coalesce(s.goals,'{}'::text[]),coalesce(s.level,'beginner'),coalesce(s.modality,'hybrid'::public.coaching_modality),coalesce(s.budget_min,0),coalesce(s.budget_max,300),coalesce(s.currency_code,'BOB'),r.is_super_interest,r.inquired_plan_id,r.inquired_plan_title,r.status,r.created_at
+ return query select r.id,r.student_id,p.full_name,p.avatar_path,s.age,coalesce(s.goals,'{}'::text[]),coalesce(s.level,'beginner'),coalesce(s.modality,'hybrid'::public.coaching_modality),coalesce(s.budget_min,0),coalesce(s.budget_max,300),coalesce(s.currency_code,'BOB'),r.is_super_interest,r.inquired_plan_id,r.inquired_plan_title,r.student_goal,r.status,r.created_at
  from public.contact_requests r join public.profiles p on p.id=r.student_id left join public.student_profiles s on s.user_id=r.student_id
  where r.coach_id=p_coach_id and private.pair_unblocked(r.student_id,r.coach_id) order by r.created_at desc,r.id desc;
 end $$;

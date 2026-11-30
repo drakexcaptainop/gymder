@@ -25,6 +25,12 @@ for _ in {1..90}; do
   sleep 1
 done
 docker exec "$db" pg_isready -U supabase_admin -d postgres >/dev/null
+# The image restarts PostgreSQL once after initializing a fresh data directory.
+sleep 3
+for _ in {1..30}; do
+  if docker exec "$db" psql -U supabase_admin -d postgres -Atc "select 1" >/dev/null 2>&1; then break; fi
+  sleep 1
+done
 docker exec -i "$db" psql -v ON_ERROR_STOP=1 -U supabase_admin -d postgres >/dev/null <<SQL
 alter role supabase_auth_admin password '$db_password';
 alter role supabase_storage_admin password '$db_password';
@@ -59,9 +65,10 @@ for file in supabase/migrations/*.sql; do
   printf 'Applying %s\n' "$file"
   docker exec -i "$db" psql -v ON_ERROR_STOP=1 -U supabase_admin -d postgres < "$file" >/dev/null
 done
-for _ in 1 2; do
-  docker exec -i "$db" psql -v ON_ERROR_STOP=1 -U supabase_admin -d postgres < supabase/seed.sql >/dev/null
-done
+docker exec -i "$db" psql -v ON_ERROR_STOP=1 -U supabase_admin -d postgres < supabase/seed.sql >/dev/null
+seed_snapshot=$(docker exec "$db" psql -U supabase_admin -d postgres -Atc "select md5(string_agg(id::text || updated_at::text, ',' order by id)) from public.coaches")
+docker exec -i "$db" psql -v ON_ERROR_STOP=1 -U supabase_admin -d postgres < supabase/seed.sql >/dev/null
+[[ $seed_snapshot = "$(docker exec "$db" psql -U supabase_admin -d postgres -Atc "select md5(string_agg(id::text || updated_at::text, ',' order by id)) from public.coaches")" ]]
 for file in supabase/tests/*.sql; do
   printf 'Testing %s\n' "$file"
   docker exec -i "$db" psql -v ON_ERROR_STOP=1 -U supabase_admin -d postgres < "$file" >/dev/null

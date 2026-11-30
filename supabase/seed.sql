@@ -58,6 +58,7 @@ from (values
  ('20000000-0000-4000-8000-000000000002'::uuid,array['Yoga','Movilidad','Pilates'],6,array['Español','Inglés']),
  ('20000000-0000-4000-8000-000000000004'::uuid,array['Fuerza','Hipertrofia','Rehabilitación'],8,array['Español','Inglés']),
  ('20000000-0000-4000-8000-000000000005'::uuid,array['Hipertrofia','Fuerza'],6,array['Español'])
-) as v(id,specialties,experience,languages) where c.id=v.id;
+) as v(id,specialties,experience,languages) where c.id=v.id
+  and (c.specialties,c.experience_years,c.languages) is distinct from (v.specialties,v.experience,v.languages);
 end
 $seed$;
