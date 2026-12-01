@@ -254,57 +254,77 @@ class CoachProfileController extends ChangeNotifier {
     }
   }
 
-  Future<String?> uploadAvatar(PickedMediaFile file) async {
-    if (_profile == null) return 'Perfil no disponible.';
-    _isSaving = true;
-    _safeNotify();
-    try {
-      final upload = await _mediaStorage.uploadMedia(
-        ownerId: coachProfileId,
-        fileName: file.fileName,
-        mediaType: MediaType.image,
-        bytes: file.bytes,
-        folder: 'avatars',
-      );
-      final base = await _latestProfileForPatch();
-      if (base == null) return 'Perfil no disponible.';
-      _profile = await _updateCoachProfile(
-        base.copyWith(avatarUrl: upload.url),
-      );
-      return null;
-    } catch (_) {
-      return 'No pudimos subir la foto de perfil.';
-    } finally {
-      _isSaving = false;
-      _safeNotify();
-    }
-  }
+  ({PickedMediaFile file, String folder, MediaUploadResult result})?
+  _pendingPhoto;
 
-  Future<String?> addGalleryPhoto(PickedMediaFile file) async {
-    final current = _profile;
-    if (current == null) return 'Perfil no disponible.';
-    if (current.gallery.length >= CoachProfile.maxGalleryPhotos) {
-      return 'Puedes tener hasta ${CoachProfile.maxGalleryPhotos} fotos en la galería.';
+  Future<String?> uploadAvatar(PickedMediaFile file) => _savePhoto(
+    file,
+    folder: 'avatars',
+    uploadError: 'No pudimos subir la foto de perfil.',
+    apply: (profile, url) => profile.copyWith(avatarUrl: url),
+  );
+
+  Future<String?> addGalleryPhoto(PickedMediaFile file) => _savePhoto(
+    file,
+    folder: 'coach-gallery',
+    uploadError: 'No pudimos subir la foto.',
+    apply: (profile, url) =>
+        profile.copyWith(gallery: [...profile.gallery, url]),
+  );
+
+  Future<String?> _savePhoto(
+    PickedMediaFile file, {
+    required String folder,
+    required String uploadError,
+    required CoachProfile Function(CoachProfile, String) apply,
+  }) async {
+    if (_profile == null) return 'Perfil no disponible.';
+    if (_isSaving) {
+      return 'Espera a que termine el guardado e intenta de nuevo.';
     }
     _isSaving = true;
     _safeNotify();
+    var uploading = false;
     try {
-      final upload = await _mediaStorage.uploadMedia(
-        ownerId: coachProfileId,
-        fileName: file.fileName,
-        mediaType: MediaType.image,
-        bytes: file.bytes,
-        folder: 'coach-gallery',
-      );
       final base = await _latestProfileForPatch();
       if (base == null) return 'Perfil no disponible.';
-      _profile = await _updateCoachProfile(
-        base.copyWith(gallery: [...base.gallery, upload.url]),
-      );
-      await _refreshCoachDetailBestEffort();
+      final gallery = folder == 'coach-gallery';
+      final cached = _pendingPhoto;
+      final alreadyUploaded =
+          cached != null &&
+          identical(cached.file, file) &&
+          cached.folder == folder;
+      if (gallery &&
+          alreadyUploaded &&
+          base.gallery.contains(cached.result.url)) {
+        _pendingPhoto = null;
+        _profile = base;
+        await _refreshCoachDetailBestEffort();
+        return null;
+      }
+      if (gallery && base.gallery.length >= CoachProfile.maxGalleryPhotos) {
+        return 'Puedes tener hasta ${CoachProfile.maxGalleryPhotos} fotos en la galería.';
+      }
+      uploading = !alreadyUploaded;
+      final upload = alreadyUploaded
+          ? cached.result
+          : await _mediaStorage.uploadMedia(
+              ownerId: coachProfileId,
+              fileName: file.fileName,
+              mediaType: MediaType.image,
+              bytes: file.bytes,
+              folder: folder,
+            );
+      uploading = false;
+      _pendingPhoto = (file: file, folder: folder, result: upload);
+      _profile = await _updateCoachProfile(apply(base, upload.url));
+      _pendingPhoto = null;
+      if (gallery) await _refreshCoachDetailBestEffort();
       return null;
     } catch (_) {
-      return 'No pudimos subir la foto.';
+      return uploading
+          ? uploadError
+          : 'No pudimos guardar la foto en tu perfil.';
     } finally {
       _isSaving = false;
       _safeNotify();

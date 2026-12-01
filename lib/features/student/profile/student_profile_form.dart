@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:image_picker/image_picker.dart';
+import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../../../app/session_controller.dart';
@@ -14,11 +14,18 @@ import '../../../domain/models/student_profile.dart';
 import '../../../domain/services/analytics_service.dart';
 import '../../../domain/services/media_storage.dart';
 import '../../../ui/ui.dart';
+import '../../legal/legal_page.dart';
+import '../../messages/utils/media_picker_helper.dart';
 import '../student_support.dart';
 
 class StudentProfileForm extends StatelessWidget {
-  const StudentProfileForm({super.key, this.onboarding = false});
+  const StudentProfileForm({
+    super.key,
+    this.onboarding = false,
+    this.pickImage,
+  });
   final bool onboarding;
+  final PickImageCallback? pickImage;
 
   @override
   Widget build(BuildContext context) {
@@ -31,6 +38,16 @@ class StudentProfileForm extends StatelessWidget {
         dependencies: context.read<AppDependencies>(),
         auth: context.read<AuthRepository>(),
         activity: context.read<StudentActivity>(),
+        pickImage: pickImage,
+        confirmOnboarding: () async {
+          final session = context.read<SessionController>();
+          if (session.status == SessionStatus.enOnboarding) {
+            await session.refreshCurrentUser();
+          }
+          if (session.status != SessionStatus.autenticado) {
+            throw const AuthFailure(AuthFailureCode.desconocido);
+          }
+        },
       )..load(),
       child: _EditorView(onboarding: onboarding),
     );
@@ -43,12 +60,16 @@ class StudentProfileEditor extends ChangeNotifier {
     required this.dependencies,
     required this.auth,
     required this.activity,
+    this.pickImage,
+    this.confirmOnboarding,
   });
 
   final AppUser user;
   final AppDependencies dependencies;
   final AuthRepository auth;
   final StudentActivity activity;
+  final PickImageCallback? pickImage;
+  final Future<void> Function()? confirmOnboarding;
   final name = TextEditingController();
   final city = TextEditingController();
   final cityFocus = FocusNode();
@@ -70,6 +91,9 @@ class StudentProfileEditor extends ChangeNotifier {
   bool pickingPhoto = false;
   Uint8List? photo;
   String? photoName;
+  String? photoPickerError;
+  bool photoUploadFailed = false;
+  MediaUploadResult? _uploadedPhoto;
   bool _disposed = false;
   static const maxBudget = 2000.0;
 
@@ -164,31 +188,36 @@ class StudentProfileEditor extends ChangeNotifier {
     final enteredAge = int.tryParse(age.text.trim());
     if (!skip &&
         age.text.trim().isNotEmpty &&
-        (enteredAge == null || enteredAge < 13 || enteredAge > 120)) {
-      return _invalid('Indica una edad entre 13 y 120 años.');
+        (enteredAge == null || enteredAge < 18 || enteredAge > 120)) {
+      return _invalid('Indica una edad entre 18 y 120 años.');
     }
 
     saving = true;
     saveError = null;
+    photoUploadFailed = false;
+    var uploadingPhoto = false;
     notifyListeners();
     try {
       final base = current!;
       var photoUrl = base.photoUrl;
       final selectedPhoto = photo;
       if (!skip && selectedPhoto != null) {
-        final uploaded = await dependencies.mediaStorage.uploadMedia(
-          ownerId: user.id,
-          fileName: photoName!,
-          mediaType: MediaType.image,
-          bytes: selectedPhoto,
-          folder: 'avatars',
-        );
+        uploadingPhoto = true;
+        final uploaded = _uploadedPhoto ??= await dependencies.mediaStorage
+            .uploadMedia(
+              ownerId: user.id,
+              fileName: photoName!,
+              mediaType: MediaType.image,
+              bytes: selectedPhoto,
+              folder: 'avatars',
+            );
+        uploadingPhoto = false;
         photoUrl = uploaded.url;
         if (mediaUri(photoUrl) == null && !_disposed) {
           activity.localAvatars[photoUrl] = MemoryImage(selectedPhoto);
         }
       }
-      await dependencies.updateStudentProfile(
+      current = await dependencies.updateStudentProfile(
         StudentProfile(
           userId: user.id,
           name: displayName,
@@ -207,8 +236,12 @@ class StudentProfileEditor extends ChangeNotifier {
           onboardingCompleted: onboarding || base.onboardingCompleted,
         ),
       );
+      photo = null;
+      photoName = null;
+      _uploadedPhoto = null;
       if (onboarding) {
         await auth.markOnboardingCompleted();
+        if (!_disposed) await confirmOnboarding?.call();
         unawaited(
           trackStudentEvent(
             () => dependencies.analyticsService.track(
@@ -222,6 +255,7 @@ class StudentProfileEditor extends ChangeNotifier {
       if (!_disposed) activity.changed(catalog: true);
       return true;
     } catch (failure) {
+      photoUploadFailed = uploadingPhoto;
       saveError = failure;
       return false;
     } finally {
@@ -242,23 +276,21 @@ class StudentProfileEditor extends ChangeNotifier {
   Future<void> pickPhoto() async {
     if (pickingPhoto || saving) return;
     pickingPhoto = true;
-    validation = null;
+    photoPickerError = null;
     notifyListeners();
     try {
-      final file = await ImagePicker().pickImage(
-        source: ImageSource.gallery,
-        maxWidth: 1200,
-        maxHeight: 1200,
-        imageQuality: 85,
-        requestFullMetadata: false,
+      final result = await runMediaPicker(
+        pickImage,
+        fallback: defaultPickImageResult,
       );
-      if (file == null || _disposed) return;
-      final bytes = await file.readAsBytes();
       if (_disposed) return;
-      photo = bytes;
-      photoName = file.name;
-    } catch (_) {
-      validation = 'No se pudo abrir la galería. Inténtalo de nuevo.';
+      photoPickerError = result.errorMessage;
+      if (result.file case final file?) {
+        photo = Uint8List.fromList(file.bytes);
+        photoName = file.fileName;
+        _uploadedPhoto = null;
+        saveError = null;
+      }
     } finally {
       pickingPhoto = false;
       if (!_disposed) notifyListeners();
@@ -360,6 +392,8 @@ class _EditorView extends StatelessWidget {
                             if (!onboarding || editor.step == 2) _level(editor),
                             if (!onboarding || editor.step == 3)
                               _preferences(context, editor),
+                            if (onboarding && GoRouter.maybeOf(context) != null)
+                              const LegalLinks(),
                           ],
                         ),
                       ),
@@ -385,6 +419,8 @@ class _EditorView extends StatelessWidget {
                               child: Text(
                                 isOffline(error)
                                     ? 'Sin conexión'
+                                    : editor.photoUploadFailed
+                                    ? 'No pudimos subir tu foto. Intenta de nuevo.'
                                     : 'No se pudo guardar tu perfil.',
                                 style: AppTypography.secondary.copyWith(
                                   color: AppColors.errorText,
@@ -587,12 +623,24 @@ class _EditorView extends StatelessWidget {
           StudentAvatar(name: editor.name.text, url: editor.current?.photoUrl),
         const SizedBox(height: 8),
         SecondaryButton(
-          label: 'Elegir foto',
+          label: editor.photoPickerError == null
+              ? 'Elegir foto'
+              : 'Reintentar selector',
           icon: LucideIcons.image,
           onPressed: editor.pickPhoto,
           isLoading: editor.pickingPhoto,
           expand: false,
         ),
+        if (editor.photoPickerError case final error?)
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              error,
+              style: AppTypography.secondary.copyWith(
+                color: AppColors.errorText,
+              ),
+            ),
+          ),
         if (!onboarding ||
             (editor.current?.name ?? editor.user.name).trim().length < 3) ...[
           const SizedBox(height: 16),

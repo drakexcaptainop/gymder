@@ -1,8 +1,10 @@
-import '../../../app/role_switch_button.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
+import '../../../app/app_routes.dart';
+import '../../../app/role_switch_button.dart';
 import '../../../core/dependencies.dart';
 import '../../../core/preferences/app_preferences.dart';
 import '../../../core/theme/app_theme.dart';
@@ -17,6 +19,7 @@ import '../../messages/utils/media_picker_helper.dart';
 import '../controllers/coach_profile_controller.dart';
 import '../widgets/coach_catalog_constants.dart';
 import '../widgets/coach_photo_box.dart';
+import '../widgets/coach_photo_upload.dart';
 import '../widgets/coach_toggle_row.dart';
 import '../widgets/segmented_selector.dart';
 import 'coach_plan_form_page.dart';
@@ -65,10 +68,14 @@ class _CoachProfileTabState extends State<CoachProfileTab> {
   List<String> _specialties = const [];
   List<CoachCertification> _certifications = const [];
   bool _hydrated = false;
+  final _photos = CoachPhotoSelection();
+
+  void _updatePhotos() => setState(() {});
 
   @override
   void initState() {
     super.initState();
+    _photos.addListener(_updatePhotos);
     _initController();
   }
 
@@ -143,6 +150,7 @@ class _CoachProfileTabState extends State<CoachProfileTab> {
   void dispose() {
     _controller.removeListener(_hydrateFromProfile);
     _controller.dispose();
+    _photos.dispose();
     _nameCtrl.dispose();
     _bioCtrl.dispose();
     _cityCtrl.dispose();
@@ -755,9 +763,9 @@ class _CoachProfileTabState extends State<CoachProfileTab> {
           const SizedBox(height: AppSpacing.md),
           Row(
             children: [
-              AppAvatar(
+              CoachAvatar(
                 name: profile.publicName,
-                imageUrl: profile.avatarUrl,
+                url: profile.avatarUrl,
                 size: 64,
               ),
               const SizedBox(width: AppSpacing.md),
@@ -765,31 +773,20 @@ class _CoachProfileTabState extends State<CoachProfileTab> {
                 child: SecondaryButton(
                   label: 'Cambiar foto',
                   icon: LucideIcons.camera,
-                  enabled: !controller.isSaving,
-                  onPressed: () async {
-                    final result = await _pickMediaResult();
-                    if (!mounted) return;
-                    if (result.isError) {
-                      AppSnack.show(
-                        context,
-                        result.errorMessage ??
-                            'No pudimos seleccionar la foto.',
-                        isError: true,
-                      );
-                      return;
-                    }
-                    if (!result.isPicked) return;
-                    final err = await controller.uploadAvatar(result.file!);
-                    if (!mounted) return;
-                    AppSnack.show(
-                      context,
-                      err ?? 'Foto actualizada',
-                      isError: err != null,
-                    );
-                  },
+                  enabled: !controller.isSaving && !_photos.busy,
+                  onPressed: () => _photos.select(
+                    kind: CoachPhotoKind.avatar,
+                    picker: widget.pickImage,
+                    upload: controller.uploadAvatar,
+                    onSuccess: () => AppSnack.show(context, 'Foto actualizada'),
+                  ),
                 ),
               ),
             ],
+          ),
+          CoachPhotoUploadStatus(
+            selection: _photos,
+            kind: CoachPhotoKind.avatar,
           ),
           const SizedBox(height: AppSpacing.md),
           AppTextField(
@@ -1034,33 +1031,24 @@ class _CoachProfileTabState extends State<CoachProfileTab> {
                 );
               },
             ),
+          CoachPhotoUploadStatus(
+            selection: _photos,
+            kind: CoachPhotoKind.gallery,
+          ),
           SecondaryButton(
             label: 'Subir foto',
             icon: LucideIcons.plus,
             enabled:
                 photos.length < CoachProfile.maxGalleryPhotos &&
-                !controller.isSaving,
-            onPressed: () async {
-              final result = await _pickMediaResult();
-              if (!mounted) return;
-              if (result.isError) {
-                AppSnack.show(
-                  context,
-                  result.errorMessage ?? 'No pudimos seleccionar la foto.',
-                  isError: true,
-                );
-                return;
-              }
-              if (!result.isPicked) return;
-              final err = await controller.addGalleryPhoto(result.file!);
-              if (mounted) {
-                AppSnack.show(
-                  context,
-                  err ?? 'Foto agregada a la galería',
-                  isError: err != null,
-                );
-              }
-            },
+                !controller.isSaving &&
+                !_photos.busy,
+            onPressed: () => _photos.select(
+              kind: CoachPhotoKind.gallery,
+              picker: widget.pickImage,
+              upload: controller.addGalleryPhoto,
+              onSuccess: () =>
+                  AppSnack.show(context, 'Foto agregada a la galería'),
+            ),
           ),
         ],
       ),
@@ -1592,6 +1580,18 @@ class _CoachProfileTabState extends State<CoachProfileTab> {
           ),
           const Divider(height: 16, color: AppColors.lightGray),
           const RoleSwitchButton(target: UserRole.student),
+          if (GoRouter.maybeOf(context) != null) ...[
+            for (final (route, label) in [
+              (AppRoutes.terms, 'Términos y condiciones'),
+              (AppRoutes.privacy, 'Política de privacidad'),
+            ])
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(label),
+                trailing: const Icon(LucideIcons.chevronRight, size: 18),
+                onTap: () => context.pushNamed(route),
+              ),
+          ],
           ListTile(
             contentPadding: EdgeInsets.zero,
             leading: const Icon(LucideIcons.userCog, color: AppColors.navy),
