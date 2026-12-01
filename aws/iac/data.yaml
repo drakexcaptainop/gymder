@@ -1,0 +1,113 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Aurora PostgreSQL Serverless v2 privado con RDS Data API y pausa automática.
+Parameters:
+  Stage:
+    Type: String
+    Default: dev
+    AllowedValues: [dev, prod]
+  EngineVersion:
+    Type: String
+    Default: '16.11'
+    AllowedPattern: '16\.[0-9]+(\.[0-9]+)?'
+    Description: Versión Aurora PostgreSQL 16 disponible en la región y compatible con pausa a 0 ACU.
+  MaxCapacity:
+    Type: Number
+    Default: 2
+    MinValue: 1
+    MaxValue: 128
+  AutoPauseSeconds:
+    Type: Number
+    Default: 300
+    MinValue: 300
+    MaxValue: 86400
+Conditions:
+  IsProd: !Equals [!Ref Stage, prod]
+Resources:
+  Vpc:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: 10.88.0.0/24
+      EnableDnsSupport: true
+      EnableDnsHostnames: true
+      Tags: [{Key: app, Value: its-gymtastic}, {Key: Stage, Value: !Ref Stage}]
+  SubnetA:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: 10.88.0.0/26
+      AvailabilityZone: !Select [0, !GetAZs '']
+      MapPublicIpOnLaunch: false
+      Tags: [{Key: app, Value: its-gymtastic}, {Key: Stage, Value: !Ref Stage}]
+  SubnetB:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: 10.88.0.64/26
+      AvailabilityZone: !Select [1, !GetAZs '']
+      MapPublicIpOnLaunch: false
+      Tags: [{Key: app, Value: its-gymtastic}, {Key: Stage, Value: !Ref Stage}]
+  DatabaseSubnets:
+    Type: AWS::RDS::DBSubnetGroup
+    Properties:
+      DBSubnetGroupDescription: Subredes privadas para Aurora
+      SubnetIds: [!Ref SubnetA, !Ref SubnetB]
+      Tags: [{Key: app, Value: its-gymtastic}, {Key: Stage, Value: !Ref Stage}]
+  DatabaseSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Aurora sin acceso por red de clientes
+      VpcId: !Ref Vpc
+      Tags: [{Key: app, Value: its-gymtastic}, {Key: Stage, Value: !Ref Stage}]
+  Cluster:
+    Type: AWS::RDS::DBCluster
+    DeletionPolicy: Snapshot
+    UpdateReplacePolicy: Snapshot
+    Metadata:
+      com.aws.cloudformation.Context:
+        Purpose: Almacena los modelos y reglas relacionales del servicio.
+        Constraints: Data API habilitada, sin conexiones TCP de Lambdas y mínimo de 0 ACU.
+        ChangeSafety: Revisar reemplazos y respaldo; una frecuencia baja permite pausar el escritor.
+    Properties:
+      Engine: aurora-postgresql
+      EngineVersion: !Ref EngineVersion
+      EngineMode: provisioned
+      EngineLifecycleSupport: open-source-rds-extended-support-disabled
+      DBSubnetGroupName: !Ref DatabaseSubnets
+      VpcSecurityGroupIds: [!GetAtt DatabaseSecurityGroup.GroupId]
+      DatabaseName: gymtastic
+      MasterUsername: gymtastic_admin
+      ManageMasterUserPassword: true
+      StorageEncrypted: true
+      EnableHttpEndpoint: true
+      BackupRetentionPeriod: !If [IsProd, 7, 1]
+      CopyTagsToSnapshot: true
+      DeletionProtection: !If [IsProd, true, false]
+      ServerlessV2ScalingConfiguration:
+        MinCapacity: 0
+        MaxCapacity: !Ref MaxCapacity
+        SecondsUntilAutoPause: !Ref AutoPauseSeconds
+      Tags: [{Key: app, Value: its-gymtastic}, {Key: Stage, Value: !Ref Stage}]
+  Writer:
+    Type: AWS::RDS::DBInstance
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Metadata:
+      com.aws.cloudformation.Context:
+        Purpose: Escritor único Serverless v2.
+        Constraints: La unidad de respaldo y restauración es el clúster.
+    Properties:
+      DBClusterIdentifier: !Ref Cluster
+      DBInstanceClass: db.serverless
+      Engine: aurora-postgresql
+      PubliclyAccessible: false
+      AutoMinorVersionUpgrade: true
+      Tags: [{Key: app, Value: its-gymtastic}, {Key: Stage, Value: !Ref Stage}]
+Outputs:
+  ClusterArn:
+    Value: !GetAtt Cluster.DBClusterArn
+  DbSecretArn:
+    Value: !GetAtt Cluster.MasterUserSecret.SecretArn
+  DatabaseName:
+    Value: gymtastic
+  Region:
+    Value: !Ref AWS::Region

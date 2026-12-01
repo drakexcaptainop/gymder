@@ -135,7 +135,7 @@ Los mensajes se devuelven de antiguo a reciente y con URLs HTTPS firmadas de 60 
 
 Cognito gestiona registro, confirmación, sesión y recuperación. Use `SignUp` con `email`, `name` y `custom:role`, luego `ConfirmSignUp` con el código, `InitiateAuth` con `USER_PASSWORD_AUTH`, y `ForgotPassword` / `ConfirmForgotPassword` para recuperación. Para Google y Apple use el flujo OAuth de código con PKCE de Cognito cuando se configuren los proveedores. En la API, `account/getProfile` devuelve el rol actual y el progreso de ese rol.
 
-Para presign, use un nombre único de archivo (ASCII, letras, números, punto, guion o guion bajo). Envíe los bytes al `uploadUrl` mediante PUT, con el `Content-Type` exacto y el `Content-Length` de `sizeBytes`. El navegador establece la longitud a partir del cuerpo binario. La longitud es obligatoria para firmar y hacer cumplir el límite en S3. La URL dura cinco minutos.
+Para presign, use un nombre único de hasta 200 caracteres que empiece con una letra o un número y que incluya la extensión del tipo enviado. Solo admite letras ASCII, números, punto, guion y guion bajo. Envíe los bytes al `uploadUrl` mediante PUT, con el `Content-Type` exacto y el `Content-Length` de `sizeBytes`. El navegador establece la longitud a partir del cuerpo binario. La longitud es obligatoria para firmar y hacer cumplir el límite en S3. La URL dura cinco minutos.
 
 | bucket lógico | path | Tipos | Tamaño máximo |
 |---|---|---|---|
