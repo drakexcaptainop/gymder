@@ -17,7 +17,7 @@ Future<T> studentGuard<T>(Future<T> Function() action) async {
     final (:code, :message) = postgrestError(e);
     if ((code == 'P0001' &&
             RegExp(
-              r'plan_limit_reached|super_interest_limit|undo_limit|coach_unavailable|direct_chat_unavailable|accepted_request_required|blocked_pair|coach_not_owned|plan_not_found|review_not_found|authentication_required|profile_not_found|invalid_contact_participants',
+              r'plan_limit_reached|undo_limit|coach_unavailable|direct_chat_unavailable|accepted_request_required|blocked_pair|coach_not_owned|plan_not_found|review_not_found|authentication_required|profile_not_found|invalid_contact_participants',
             ).hasMatch(message)) ||
         code == '42501' ||
         code == 'PGRST116' ||
@@ -94,7 +94,6 @@ ContactRequest _studentRequestFromRows(
     coachName: profile?['full_name'] as String?,
     coachAvatarPath: profile?['avatar_path'] as String?,
     message: row['message'] as String?,
-    isSuperInterest: row['is_super_interest'] as bool,
     inquiredPlanId: row['inquired_plan_id'] as String?,
     inquiredPlanTitle: row['inquired_plan_title'] as String?,
     studentGoal: row['student_goal'] as String?,

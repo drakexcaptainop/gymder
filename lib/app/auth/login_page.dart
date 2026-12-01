@@ -7,6 +7,7 @@ import '../../core/theme/app_theme.dart';
 import '../../domain/auth/auth_repository.dart';
 import '../../ui/ui.dart';
 import '../app_routes.dart';
+import '../session_controller.dart';
 import 'auth_design.dart';
 import 'auth_messages.dart';
 
@@ -50,6 +51,7 @@ class _LoginPageState extends State<LoginPage> {
     }
     FocusScope.of(context).unfocus();
     final auth = context.read<AuthRepository>();
+    final session = context.read<SessionController>();
     setState(() {
       _pending = method;
       _error = null;
@@ -64,8 +66,14 @@ class _LoginPageState extends State<LoginPage> {
         _LoginMethod.google => auth.signInWithGoogle(),
         _LoginMethod.apple => auth.signInWithApple(),
       };
-      if (method == _LoginMethod.email && mounted) {
-        TextInput.finishAutofillContext();
+      if (method == _LoginMethod.email) {
+        if (mounted) TextInput.finishAutofillContext();
+        if (session.status == SessionStatus.sinSesion) {
+          await session.refreshCurrentUser();
+          if (session.status == SessionStatus.sinSesion) {
+            throw const AuthFailure(AuthFailureCode.desconocido);
+          }
+        }
       }
     } catch (failure) {
       final error = authFailure(failure);

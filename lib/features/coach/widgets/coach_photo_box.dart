@@ -8,6 +8,36 @@ import '../../../core/theme/app_theme.dart';
 import '../../../domain/services/media_storage.dart';
 import '../../../ui/ui.dart';
 
+/// Avatar remoto o cargado en memoria por el almacenamiento local.
+class CoachAvatar extends StatelessWidget {
+  const CoachAvatar({
+    super.key,
+    required this.name,
+    required this.url,
+    required this.size,
+  });
+
+  final String name;
+  final String? url;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final reference = url;
+    final bytes = reference == null
+        ? null
+        : context.read<AppDependencies?>()?.mediaStorage.resolveLocalBytes(
+            reference,
+          );
+    return AppAvatar(
+      name: name,
+      imageUrl: reference,
+      image: bytes == null ? null : MemoryImage(Uint8List.fromList(bytes)),
+      size: size,
+    );
+  }
+}
+
 /// Caja fotográfica común que carga imágenes HTTP/HTTPS y bytes locales subidos
 /// al [MediaStorage], con un respaldo consistente basado en tokens del tema.
 class CoachPhotoBox extends StatelessWidget {

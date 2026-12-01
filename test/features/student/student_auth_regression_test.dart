@@ -363,10 +363,7 @@ void main() {
       final tooltips = tester.widgetList<Tooltip>(find.byType(Tooltip));
       expect(
         tooltips.map((tooltip) => tooltip.message),
-        containsAll([
-          startsWith('Deshacer. 1 por sesión'),
-          'Super interés. 1 por día',
-        ]),
+        containsAll([startsWith('Deshacer. 1 por sesión'), 'Favorito']),
       );
 
       final events = adsRepo.trackedEvents.skip(beforeEvents).toList();
@@ -390,7 +387,7 @@ void main() {
       await s1.load();
       final likedCoachId =
           (s1.current as CoachFeedItem<RankedCoach>).coach.coach.id;
-      await s1.swipe(SwipeType.like);
+      await s1.swipe(SwipeType.favorite);
 
       // Nueva sesión (p. ej. tras reiniciar app o reingresar).
       final s2 = DiscoveryController(
@@ -434,7 +431,7 @@ void main() {
           await deps.recordSwipe(
             studentId: studentId,
             coachId: coach.id,
-            type: SwipeType.like,
+            type: SwipeType.favorite,
             sessionId: sessionId,
           );
           await controller.load();

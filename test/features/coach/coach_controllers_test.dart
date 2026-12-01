@@ -117,12 +117,13 @@ void main() {
       analytics: f.analytics,
     );
 
-    test('ordena super interés primero y filtra por objetivo y plan', () async {
+    test('ordena por compatibilidad y filtra por objetivo y plan', () async {
       final ctrl = buildInterested();
       await ctrl.load();
 
       expect(ctrl.students.length, 8);
-      expect(ctrl.students.first.isSuperInterest, isTrue);
+      final scores = ctrl.students.map((student) => student.compatibilityScore).toList();
+      expect(scores, orderedEquals([...scores]..sort((a, b) => b.compareTo(a))));
 
       await ctrl.setGoalFilter('Fuerza');
       expect(ctrl.students, isNotEmpty);

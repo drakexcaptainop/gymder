@@ -12,7 +12,7 @@ import '../../../domain/models/plan.dart';
 import '../../../domain/services/analytics_service.dart';
 import '../../../domain/services/moderation_service.dart';
 
-/// Controlador de la bandeja de Interesados del coach (§8.2).
+/// Controlador de la bandeja de Favoritos recibidos del coach (§8.2).
 class CoachInterestedController extends ChangeNotifier {
   String _coachId;
   final String coachProfileId;
@@ -112,7 +112,8 @@ class CoachInterestedController extends ChangeNotifier {
       _coachPlans = results[1] as List<Plan>;
     } catch (_) {
       if (_disposed || gen != _loadGeneration) return;
-      _errorMessage = 'No pudimos cargar tus interesados. Intenta nuevamente.';
+      _errorMessage =
+          'No pudimos cargar los favoritos recibidos. Intenta nuevamente.';
     } finally {
       if (!_disposed && gen == _loadGeneration) {
         _isLoading = false;

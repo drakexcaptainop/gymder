@@ -1,0 +1,378 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: HTTP API RPC con Cognito y Lambdas arm64 para los puertos de Its Gymtastic.
+Parameters:
+  Stage:
+    Type: String
+    Default: dev
+    AllowedValues: [dev, prod]
+  ArtifactBucket:
+    Type: String
+  ArtifactKey:
+    Type: String
+  ClusterArn:
+    Type: String
+  DbSecretArn:
+    Type: String
+  DatabaseName:
+    Type: String
+    Default: gymtastic
+  UserPoolId:
+    Type: String
+  UserPoolClientId:
+    Type: String
+  JwtIssuer:
+    Type: String
+  PublicBucket:
+    Type: String
+  PrivateBucket:
+    Type: String
+  CloudFrontUrl:
+    Type: String
+  CorsOrigins:
+    Type: CommaDelimitedList
+    Default: '*'
+Resources:
+  ApiLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      RetentionInDays: 14
+      Tags: [{Key: app, Value: its-gymtastic}, {Key: Stage, Value: !Ref Stage}]
+  RpcLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/${AWS::StackName}-rpc'
+      RetentionInDays: 14
+      Tags: [{Key: app, Value: its-gymtastic}, {Key: Stage, Value: !Ref Stage}]
+  AccountLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/${AWS::StackName}-account'
+      RetentionInDays: 14
+      Tags: [{Key: app, Value: its-gymtastic}, {Key: Stage, Value: !Ref Stage}]
+  AccountErrors:
+    Type: AWS::SQS::Queue
+    Properties:
+      MessageRetentionPeriod: 1209600
+      SqsManagedSseEnabled: true
+      Tags: [{Key: app, Value: its-gymtastic}, {Key: Stage, Value: !Ref Stage}]
+  RpcRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: {Service: lambda.amazonaws.com}
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: Rpc
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !GetAtt RpcLogs.Arn
+              - Effect: Allow
+                Action: rds-data:ExecuteStatement
+                Resource: !Ref ClusterArn
+              - Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource: !Ref DbSecretArn
+              - Effect: Allow
+                Action: [s3:PutObject, s3:DeleteObject]
+                Resource:
+                  - !Sub 'arn:${AWS::Partition}:s3:::${PublicBucket}/avatars/*'
+                  - !Sub 'arn:${AWS::Partition}:s3:::${PublicBucket}/gallery/*'
+                  - !Sub 'arn:${AWS::Partition}:s3:::${PrivateBucket}/verification/*'
+                  - !Sub 'arn:${AWS::Partition}:s3:::${PrivateBucket}/chat/*'
+              - Effect: Allow
+                Action: s3:GetObject
+                Resource:
+                  - !Sub 'arn:${AWS::Partition}:s3:::${PrivateBucket}/verification/*'
+                  - !Sub 'arn:${AWS::Partition}:s3:::${PrivateBucket}/chat/*'
+      Tags: [{Key: app, Value: its-gymtastic}, {Key: Stage, Value: !Ref Stage}]
+  AccountRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: {Service: lambda.amazonaws.com}
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: DeleteAccount
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !GetAtt AccountLogs.Arn
+              - Effect: Allow
+                Action: rds-data:ExecuteStatement
+                Resource: !Ref ClusterArn
+              - Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource: !Ref DbSecretArn
+              - Effect: Allow
+                Action: [cognito-idp:AdminGetUser, cognito-idp:AdminDeleteUser]
+                Resource: !Sub 'arn:${AWS::Partition}:cognito-idp:${AWS::Region}:${AWS::AccountId}:userpool/${UserPoolId}'
+              - Effect: Allow
+                Action: s3:ListBucket
+                Resource:
+                  - !Sub 'arn:${AWS::Partition}:s3:::${PublicBucket}'
+                  - !Sub 'arn:${AWS::Partition}:s3:::${PrivateBucket}'
+                Condition:
+                  StringLike: {'s3:prefix': ['avatars/*', 'gallery/*', 'verification/*', 'chat/*']}
+              - Effect: Allow
+                Action: s3:DeleteObject
+                Resource:
+                  - !Sub 'arn:${AWS::Partition}:s3:::${PublicBucket}/avatars/*'
+                  - !Sub 'arn:${AWS::Partition}:s3:::${PublicBucket}/gallery/*'
+                  - !Sub 'arn:${AWS::Partition}:s3:::${PrivateBucket}/verification/*'
+                  - !Sub 'arn:${AWS::Partition}:s3:::${PrivateBucket}/chat/*'
+              - Effect: Allow
+                Action: lambda:InvokeFunction
+                Resource: !Sub 'arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:${AWS::StackName}-account'
+              - Effect: Allow
+                Action: sqs:SendMessage
+                Resource: !GetAtt AccountErrors.Arn
+      Tags: [{Key: app, Value: its-gymtastic}, {Key: Stage, Value: !Ref Stage}]
+  Rpc:
+    Type: AWS::Lambda::Function
+    Metadata:
+      com.aws.cloudformation.Context:
+        Purpose: Valida cada llamada RPC y delega la lógica transaccional a PostgreSQL.
+        Constraints: Arm64, Python 3.12 y SDK integrado. RDS Data API sin VPC.
+    Properties:
+      FunctionName: !Sub '${AWS::StackName}-rpc'
+      Runtime: python3.12
+      Architectures: [arm64]
+      Handler: handler.api
+      Code: {S3Bucket: !Ref ArtifactBucket, S3Key: !Ref ArtifactKey}
+      Role: !GetAtt RpcRole.Arn
+      Timeout: 29
+      MemorySize: 256
+      Environment:
+        Variables:
+          DB_CLUSTER_ARN: !Ref ClusterArn
+          DB_SECRET_ARN: !Ref DbSecretArn
+          DB_NAME: !Ref DatabaseName
+          JWT_ISSUER: !Ref JwtIssuer
+          JWT_AUDIENCE: !Ref UserPoolClientId
+          PUBLIC_BUCKET: !Ref PublicBucket
+          PRIVATE_BUCKET: !Ref PrivateBucket
+          CDN_URL: !Ref CloudFrontUrl
+      Tags: [{Key: app, Value: its-gymtastic}, {Key: Stage, Value: !Ref Stage}]
+  Account:
+    Type: AWS::Lambda::Function
+    Metadata:
+      com.aws.cloudformation.Context:
+        Purpose: Retira perfil, objetos y usuario Cognito, incluidas subidas tardías.
+        Constraints: La limpieza es idempotente; Cognito se elimina después de S3.
+    Properties:
+      FunctionName: !Sub '${AWS::StackName}-account'
+      Runtime: python3.12
+      Architectures: [arm64]
+      Handler: handler.account
+      Code: {S3Bucket: !Ref ArtifactBucket, S3Key: !Ref ArtifactKey}
+      Role: !GetAtt AccountRole.Arn
+      Timeout: 120
+      MemorySize: 256
+      DeadLetterConfig: {TargetArn: !GetAtt AccountErrors.Arn}
+      Environment:
+        Variables:
+          DB_CLUSTER_ARN: !Ref ClusterArn
+          DB_SECRET_ARN: !Ref DbSecretArn
+          DB_NAME: !Ref DatabaseName
+          JWT_ISSUER: !Ref JwtIssuer
+          JWT_AUDIENCE: !Ref UserPoolClientId
+          USER_POOL_ID: !Ref UserPoolId
+          PUBLIC_BUCKET: !Ref PublicBucket
+          PRIVATE_BUCKET: !Ref PrivateBucket
+          CDN_URL: !Ref CloudFrontUrl
+      Tags: [{Key: app, Value: its-gymtastic}, {Key: Stage, Value: !Ref Stage}]
+  HttpApi:
+    Type: AWS::ApiGatewayV2::Api
+    Properties:
+      Name: !Ref AWS::StackName
+      ProtocolType: HTTP
+      CorsConfiguration:
+        AllowOrigins: !Ref CorsOrigins
+        AllowMethods: [POST, OPTIONS]
+        AllowHeaders: [authorization, content-type]
+        MaxAge: 300
+      Tags: {app: its-gymtastic, Stage: !Ref Stage}
+  Jwt:
+    Type: AWS::ApiGatewayV2::Authorizer
+    Properties:
+      ApiId: !Ref HttpApi
+      Name: CognitoIdToken
+      AuthorizerType: JWT
+      IdentitySource: ['$request.header.Authorization']
+      JwtConfiguration:
+        Audience: [!Ref UserPoolClientId]
+        Issuer: !Ref JwtIssuer
+  RpcIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref HttpApi
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !GetAtt Rpc.Arn
+      PayloadFormatVersion: '2.0'
+      TimeoutInMillis: 30000
+  AccountIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref HttpApi
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !GetAtt Account.Arn
+      PayloadFormatVersion: '2.0'
+      TimeoutInMillis: 30000
+  ProtectedRpc:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HttpApi
+      RouteKey: 'POST /v1/{proxy+}'
+      AuthorizationType: JWT
+      AuthorizerId: !Ref Jwt
+      Target: !Sub integrations/${RpcIntegration}
+  DeleteAccount:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HttpApi
+      RouteKey: 'POST /v1/account/deleteAccount'
+      AuthorizationType: JWT
+      AuthorizerId: !Ref Jwt
+      Target: !Sub integrations/${AccountIntegration}
+  PublicDiscovery:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HttpApi
+      RouteKey: 'POST /v1/coaches/getDiscoveryCoaches'
+      AuthorizationType: NONE
+      Target: !Sub integrations/${RpcIntegration}
+  PublicCoach:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HttpApi
+      RouteKey: 'POST /v1/coaches/getCoachById'
+      AuthorizationType: NONE
+      Target: !Sub integrations/${RpcIntegration}
+  PublicSpecialty:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HttpApi
+      RouteKey: 'POST /v1/coaches/getCoachesBySpecialty'
+      AuthorizationType: NONE
+      Target: !Sub integrations/${RpcIntegration}
+  PublicCoachProfile:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HttpApi
+      RouteKey: 'POST /v1/coach-profile/getCoachProfile'
+      AuthorizationType: NONE
+      Target: !Sub integrations/${RpcIntegration}
+  PublicCoachPlans:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HttpApi
+      RouteKey: 'POST /v1/plans/getCoachPlans'
+      AuthorizationType: NONE
+      Target: !Sub integrations/${RpcIntegration}
+  PublicPlan:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HttpApi
+      RouteKey: 'POST /v1/plans/getPlanById'
+      AuthorizationType: NONE
+      Target: !Sub integrations/${RpcIntegration}
+  PublicCoachReviews:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HttpApi
+      RouteKey: 'POST /v1/reviews/getCoachReviews'
+      AuthorizationType: NONE
+      Target: !Sub integrations/${RpcIntegration}
+  PublicAds:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HttpApi
+      RouteKey: 'POST /v1/ads/getActiveAds'
+      AuthorizationType: NONE
+      Target: !Sub integrations/${RpcIntegration}
+  PublicAdEvent:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HttpApi
+      RouteKey: 'POST /v1/ads/trackEvent'
+      AuthorizationType: NONE
+      Target: !Sub integrations/${RpcIntegration}
+  PublicAnalyticsEvent:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HttpApi
+      RouteKey: 'POST /v1/analytics/track'
+      AuthorizationType: NONE
+      Target: !Sub integrations/${RpcIntegration}
+  PublicProfileView:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HttpApi
+      RouteKey: 'POST /v1/coach-analytics/recordProfileView'
+      AuthorizationType: NONE
+      Target: !Sub integrations/${RpcIntegration}
+  ApiStage:
+    Type: AWS::ApiGatewayV2::Stage
+    Properties:
+      ApiId: !Ref HttpApi
+      StageName: '$default'
+      AutoDeploy: true
+      DefaultRouteSettings:
+        ThrottlingBurstLimit: 60
+        ThrottlingRateLimit: 30
+      AccessLogSettings:
+        DestinationArn: !GetAtt ApiLogs.Arn
+        Format: '{"id":"$context.requestId","route":"$context.routeKey","status":"$context.status","ms":"$context.responseLatency"}'
+      Tags: {app: its-gymtastic, Stage: !Ref Stage}
+  PermitApiRpc:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref Rpc
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub 'arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${HttpApi}/*/POST/v1/*'
+  PermitApiAccount:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref Account
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub 'arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${HttpApi}/*/POST/v1/account/deleteAccount'
+  LateUploadRule:
+    Type: AWS::Events::Rule
+    Properties:
+      Description: Retira objetos subidos con firmas emitidas antes de borrar la cuenta.
+      EventPattern:
+        source: [aws.s3]
+        detail-type: [Object Created]
+        detail:
+          bucket:
+            name: [!Ref PublicBucket, !Ref PrivateBucket]
+      Targets:
+        - Id: AccountCleanup
+          Arn: !GetAtt Account.Arn
+  PermitLateUploads:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref Account
+      Action: lambda:InvokeFunction
+      Principal: events.amazonaws.com
+      SourceArn: !GetAtt LateUploadRule.Arn
+Outputs:
+  ApiUrl:
+    Value: !GetAtt HttpApi.ApiEndpoint
+  AccountDeadLetterQueue:
+    Value: !Ref AccountErrors
+  Region:
+    Value: !Ref AWS::Region

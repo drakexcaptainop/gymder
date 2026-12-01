@@ -37,11 +37,11 @@ void main() {
     repo = SupabaseSwipeRepository(server.client, coaches: Coaches());
   });
   tearDown(() => server.client.dispose());
-  test('RPC conserva cupo compartido y envía parámetros', () async {
+  test('RPC envía favorito como like y lee swipes históricos', () async {
     server.respond = (r) async {
       expect(r.url.path, endsWith('/rpc/record_swipe'));
       final body = jsonDecode(r.body) as Map;
-      expect(body['p_type'], 'super_interest');
+      expect(body['p_type'], 'like');
       expect(body['p_session_id'], 'session');
       expect(body['p_coach_id'], 'c');
       return jsonResponse({
@@ -54,11 +54,11 @@ void main() {
     final result = await repo.recordSwipe(
       studentId: actor,
       coachId: 'c',
-      type: SwipeType.superInterest,
+      type: SwipeType.favorite,
       sessionId: 'session',
     );
-    expect(result.swipe.type, SwipeType.superInterest);
-    expect(result.limits.canSuperInterest, false);
+    expect(result.swipe.type, SwipeType.favorite);
+    expect(result.limits.canUndo, isTrue);
   });
   test('consulta filtros y orden y admite deshacer vacío', () async {
     server.respond = (r) async =>
@@ -90,11 +90,8 @@ void main() {
     );
   });
   test('traduce límite sin ocultar errores desconocidos', () async {
-    server.respond = (r) async => jsonResponse(
-      {'code': 'P0001', 'message': 'super_interest_limit'},
-      r,
-      400,
-    );
+    server.respond = (r) async =>
+        jsonResponse({'code': 'P0001', 'message': 'undo_limit'}, r, 400);
     await expectLater(
       repo.getSwipeLimits(studentId: actor, sessionId: 'session'),
       throwsStateError,

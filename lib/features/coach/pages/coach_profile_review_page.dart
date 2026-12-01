@@ -74,7 +74,7 @@ class _CoachProfileReviewPageState extends State<CoachProfileReviewPage> {
     } else if (profile.isPaused) {
       statusTitle = 'Tu perfil está pausado';
       statusDescription =
-          'Mientras esté pausado no recibirás nuevos interesados ni aparecerás en Descubrir. Tus chats activos siguen disponibles.';
+          'Mientras esté pausado no recibirás nuevos favoritos ni aparecerás en Descubrir. Tus chats activos siguen disponibles.';
     } else if (!profile.visible) {
       statusTitle = 'Tu perfil está oculto en el feed';
       statusDescription =

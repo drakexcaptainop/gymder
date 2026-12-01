@@ -42,11 +42,11 @@ void main() {
         final result = await recordSwipe(
           studentId: jorge,
           coachId: valeriaCoach,
-          type: SwipeType.like,
+          type: SwipeType.favorite,
           sessionId: 'sess-1',
         );
 
-        expect(result.swipe.type, SwipeType.like);
+        expect(result.swipe.type, SwipeType.favorite);
         expect(result.isMatch, isFalse);
         expect(result.contactRequest, isNotNull);
         expect(result.contactRequest!.status, ContactRequestStatus.pending);
@@ -67,55 +67,32 @@ void main() {
       },
     );
 
-    test(
-      'super interés tiene límite de 1 por día y se reinicia al día siguiente',
-      () async {
-        final first = await recordSwipe(
+    test('permite agregar varios coaches a Favoritos en una sesión', () async {
+      for (final coachId in [
+        valeriaCoach,
+        '20000000-0000-4000-8000-000000000005',
+      ]) {
+        final swipe = await recordSwipe(
           studentId: jorge,
-          coachId: valeriaCoach,
-          type: SwipeType.superInterest,
+          coachId: coachId,
+          type: SwipeType.favorite,
           sessionId: 'sess-1',
         );
-        expect(first.contactRequest!.isSuperInterest, isTrue);
-        expect(first.limits.superInterestsRemainingToday, 0);
-        expect(first.limits.canSuperInterest, isFalse);
-
-        // Segundo super interés el mismo día falla
-        await expectLater(
-          recordSwipe(
-            studentId: jorge,
-            coachId: '20000000-0000-4000-8000-000000000005',
-            type: SwipeType.superInterest,
-            sessionId: 'sess-1',
-          ),
-          throwsA(isA<StateError>()),
+        expect(swipe.contactRequest?.coachId, coachId);
+        expect(
+          await f.favorites.isFavorite(studentId: jorge, coachId: coachId),
+          isTrue,
         );
-
-        // Avanza el reloj al día siguiente -> vuelve a permitirse
-        f.now = DateTime.utc(2026, 11, 29, 9, 0);
-        final nextDayLimits = await getLimits(
-          studentId: jorge,
-          sessionId: 'sess-2',
-        );
-        expect(nextDayLimits.canSuperInterest, isTrue);
-
-        final second = await recordSwipe(
-          studentId: jorge,
-          coachId: '20000000-0000-4000-8000-000000000005',
-          type: SwipeType.superInterest,
-          sessionId: 'sess-2',
-        );
-        expect(second.swipe.type, SwipeType.superInterest);
-      },
-    );
+      }
+    });
 
     test(
-      'undoLastSwipe permite 1 deshacer por sesión y revierte favorito, solicitud y cuota super',
+      'undoLastSwipe permite 1 deshacer por sesión y revierte favorito y solicitud',
       () async {
         await recordSwipe(
           studentId: jorge,
           coachId: valeriaCoach,
-          type: SwipeType.superInterest,
+          type: SwipeType.favorite,
           sessionId: 'sess-undo',
         );
 
@@ -130,12 +107,10 @@ void main() {
           isFalse,
         );
 
-        // La cuota de super interés se recuperó tras deshacer, pero undo ya no está disponible en esta sesión
         final limits = await getLimits(
           studentId: jorge,
           sessionId: 'sess-undo',
         );
-        expect(limits.canSuperInterest, isTrue);
         expect(limits.canUndo, isFalse);
         expect(limits.undosRemainingInSession, 0);
 

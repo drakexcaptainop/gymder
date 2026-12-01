@@ -65,22 +65,12 @@ void main() {
 
   group('GetInterestedStudents', () {
     test(
-      'devuelve los 8 interesados pendientes con super interés primero y compatibilidad descendente',
+      'devuelve los 8 interesados pendientes por compatibilidad descendente',
       () async {
         final list = await getInterested(coachId: carlosCoach);
         expect(list, hasLength(8));
 
-        // Los primeros 2 tienen super interés
-        expect(list[0].isSuperInterest, isTrue);
-        expect(list[1].isSuperInterest, isTrue);
-        expect(list[2].isSuperInterest, isFalse);
-
-        // Dentro de cada grupo, compatibilidad descendente
-        expect(
-          list[0].compatibilityScore,
-          greaterThanOrEqualTo(list[1].compatibilityScore),
-        );
-        for (var i = 3; i < list.length; i++) {
+        for (var i = 1; i < list.length; i++) {
           expect(
             list[i - 1].compatibilityScore,
             greaterThanOrEqualTo(list[i].compatibilityScore),
