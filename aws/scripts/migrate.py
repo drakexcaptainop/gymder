@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import tempfile
 import time
 
 MIGRATIONS = Path(__file__).resolve().parents[1] / "db" / "migrations"
@@ -42,16 +43,19 @@ def apply_remote(args, sql):
         "sql": sql,
         "continueAfterTimeout": True,
     }
-    command = ["aws", "rds-data", "execute-statement", "--region", args.region,
-               "--no-cli-pager", "--cli-input-json", "file:///dev/stdin"]
-    for delay in (1, 2, 4, 8, 12, None):
-        result = subprocess.run(command, input=json.dumps(request), text=True, capture_output=True,
-                                env={**os.environ, "AWS_MAX_ATTEMPTS": "1"})
-        if result.returncode == 0:
-            return
-        if delay is None or not any(code in result.stderr for code in ("DatabaseResumingException", "StatementTimeoutException")):
-            raise SystemExit(result.stderr.strip() or "Falló RDS Data API.")
-        time.sleep(delay)
+    with tempfile.NamedTemporaryFile("w", suffix=".json") as handle:
+        json.dump(request, handle)
+        handle.flush()
+        command = ["aws", "rds-data", "execute-statement", "--region", args.region,
+                   "--no-cli-pager", "--cli-input-json", f"file://{handle.name}"]
+        for delay in (1, 2, 4, 8, 12, None):
+            result = subprocess.run(command, text=True, capture_output=True,
+                                    env={**os.environ, "AWS_MAX_ATTEMPTS": "1"})
+            if result.returncode == 0:
+                return
+            if delay is None or not any(code in result.stderr for code in ("DatabaseResumingException", "StatementTimeoutException")):
+                raise SystemExit(result.stderr.strip() or "Falló RDS Data API.")
+            time.sleep(delay)
 
 
 def main():

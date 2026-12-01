@@ -9,6 +9,7 @@ import re
 from secrets import token_urlsafe
 import struct
 import subprocess
+import tempfile
 import time
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
@@ -17,11 +18,14 @@ import zlib
 
 
 def aws(region, service, operation, payload):
-    result = subprocess.run(
-        ["aws", service, operation, "--region", region, "--no-cli-pager", "--output", "json",
-         "--cli-input-json", "file:///dev/stdin"],
-        input=json.dumps(payload), capture_output=True, text=True,
-    )
+    with tempfile.NamedTemporaryFile("w", suffix=".json") as handle:
+        json.dump(payload, handle)
+        handle.flush()
+        result = subprocess.run(
+            ["aws", service, operation, "--region", region, "--no-cli-pager", "--output", "json",
+             "--cli-input-json", f"file://{handle.name}"],
+            capture_output=True, text=True,
+        )
     if result.returncode:
         match = re.search(r"An error occurred \(([A-Za-z0-9_]+)\)", result.stderr)
         code = match.group(1) if match else "error de CLI"

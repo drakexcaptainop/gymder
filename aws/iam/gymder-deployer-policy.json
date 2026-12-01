@@ -46,6 +46,29 @@
    "Resource": "*"
   },
   {
+   "Sid": "LogsGymderAny",
+   "Effect": "Allow",
+   "Action": "logs:*",
+   "Resource": [
+    "arn:aws:logs:us-east-1:207567777004:log-group:gymder-*",
+    "arn:aws:logs:us-east-1:207567777004:log-group:gymder-*:*"
+   ]
+  },
+  {
+   "Sid": "LogDeliveryForApiAccessLogs",
+   "Effect": "Allow",
+   "Action": [
+    "logs:CreateLogDelivery",
+    "logs:UpdateLogDelivery",
+    "logs:DeleteLogDelivery",
+    "logs:GetLogDelivery",
+    "logs:ListLogDeliveries",
+    "logs:PutResourcePolicy",
+    "logs:DescribeResourcePolicies"
+   ],
+   "Resource": "*"
+  },
+  {
    "Sid": "SqsGymder",
    "Effect": "Allow",
    "Action": "sqs:*",
