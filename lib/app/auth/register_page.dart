@@ -10,7 +10,6 @@ import '../../core/theme/app_theme.dart';
 import '../../domain/auth/auth_repository.dart';
 import '../../domain/services/analytics_service.dart';
 import '../../features/legal/legal_content.dart';
-import '../../features/legal/legal_page.dart';
 import '../../ui/ui.dart';
 import '../app_routes.dart';
 import '../session_controller.dart';
@@ -434,7 +433,6 @@ class _RegisterPageState extends State<RegisterPage> {
             })
           : null,
     ),
-    LegalLinks(enabled: _pending == null),
     if (_termsError case final error?)
       Text(
         error,

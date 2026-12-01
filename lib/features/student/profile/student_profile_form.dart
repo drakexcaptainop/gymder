@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../../../app/session_controller.dart';
@@ -14,7 +13,6 @@ import '../../../domain/models/student_profile.dart';
 import '../../../domain/services/analytics_service.dart';
 import '../../../domain/services/media_storage.dart';
 import '../../../ui/ui.dart';
-import '../../legal/legal_page.dart';
 import '../../messages/utils/media_picker_helper.dart';
 import '../student_support.dart';
 
@@ -392,8 +390,6 @@ class _EditorView extends StatelessWidget {
                             if (!onboarding || editor.step == 2) _level(editor),
                             if (!onboarding || editor.step == 3)
                               _preferences(context, editor),
-                            if (onboarding && GoRouter.maybeOf(context) != null)
-                              const LegalLinks(),
                           ],
                         ),
                       ),

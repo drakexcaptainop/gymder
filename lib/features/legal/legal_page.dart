@@ -70,14 +70,14 @@ class _LegalPage extends StatelessWidget {
   );
 }
 
+/// Enlaces legales discretos. Solo se muestran en la bienvenida: el resto de
+/// la app los ofrece en Ajustes.
 class LegalLinks extends StatelessWidget {
-  const LegalLinks({super.key, this.enabled = true});
-
-  final bool enabled;
+  const LegalLinks({super.key});
 
   @override
   Widget build(BuildContext context) => Wrap(
-    spacing: AppSpacing.sm,
+    alignment: WrapAlignment.center,
     children: [
       for (final (name, label) in [
         (AppRoutes.terms, 'Términos y condiciones'),
@@ -85,10 +85,16 @@ class LegalLinks extends StatelessWidget {
       ])
         TextButton(
           style: TextButton.styleFrom(
-            minimumSize: const Size.square(AppSpacing.minTouch),
+            minimumSize: const Size(0, 32),
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
             tapTargetSize: MaterialTapTargetSize.padded,
+            textStyle: AppTypography.secondary.copyWith(
+              fontSize: 12,
+              fontWeight: FontWeight.w500,
+              decoration: TextDecoration.underline,
+            ),
           ),
-          onPressed: enabled ? () => context.pushNamed(name) : null,
+          onPressed: () => context.pushNamed(name),
           child: Text(label),
         ),
     ],

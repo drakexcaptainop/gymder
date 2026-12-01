@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../../../app/session_controller.dart';
@@ -11,7 +10,6 @@ import '../../../domain/auth/auth_repository.dart';
 import '../../../domain/models/coach.dart';
 import '../../../domain/models/coach_profile.dart';
 import '../../../ui/ui.dart';
-import '../../legal/legal_page.dart';
 import '../../messages/utils/media_picker_helper.dart';
 import '../controllers/coach_onboarding_controller.dart';
 import '../widgets/coach_catalog_constants.dart';
@@ -296,8 +294,6 @@ class _CoachOnboardingPageState extends State<CoachOnboardingPage> {
                                   _buildStep4(controller)
                                 else
                                   _buildStep5(controller),
-                                if (GoRouter.maybeOf(context) != null)
-                                  const LegalLinks(),
                                 if (controller.stepValidationError != null &&
                                     _photos.error == null) ...[
                                   const SizedBox(height: AppSpacing.md),

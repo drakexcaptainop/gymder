@@ -88,10 +88,10 @@ class WelcomePage extends StatelessWidget {
                               context.pushNamed(AppRoutes.publicCoaches),
                           child: const Text('Explorar coaches sin cuenta'),
                         ),
-                        const SizedBox(height: AppSpacing.sm),
-                        const Text(
+                        const SizedBox(height: AppSpacing.xs),
+                        Text(
                           'Al crear una cuenta aceptas los Términos y la Política de privacidad.',
-                          style: AppTypography.secondary,
+                          style: AppTypography.secondary.copyWith(fontSize: 12),
                           textAlign: TextAlign.center,
                         ),
                         const LegalLinks(),
@@ -117,63 +117,26 @@ class _WelcomeCover extends StatelessWidget {
     width: double.infinity,
     child: ClipRRect(
       borderRadius: BorderRadius.circular(AppRadii.swipe),
-      child: CustomPaint(
-        painter: const _CoverStripes(),
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            Center(
-              child: ExcludeSemantics(
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    'IG',
-                    style: AppTypography.title.copyWith(
-                      fontSize: 96,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.white.withValues(alpha: .08),
-                    ),
-                  ),
-                ),
-              ),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          Image.asset(
+            'assets/images/welcome_hero.jpg',
+            fit: BoxFit.cover,
+            semanticLabel: 'Atleta levantando una barra sobre la cabeza',
+            errorBuilder: (_, _, _) => const ColoredBox(color: AppColors.navy),
+          ),
+          const Positioned(
+            left: 16,
+            right: 16,
+            bottom: 16,
+            child: Align(
+              alignment: Alignment.bottomLeft,
+              child: CompatPill(percentage: 92),
             ),
-            const Positioned(
-              left: 16,
-              right: 16,
-              bottom: 16,
-              child: Align(
-                alignment: Alignment.bottomLeft,
-                child: CompatPill(percentage: 92),
-              ),
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     ),
   );
-}
-
-class _CoverStripes extends CustomPainter {
-  const _CoverStripes();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    canvas.drawRect(
-      Offset.zero & size,
-      Paint()..color = AppColors.photoPlaceholder,
-    );
-    final stripes = Paint()
-      ..color = AppColors.white.withValues(alpha: .05)
-      ..strokeWidth = 14;
-    for (double x = 0; x < size.width + size.height; x += 39.6) {
-      canvas.drawLine(
-        Offset(x, 0),
-        Offset(x - size.height, size.height),
-        stripes,
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _CoverStripes oldDelegate) => false;
 }

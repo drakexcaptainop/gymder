@@ -155,10 +155,8 @@ void main() {
       await _tap(tester, 'Continuar');
       expect(auth.submissions, 0);
       expect(find.textContaining('Confirma tu edad'), findsOneWidget);
-      await _tap(tester, 'Política de privacidad');
-      expect(find.byType(PrivacyPolicyPage), findsOneWidget);
-      await tester.tap(find.byType(BackButton));
-      await tester.pumpAndSettle();
+      expect(find.text('Términos y condiciones'), findsNothing);
+      expect(find.text('Política de privacidad'), findsNothing);
 
       final checkbox = find.byType(CheckboxListTile);
       await tester.ensureVisible(checkbox);
