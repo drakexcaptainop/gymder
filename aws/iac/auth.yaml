@@ -173,7 +173,7 @@ Resources:
   Domain:
     Type: AWS::Cognito::UserPoolDomain
     Properties:
-      Domain: !Sub 'its-gymtastic-${Stage}-${AWS::AccountId}'
+      Domain: !Sub 'gymder-${Stage}-${AWS::AccountId}'
       UserPoolId: !Ref UserPool
       ManagedLoginVersion: 1
   GoogleIdP:
@@ -206,7 +206,7 @@ Resources:
     Type: AWS::Cognito::UserPoolClient
     Properties:
       UserPoolId: !Ref UserPool
-      ClientName: !Sub 'its-gymtastic-${Stage}'
+      ClientName: !Sub 'gymder-${Stage}'
       GenerateSecret: false
       EnableTokenRevocation: true
       PreventUserExistenceErrors: ENABLED

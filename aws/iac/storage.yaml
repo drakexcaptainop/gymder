@@ -36,7 +36,7 @@ Resources:
         Constraints: El acceso público directo a S3 está bloqueado. CloudFront lee solo estos objetos.
         ChangeSafety: El nombre del bucket y la URL de CloudFront se guardan en las fichas.
     Properties:
-      BucketName: !Sub its-gymtastic-${Stage}-media
+      BucketName: !Sub gymder-${Stage}-media-${AWS::AccountId}
       PublicAccessBlockConfiguration:
         BlockPublicAcls: true
         IgnorePublicAcls: true

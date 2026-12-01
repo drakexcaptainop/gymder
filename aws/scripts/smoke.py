@@ -53,8 +53,8 @@ def request(url, method, headers=None, data=None):
 
 
 def run(args):
-    auth = outputs(args.region, f"its-gymtastic-{args.stage}-auth")
-    api = outputs(args.region, f"its-gymtastic-{args.stage}-api")["ApiUrl"]
+    auth = outputs(args.region, f"gymder-{args.stage}-auth")
+    api = outputs(args.region, f"gymder-{args.stage}-api")["ApiUrl"]
     client = auth["UserPoolClientId"]
     pool = auth["UserPoolId"]
     password = "Gymtastic9-" + token_urlsafe(24)
