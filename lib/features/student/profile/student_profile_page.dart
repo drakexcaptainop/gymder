@@ -553,7 +553,7 @@ class _ProfileView extends StatelessWidget {
                           ),
                   ),
                   _item(
-                    'Términos',
+                    'Términos y condiciones',
                     onTap: controller.busy
                         ? null
                         : () => context.pushNamed(AppRoutes.terms),

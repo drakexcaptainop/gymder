@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
+import '../../../app/session_controller.dart';
 import '../../../core/dependencies.dart';
 import '../../../core/preferences/app_preferences.dart';
 import '../../../core/theme/app_theme.dart';
@@ -9,10 +11,12 @@ import '../../../domain/auth/auth_repository.dart';
 import '../../../domain/models/coach.dart';
 import '../../../domain/models/coach_profile.dart';
 import '../../../ui/ui.dart';
+import '../../legal/legal_page.dart';
 import '../../messages/utils/media_picker_helper.dart';
 import '../controllers/coach_onboarding_controller.dart';
 import '../widgets/coach_catalog_constants.dart';
 import '../widgets/coach_photo_box.dart';
+import '../widgets/coach_photo_upload.dart';
 import '../widgets/segmented_selector.dart';
 
 /// Onboarding de 5 pasos del coach con guardado automático de borrador (§6.2).
@@ -53,10 +57,14 @@ class _CoachOnboardingPageState extends State<CoachOnboardingPage> {
   final _priceMinCtrl = TextEditingController();
   final _priceMaxCtrl = TextEditingController();
   bool _fieldsHydrated = false;
+  final _photos = CoachPhotoSelection();
+
+  void _updatePhotos() => setState(() {});
 
   @override
   void initState() {
     super.initState();
+    _photos.addListener(_updatePhotos);
     _initController();
   }
 
@@ -65,8 +73,7 @@ class _CoachOnboardingPageState extends State<CoachOnboardingPage> {
     final auth = context.read<AuthRepository>();
     final hasExplicitIdentity =
         widget.coachId != null || widget.profileId != null;
-    final effectiveProfileId =
-        widget.profileId ?? deps.currentCoachProfileId;
+    final effectiveProfileId = widget.profileId ?? deps.currentCoachProfileId;
     final effectiveCoachId = hasExplicitIdentity
         ? widget.coachId
         : deps.currentCoachId;
@@ -115,6 +122,7 @@ class _CoachOnboardingPageState extends State<CoachOnboardingPage> {
   void dispose() {
     _controller.removeListener(_hydrateFieldsOnce);
     _controller.dispose();
+    _photos.dispose();
     _nameCtrl.dispose();
     _cityCtrl.dispose();
     _expCtrl.dispose();
@@ -125,47 +133,22 @@ class _CoachOnboardingPageState extends State<CoachOnboardingPage> {
     super.dispose();
   }
 
-  Future<void> _pickAvatar() async {
-    final result = await runMediaPicker(
-      widget.pickImage,
-      fallback: defaultPickImageResult,
-    );
-    if (!mounted) return;
-    if (result.isError) {
-      AppSnack.show(
-        context,
-        result.errorMessage ?? 'No pudimos seleccionar la foto.',
-        isError: true,
-        actionLabel: 'Reintentar',
-        onAction: _pickAvatar,
-      );
-      return;
-    }
-    if (result.isPicked) {
-      await _controller.uploadAvatar(result.file!);
-    }
-  }
+  Future<void> _pickAvatar() => _photos.select(
+    kind: CoachPhotoKind.avatar,
+    picker: widget.pickImage,
+    upload: (file) async => await _controller.uploadAvatar(file)
+        ? null
+        : _controller.stepValidationError ??
+              'No pudimos subir tu foto de perfil.',
+  );
 
-  Future<void> _pickGalleryPhoto() async {
-    final result = await runMediaPicker(
-      widget.pickImage,
-      fallback: defaultPickImageResult,
-    );
-    if (!mounted) return;
-    if (result.isError) {
-      AppSnack.show(
-        context,
-        result.errorMessage ?? 'No pudimos seleccionar la foto.',
-        isError: true,
-        actionLabel: 'Reintentar',
-        onAction: _pickGalleryPhoto,
-      );
-      return;
-    }
-    if (result.isPicked) {
-      await _controller.addGalleryPhoto(result.file!);
-    }
-  }
+  Future<void> _pickGalleryPhoto() => _photos.select(
+    kind: CoachPhotoKind.gallery,
+    picker: widget.pickImage,
+    upload: (file) async => await _controller.addGalleryPhoto(file)
+        ? null
+        : _controller.stepValidationError ?? 'No pudimos subir la foto.',
+  );
 
   Future<void> _pickShortVideo() async {
     final result = await runMediaPicker(
@@ -193,22 +176,48 @@ class _CoachOnboardingPageState extends State<CoachOnboardingPage> {
       _controller.nextStep();
       return;
     }
+    final session = context.read<SessionController?>();
     final ok = await _controller.finish(publishNow: true);
-    if (ok && mounted) {
+    if (ok && mounted && await _refreshSession(session) && mounted) {
       AppSnack.show(context, 'Perfil publicado en el feed');
       widget.onCompleted?.call();
     }
   }
 
   Future<void> _handleSaveForLater() async {
+    final session = context.read<SessionController?>();
     final ok = await _controller.finish(publishNow: false);
-    if (ok && mounted) {
+    if (ok && mounted && await _refreshSession(session) && mounted) {
       AppSnack.show(
         context,
         'Perfil guardado. Estará oculto hasta completarlo.',
       );
       widget.onCompleted?.call();
     }
+  }
+
+  Future<bool> _refreshSession(SessionController? session) async {
+    if (session?.status != SessionStatus.enOnboarding) return true;
+    try {
+      await session!.refreshCurrentUser();
+      if (session.status == SessionStatus.autenticado) return true;
+      if (mounted && session.status == SessionStatus.enOnboarding) {
+        AppSnack.show(
+          context,
+          'No pudimos confirmar el perfil. Intenta de nuevo.',
+          isError: true,
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        AppSnack.show(
+          context,
+          'No pudimos actualizar tu sesión. Intenta de nuevo.',
+          isError: true,
+        );
+      }
+    }
+    return false;
   }
 
   @override
@@ -222,7 +231,7 @@ class _CoachOnboardingPageState extends State<CoachOnboardingPage> {
               leading: controller.step > 1
                   ? IconButton(
                       tooltip: 'Paso anterior',
-                      onPressed: controller.isSaving
+                      onPressed: controller.isSaving || _photos.busy
                           ? null
                           : controller.previousStep,
                       icon: const Icon(LucideIcons.chevronLeft, size: 24),
@@ -287,7 +296,10 @@ class _CoachOnboardingPageState extends State<CoachOnboardingPage> {
                                   _buildStep4(controller)
                                 else
                                   _buildStep5(controller),
-                                if (controller.stepValidationError != null) ...[
+                                if (GoRouter.maybeOf(context) != null)
+                                  const LegalLinks(),
+                                if (controller.stepValidationError != null &&
+                                    _photos.error == null) ...[
                                   const SizedBox(height: AppSpacing.md),
                                   AppCard(
                                     errorText: controller.stepValidationError,
@@ -319,7 +331,8 @@ class _CoachOnboardingPageState extends State<CoachOnboardingPage> {
                                     onPressed: _handleSaveForLater,
                                     enabled:
                                         !controller.isSaving &&
-                                        !controller.isUploadingMedia,
+                                        !controller.isUploadingMedia &&
+                                        !_photos.busy,
                                   ),
                                 ),
                                 const SizedBox(width: AppSpacing.md),
@@ -331,7 +344,9 @@ class _CoachOnboardingPageState extends State<CoachOnboardingPage> {
                                       : 'Continuar',
                                   onPressed: _handlePrimaryAction,
                                   isLoading: controller.isSaving,
-                                  enabled: !controller.isUploadingMedia,
+                                  enabled:
+                                      !controller.isUploadingMedia &&
+                                      !_photos.busy,
                                 ),
                               ),
                             ],
@@ -360,11 +375,10 @@ class _CoachOnboardingPageState extends State<CoachOnboardingPage> {
         const SizedBox(height: AppSpacing.lg),
         Row(
           children: [
-            AppAvatar(
+            CoachAvatar(
               name: d.publicName.isEmpty ? 'Coach' : d.publicName,
-              imageUrl: d.avatarUrl,
+              url: d.avatarUrl,
               size: 80,
-              isLoading: controller.isUploadingMedia,
             ),
             const SizedBox(width: AppSpacing.lg),
             Expanded(
@@ -374,11 +388,13 @@ class _CoachOnboardingPageState extends State<CoachOnboardingPage> {
                     : 'Cambiar foto de perfil',
                 icon: LucideIcons.camera,
                 onPressed: _pickAvatar,
+                enabled: !_photos.busy,
                 isLoading: controller.isUploadingMedia,
               ),
             ),
           ],
         ),
+        CoachPhotoUploadStatus(selection: _photos, kind: CoachPhotoKind.avatar),
         const SizedBox(height: AppSpacing.lg),
         AppTextField(
           label: 'Nombre público',
@@ -593,6 +609,10 @@ class _CoachOnboardingPageState extends State<CoachOnboardingPage> {
           ),
         ),
         const SizedBox(height: AppSpacing.lg),
+        CoachPhotoUploadStatus(
+          selection: _photos,
+          kind: CoachPhotoKind.gallery,
+        ),
         GridView.builder(
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
@@ -647,7 +667,9 @@ class _CoachOnboardingPageState extends State<CoachOnboardingPage> {
                                 : BorderSide.none,
                           ),
                         ),
-                        onPressed: () => controller.removeGalleryPhoto(index),
+                        onPressed: controller.isUploadingMedia || _photos.busy
+                            ? null
+                            : () => controller.removeGalleryPhoto(index),
                         icon: const Icon(LucideIcons.x, size: 18),
                       ),
                     ),
@@ -659,7 +681,9 @@ class _CoachOnboardingPageState extends State<CoachOnboardingPage> {
               button: true,
               label: 'Subir foto ${index + 1}',
               child: InkWell(
-                onTap: controller.isUploadingMedia ? null : _pickGalleryPhoto,
+                onTap: controller.isUploadingMedia || _photos.busy
+                    ? null
+                    : _pickGalleryPhoto,
                 borderRadius: BorderRadius.circular(AppRadii.control),
                 child: Container(
                   decoration: BoxDecoration(
@@ -709,6 +733,7 @@ class _CoachOnboardingPageState extends State<CoachOnboardingPage> {
             label: 'Subir video corto (máx. 30 s, opcional)',
             icon: LucideIcons.video,
             onPressed: _pickShortVideo,
+            enabled: !_photos.busy,
             isLoading: controller.isUploadingMedia,
           ),
       ],

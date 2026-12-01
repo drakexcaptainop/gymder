@@ -11,12 +11,14 @@ import 'package:gymder/core/dependencies.dart';
 import 'package:gymder/core/preferences/app_preferences.dart';
 import 'package:gymder/core/theme/app_theme.dart';
 import 'package:gymder/domain/auth/auth_repository.dart';
+import 'package:gymder/domain/models/app_notification.dart';
 import 'package:gymder/domain/models/coach.dart';
 import 'package:gymder/domain/models/contact_request.dart';
 import 'package:gymder/domain/models/student_profile.dart';
 import 'package:gymder/domain/models/swipe.dart';
 import 'package:gymder/domain/services/ad_feed_inserter.dart';
 import 'package:gymder/features/student/discovery/discovery_page.dart';
+import 'package:gymder/features/student/coach/student_coach_detail.dart';
 import 'package:gymder/features/student/coach/student_plan_detail.dart';
 import 'package:gymder/features/student/student_actions.dart';
 import 'package:gymder/features/student/student_support.dart';
@@ -52,6 +54,57 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 1));
   }
+
+  test(
+    'agregar un favorito avisa al coach y quitarlo cancela la solicitud pendiente',
+    () async {
+      await auth.signUp(
+        role: UserRole.student,
+        name: 'Ana Nueva',
+        email: 'favorito-perfil@example.org',
+        password: 'Demostracion123!',
+      );
+      await auth.verifyEmailCode(
+        email: 'favorito-perfil@example.org',
+        code: '123456',
+      );
+      final user = (await auth.currentUser)!;
+      final activity = StudentActivity();
+      addTearDown(activity.dispose);
+      final coach = (await dependencies.getDiscoveryCoaches()).first;
+      final detail = StudentCoachDetailController(
+        dependencies,
+        user,
+        activity,
+        coach.id,
+      );
+      addTearDown(detail.dispose);
+      await detail.load();
+
+      expect(await detail.toggleSaved(), isTrue);
+      final request = (await dependencies.getMyContactRequests(user.id)).single;
+      expect(request.status, ContactRequestStatus.pending);
+      expect(await detail.toggleSaved(), isFalse);
+      expect(
+        await dependencies.isFavorite(studentId: user.id, coachId: coach.id),
+        isFalse,
+      );
+      expect(
+        (await dependencies.getMyContactRequests(user.id)).single.status,
+        ContactRequestStatus.cancelled,
+      );
+      expect(request.coachId, coach.id);
+      final notices = await dependencies.getNotifications(coach.profileId);
+      expect(
+        notices.where(
+          (notice) =>
+              notice.type == NotificationType.contactRequestCreated &&
+              notice.contactRequestId == request.id,
+        ),
+        hasLength(1),
+      );
+    },
+  );
 
   test(
     'una consulta posterior conserva el borrador de la solicitud pendiente',
@@ -136,7 +189,7 @@ void main() {
       await tap(tester, 'Siguiente');
       expect(find.text('Desliza a la izquierda'), findsOneWidget);
       await tap(tester, 'Siguiente');
-      expect(find.text('Desliza hacia arriba'), findsOneWidget);
+      expect(find.text('Deshaz tu última acción'), findsOneWidget);
       await tap(tester, 'Entendido');
       expect(find.byType(DiscoveryPage), findsOneWidget);
       expect(find.byType(CompatPill), findsOneWidget);
@@ -167,7 +220,7 @@ void main() {
       expect(find.byTooltip('Filtros activos'), findsOneWidget);
 
       await tap(tester, 'Favoritos');
-      expect(find.text('Todavía no guardas coaches'), findsOneWidget);
+      expect(find.text('Todavía no tienes coaches favoritos'), findsOneWidget);
       await tap(tester, 'Ir a Descubrir');
       expect(find.byType(DiscoveryPage), findsOneWidget);
       expect(find.text('Desliza a la derecha'), findsNothing);

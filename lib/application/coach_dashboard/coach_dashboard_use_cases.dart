@@ -32,7 +32,6 @@ class RecordCoachProfileView {
 }
 
 /// Lista de estudiantes interesados para la vista "Interesados" del coach (§8.2):
-/// - Super interés siempre primero.
 /// - Luego ordenados por compatibilidad descendente y fecha más reciente.
 /// - Filtrables por objetivo (`goal`) y por plan consultado (`planId`).
 /// - Excluye estudiantes bloqueados por el coach.
@@ -118,7 +117,6 @@ class GetInterestedStudents {
           currencyCode: student.currencyCode,
           distanceKm: _distanceLookup?.call(req.studentId, coachId),
           compatibilityScore: compatScore,
-          isSuperInterest: req.isSuperInterest,
           inquiredPlanId: req.inquiredPlanId,
           inquiredPlanTitle: req.inquiredPlanTitle,
           status: req.status,
@@ -128,9 +126,6 @@ class GetInterestedStudents {
     }
 
     interested.sort((a, b) {
-      if (a.isSuperInterest != b.isSuperInterest) {
-        return a.isSuperInterest ? -1 : 1;
-      }
       final compatCmp = b.compatibilityScore.compareTo(a.compatibilityScore);
       if (compatCmp != 0) return compatCmp;
       return b.createdAt.compareTo(a.createdAt);

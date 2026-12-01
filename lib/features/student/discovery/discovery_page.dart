@@ -287,15 +287,9 @@ class _DiscoveryViewState extends State<_DiscoveryView>
       return;
     }
     final intent = swipeDecision(drag, _width);
-    if (intent != null && controller.canSwipe(intent)) {
+    if (intent != null && controller.canSwipe) {
       await _swipe(controller, intent);
     } else {
-      final message = controller.superUnavailable;
-      if (intent == SwipeType.superInterest &&
-          controller.currentAd == null &&
-          message != null) {
-        AppSnack.show(context, message);
-      }
       await _springBack();
     }
   }
@@ -333,7 +327,7 @@ class _DiscoveryViewState extends State<_DiscoveryView>
   }
 
   Future<void> _swipe(DiscoveryController controller, SwipeType type) async {
-    if (_moving || !controller.canSwipe(type)) return;
+    if (_moving || !controller.canSwipe) return;
     final item = controller.current as CoachFeedItem<RankedCoach>;
     final activity = context.read<StudentActivity>();
     setState(() {
@@ -341,9 +335,8 @@ class _DiscoveryViewState extends State<_DiscoveryView>
       _failedSwipe = null;
     });
     final offset = switch (type) {
-      SwipeType.like => Offset(_width * 1.4, _drag.value.dy),
+      SwipeType.favorite => Offset(_width * 1.4, _drag.value.dy),
       SwipeType.pass => Offset(-_width * 1.4, _drag.value.dy),
-      SwipeType.superInterest => Offset(_drag.value.dx, -_height * 1.4),
     };
     controller.setAnimatingDecision(true);
     final SwipeResult? result;
@@ -374,12 +367,7 @@ class _DiscoveryViewState extends State<_DiscoveryView>
         ),
       );
     } else if (type != SwipeType.pass) {
-      AppSnack.show(
-        context,
-        type == SwipeType.like
-            ? 'Guardado en Favoritos'
-            : 'Super interés enviado',
-      );
+      AppSnack.show(context, 'Agregado a Favoritos');
     }
   }
 
@@ -664,29 +652,18 @@ class _DiscoveryViewState extends State<_DiscoveryView>
                 label: 'Pasar',
                 color: AppColors.white,
                 size: 62,
-                onPressed: disabled || !controller.canSwipe(SwipeType.pass)
+                onPressed: disabled || !controller.canSwipe
                     ? null
                     : () => _swipe(controller, SwipeType.pass),
               ),
               _SwipeButton(
-                icon: LucideIcons.star,
-                label: 'Super interés',
-                color: AppColors.cyan,
-                size: 52,
-                explanation: controller.superUnavailable ?? '1 por día',
-                onPressed:
-                    disabled || !controller.canSwipe(SwipeType.superInterest)
-                    ? null
-                    : () => _swipe(controller, SwipeType.superInterest),
-              ),
-              _SwipeButton(
                 icon: LucideIcons.heart,
-                label: 'Me interesa',
+                label: 'Favorito',
                 color: AppColors.lime,
                 size: 62,
-                onPressed: disabled || !controller.canSwipe(SwipeType.like)
+                onPressed: disabled || !controller.canSwipe
                     ? null
-                    : () => _swipe(controller, SwipeType.like),
+                    : () => _swipe(controller, SwipeType.favorite),
               ),
             ],
           ),
@@ -699,16 +676,11 @@ class _DiscoveryViewState extends State<_DiscoveryView>
                 enabled: controller.canSkipAd && !_moving,
               ),
             )
-          else if (controller.superUnavailable != null ||
-              controller.limits.undosRemainingInSession == 0)
+          else if (controller.limits.undosRemainingInSession == 0)
             Padding(
               padding: const EdgeInsets.only(top: 4),
               child: Text(
-                [
-                  if (controller.limits.undosRemainingInSession == 0)
-                    controller.undoUnavailable!,
-                  ?controller.superUnavailable,
-                ].join(' '),
+                controller.undoUnavailable!,
                 textAlign: TextAlign.center,
                 style: AppTypography.secondary,
               ),
@@ -781,13 +753,9 @@ class _SwipeStamp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final up = -drag.dy > drag.dx.abs();
-    final right = drag.dx >= 0;
-    if (!up && drag.dy > drag.dx.abs()) return const SizedBox.shrink();
-    final (label, color, alignment, rotation) = up
-        ? ('SUPER INTERÉS', AppColors.cyan, Alignment.topCenter, 0.0)
-        : right
-        ? ('ME INTERESA', AppColors.lime, Alignment.topLeft, -.20944)
+    if (drag.dy.abs() > drag.dx.abs()) return const SizedBox.shrink();
+    final (label, color, alignment, rotation) = drag.dx >= 0
+        ? ('FAVORITO', AppColors.lime, Alignment.topLeft, -.20944)
         : ('PASAR', AppColors.lightGray, Alignment.topRight, .20944);
     return Align(
       alignment: alignment,
@@ -825,7 +793,7 @@ class _SwipeTutorialState extends State<_SwipeTutorial> {
   static const _steps = [
     (
       'Desliza a la derecha',
-      'Si te interesa un coach, lo guardamos en Favoritos y le avisamos.',
+      'Agrega el coach a Favoritos y envíale una solicitud de contacto.',
       LucideIcons.heart,
       AppColors.lime,
     ),
@@ -836,10 +804,10 @@ class _SwipeTutorialState extends State<_SwipeTutorial> {
       AppColors.lightGray,
     ),
     (
-      'Desliza hacia arriba',
-      'Envía un Super interés. Tienes uno por día.',
-      LucideIcons.star,
-      AppColors.cyan,
+      'Deshaz tu última acción',
+      'Puedes usar Deshacer una vez por sesión.',
+      LucideIcons.undo2,
+      AppColors.lightGray,
     ),
   ];
 

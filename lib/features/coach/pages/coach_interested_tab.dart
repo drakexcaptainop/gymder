@@ -14,7 +14,7 @@ import '../controllers/coach_interested_controller.dart';
 import '../widgets/coach_catalog_constants.dart';
 import '../widgets/interested_student_sheet.dart';
 
-/// Pestaña de Interesados del coach (§8.2).
+/// Pestaña de Favoritos recibidos del coach (§8.2).
 class CoachInterestedTab extends StatefulWidget {
   const CoachInterestedTab({
     super.key,
@@ -222,7 +222,10 @@ class _CoachInterestedTabState extends State<CoachInterestedTab> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text('Interesados', style: AppTypography.title),
+                        const Text(
+                          'Favoritos recibidos',
+                          style: AppTypography.title,
+                        ),
                         const SizedBox(height: AppSpacing.xs),
                         Text(
                           controller.isLoading
@@ -265,10 +268,10 @@ class _CoachInterestedTabState extends State<CoachInterestedTab> {
               icon: LucideIcons.users,
               title: controller.hasActiveFilters
                   ? 'Sin resultados con estos filtros'
-                  : 'Sin interesados por ahora',
+                  : 'Aún no recibiste favoritos',
               message: controller.hasActiveFilters
-                  ? 'Prueba limpiar los filtros para ver a todos tus interesados.'
-                  : 'Cuando un estudiante muestre interés en entrenar contigo aparecerá aquí.',
+                  ? 'Prueba limpiar los filtros para ver a todos los favoritos recibidos.'
+                  : 'Aquí verás a los estudiantes que te agreguen a Favoritos.',
               actionLabel: controller.hasActiveFilters
                   ? 'Limpiar filtros'
                   : null,
@@ -283,7 +286,7 @@ class _CoachInterestedTabState extends State<CoachInterestedTab> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Consejos para recibir más interés',
+                      'Consejos para recibir más favoritos',
                       style: AppTypography.label,
                     ),
                     SizedBox(height: AppSpacing.md),
@@ -432,10 +435,7 @@ class _InterestedStudentCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: AppColors.white,
         borderRadius: BorderRadius.circular(AppRadii.card),
-        border: Border.all(
-          color: student.isSuperInterest ? AppColors.cyan : AppColors.lightGray,
-          width: student.isSuperInterest ? 2 : 1,
-        ),
+        border: Border.all(color: AppColors.lightGray),
       ),
       padding: const EdgeInsets.all(AppSpacing.lg),
       child: Column(
@@ -467,11 +467,6 @@ class _InterestedStudentCard extends StatelessWidget {
                             fontWeight: FontWeight.w600,
                           ),
                         ),
-                        if (student.isSuperInterest)
-                          const AppBadge(
-                            label: 'Super interés',
-                            background: AppColors.cyan,
-                          ),
                       ],
                     ),
                     const SizedBox(height: 4),

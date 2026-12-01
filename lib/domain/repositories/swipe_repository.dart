@@ -4,12 +4,11 @@ import '../models/swipe.dart';
 /// Puerto de swipes del estudiante.
 /// Supabase: tabla `swipes` (INSERT, SELECT, DELETE para deshacer) +
 /// coordinación transaccional con `favorites` y `contact_requests`
-/// ("Me interesa" / "Super interés" => favorito + solicitud pendiente;
+/// ("Favorito" => favorito + solicitud pendiente;
 /// el coach la resuelve con `resolveContactRequest` para crear el match).
 abstract class SwipeRepository {
-  /// Registra un swipe (`like | pass | superInterest`) para [studentId] y [coachId].
-  /// Lanza `StateError` si el coach no existe/está inactivo o si se supera el
-  /// límite gratuito de 1 super interés por día.
+  /// Registra un swipe (`favorite | pass`) para [studentId] y [coachId].
+  /// Lanza `StateError` si el coach no existe o está inactivo.
   Future<SwipeResult> recordSwipe({
     required String studentId,
     required String coachId,
@@ -34,7 +33,7 @@ abstract class SwipeRepository {
     required String sessionId,
   });
 
-  /// IDs vistos en [sessionId] más los intereses de sesiones anteriores.
+  /// IDs vistos en [sessionId] más los favoritos de sesiones anteriores.
   Future<Set<String>> getSeenCoachIds({
     required String studentId,
     required String sessionId,
@@ -51,7 +50,7 @@ abstract class SwipeRepository {
     required String sessionId,
   });
 
-  /// Consulta los límites vigentes (super interés diario y deshacer por sesión).
+  /// Consulta el límite vigente de deshacer por sesión.
   Future<SwipeLimits> getSwipeLimits({
     required String studentId,
     required String sessionId,

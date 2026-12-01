@@ -3,7 +3,7 @@ import 'coach.dart';
 import 'contact_request.dart';
 
 /// Acción de swipe del estudiante sobre una tarjeta de coach (§7.1, §9, §10).
-enum SwipeType { like, pass, superInterest }
+enum SwipeType { favorite, pass }
 
 /// Registro de un swipe del estudiante sobre un coach (tabla swipes).
 class Swipe {
@@ -24,36 +24,21 @@ class Swipe {
   });
 }
 
-/// Estado de los límites diarios y de sesión de una cuenta gratuita (§7.1, §9):
-/// - 1 super interés por día.
-/// - 1 deshacer por sesión.
+/// Un deshacer por sesión (§7.1, §9).
 class SwipeLimits {
-  static const int freeDailySuperLimit = 1;
   static const int freeSessionUndoLimit = 1;
 
-  final int superInterestsUsedToday;
   final int undosUsedInSession;
   final bool hasUndoableSwipe;
 
   const SwipeLimits({
-    required this.superInterestsUsedToday,
     required this.undosUsedInSession,
     required this.hasUndoableSwipe,
   });
 
-  int get superInterestsRemainingToday =>
-      (freeDailySuperLimit - superInterestsUsedToday).clamp(
-        0,
-        freeDailySuperLimit,
-      );
+  int get undosRemainingInSession => (freeSessionUndoLimit - undosUsedInSession)
+      .clamp(0, freeSessionUndoLimit);
 
-  int get undosRemainingInSession =>
-      (freeSessionUndoLimit - undosUsedInSession).clamp(
-        0,
-        freeSessionUndoLimit,
-      );
-
-  bool get canSuperInterest => superInterestsRemainingToday > 0;
   bool get canUndo => hasUndoableSwipe && undosRemainingInSession > 0;
 }
 
@@ -62,7 +47,7 @@ class SwipeResult {
   final Swipe swipe;
 
   /// Solicitud de contacto pendiente o aceptada creada/existente al dar
-  /// `like` o `superInterest`. Es `null` en `pass`.
+  /// `favorite`. Es `null` en `pass`.
   final ContactRequest? contactRequest;
 
   /// Verdadero si ya existía una solicitud aceptada (match) con ese coach.

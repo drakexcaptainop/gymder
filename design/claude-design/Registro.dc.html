@@ -80,7 +80,7 @@ class Component extends DCLogic {
       step: s.step, pct: (s.step * 33.34) + '%', s1: s.step === 1, s2: s.step === 2, s3: s.step === 3,
       roles: [
         { k: 'student', t: 'Soy estudiante, busco coach', d: 'Desliza perfiles, compara planes y contacta.' },
-        { k: 'coach', t: 'Soy coach, quiero conseguir estudiantes', d: 'Arma tu perfil, publica planes y recibe interesados.' }
+        { k: 'coach', t: 'Soy coach, quiero conseguir estudiantes', d: 'Arma tu perfil, publica planes y recibe favoritos.' }
       ].map(r => Object.assign(r, { on: s.role === r.k, st: card(s.role === r.k), pick: () => this.setState({ role: r.k }) })),
       noRole: !s.role, roleOp: s.role ? 1 : 0.45,
       nombre: s.nombre, email: s.email, pass: p, terms: s.terms,

@@ -9,9 +9,12 @@ import '../../../core/preferences/app_preferences.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../domain/services/consent_service.dart';
 import '../../../ui/ui.dart';
+import '../../legal/legal_content.dart';
 import '../student_support.dart';
 
 const studentConsentPolicyVersion = '1.0';
+// La fila existente conserva la versión aceptada y el estado de las preferencias.
+const _registrationWithPreferences = '$legalPolicyVersion+preferencias';
 
 String studentConsentKey(
   String userId, [
@@ -75,6 +78,7 @@ class _ConsentController extends ChangeNotifier {
   bool data = false;
   bool ads = false;
   bool reviewed = false;
+  bool _registeredWithPolicy = false;
   bool loading = true;
   bool saving = false;
   Object? error;
@@ -91,7 +95,11 @@ class _ConsentController extends ChangeNotifier {
     notifyListeners();
     try {
       var stored = await service.getConsent(userId);
-      if (stored.policyVersion != studentConsentPolicyVersion) {
+      final registeredWithPolicy =
+          stored.policyVersion == legalPolicyVersion ||
+          stored.policyVersion == _registrationWithPreferences;
+      if (stored.policyVersion != studentConsentPolicyVersion &&
+          !registeredWithPolicy) {
         final local = await preferences.getString(_key);
         if (_disposed || revision != _loadRevision) return;
         if (local?.length == 2) {
@@ -104,7 +112,10 @@ class _ConsentController extends ChangeNotifier {
         }
       }
       if (_disposed || revision != _loadRevision) return;
-      reviewed = stored.policyVersion == studentConsentPolicyVersion;
+      _registeredWithPolicy = registeredWithPolicy;
+      reviewed =
+          stored.policyVersion == studentConsentPolicyVersion ||
+          stored.policyVersion == _registrationWithPreferences;
       data = stored.dataProcessingAccepted;
       ads = stored.personalizedAdsAccepted;
       trackingStatus = stored.trackingStatus;
@@ -139,7 +150,9 @@ class _ConsentController extends ChangeNotifier {
         dataProcessingAccepted: data,
         personalizedAdsAccepted: ads,
         trackingStatus: status,
-        policyVersion: studentConsentPolicyVersion,
+        policyVersion: _registeredWithPolicy
+            ? _registrationWithPreferences
+            : studentConsentPolicyVersion,
       );
       await preferences.setString(_key, '${data ? 1 : 0}${ads ? 1 : 0}');
       trackingStatus = status ?? trackingStatus;

@@ -238,6 +238,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('No pudimos verificar el enlace'), findsOneWidget);
       final router = GoRouter.of(tester.element(find.byType(ErrorState)));
+      await tester.tap(find.byTooltip('Volver'));
+      await tester.pumpAndSettle();
+      expect(find.byType(WelcomePage), findsOneWidget);
       router.go('${AppRoutes.oauthCallbackUri}?code=mock-google');
       await tester.pumpAndSettle();
       expect(find.byType(StudentShell), findsOneWidget);
@@ -256,21 +259,18 @@ void main() {
         ItsGymtasticApp(authRepository: auth, preferences: preferences),
       );
       await tester.pumpAndSettle();
-      final terms = find.text('Términos');
+      final terms = find.text('Términos y condiciones');
       await tester.ensureVisible(terms);
       await tester.tap(terms);
       await tester.pumpAndSettle();
-      expect(
-        find.textContaining('El pago se acuerda directamente'),
-        findsOneWidget,
-      );
+      expect(find.text('Coaches, servicios y pagos'), findsOneWidget);
       await tester.tap(find.byType(BackButton));
       await tester.pumpAndSettle();
-      final privacy = find.text('Privacidad');
+      final privacy = find.text('Política de privacidad');
       await tester.ensureVisible(privacy);
       await tester.tap(privacy);
       await tester.pumpAndSettle();
-      expect(find.textContaining('ciudad aproximada'), findsOneWidget);
+      expect(find.text('Datos que recogemos'), findsOneWidget);
     },
   );
 }

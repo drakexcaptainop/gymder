@@ -110,7 +110,7 @@ class _CoachDashboardTabState extends State<CoachDashboardTab> {
               onPressed: () => Navigator.of(context).maybePop(),
               icon: const Icon(LucideIcons.chevronLeft, size: 24),
             ),
-            title: const Text('Interesados'),
+            title: const Text('Favoritos recibidos'),
           ),
           body: CoachInterestedTab(
             coachId: _controller.coachId,
@@ -463,7 +463,7 @@ class _CoachDashboardTabState extends State<CoachDashboardTab> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'Interés por día',
+                              'Favoritos por día',
                               style: AppTypography.body.copyWith(
                                 fontWeight: FontWeight.w600,
                               ),
@@ -479,7 +479,7 @@ class _CoachDashboardTabState extends State<CoachDashboardTab> {
                     ],
                     const SizedBox(height: AppSpacing.xl),
                     SectionHeader(
-                      title: 'Interés reciente',
+                      title: 'Favoritos recientes',
                       actionLabel: 'Ver todos',
                       onAction: _openAllInterested,
                     ),
@@ -487,7 +487,7 @@ class _CoachDashboardTabState extends State<CoachDashboardTab> {
                     if (controller.recentInterested.isEmpty)
                       const AppCard(
                         child: Text(
-                          'Todavía no tienes nuevos interesados pendientes.',
+                          'Todavía no tienes nuevos favoritos pendientes.',
                           style: AppTypography.secondary,
                         ),
                       )
@@ -599,7 +599,10 @@ class _MetricsGrid extends StatelessWidget {
   Widget build(BuildContext context) {
     final cards = [
       _MetricCard(label: 'Visitas al perfil', metric: metrics.profileViews),
-      _MetricCard(label: '"Me interesa"', metric: metrics.interestsReceived),
+      _MetricCard(
+        label: 'Favoritos recibidos',
+        metric: metrics.interestsReceived,
+      ),
       _MetricCard(label: 'Matches', metric: metrics.matches),
       _MetricCard(label: 'Consultas de planes', metric: metrics.planInquiries),
     ];
@@ -687,7 +690,9 @@ class _MetricCard extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.only(top: 2),
                 child: Icon(
-                  isNegative ? LucideIcons.trendingDown : LucideIcons.trendingUp,
+                  isNegative
+                      ? LucideIcons.trendingDown
+                      : LucideIcons.trendingUp,
                   size: 13,
                   color: isNegative ? AppColors.errorText : AppColors.navy,
                 ),
@@ -754,10 +759,6 @@ class _RecentInterestRow extends StatelessWidget {
                 ],
               ),
             ),
-            if (student.isSuperInterest) ...[
-              const SizedBox(width: AppSpacing.sm),
-              const AppBadge(label: 'Super', background: AppColors.cyan),
-            ],
           ],
         ),
       ),

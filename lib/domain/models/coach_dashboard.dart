@@ -76,7 +76,6 @@ class InterestedStudent {
   final String currencyCode;
   final double? distanceKm;
   final int compatibilityScore;
-  final bool isSuperInterest;
   final String? inquiredPlanId;
   final String? inquiredPlanTitle;
   final ContactRequestStatus status;
@@ -96,7 +95,6 @@ class InterestedStudent {
     required this.currencyCode,
     this.distanceKm,
     required this.compatibilityScore,
-    required this.isSuperInterest,
     this.inquiredPlanId,
     this.inquiredPlanTitle,
     required this.status,

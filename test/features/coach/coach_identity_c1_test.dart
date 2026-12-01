@@ -146,7 +146,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Sin interesados por ahora'), findsOneWidget);
+      expect(find.text('Aún no recibiste favoritos'), findsOneWidget);
 
       // 4) Mensajes de Sofía está vacío (no muestra el chat de Carlos con Jorge)
       await tester.pumpWidget(

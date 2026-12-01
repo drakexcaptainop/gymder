@@ -103,7 +103,6 @@ void main() {
         budgetMax: 200,
         currencyCode: 'BOB',
         compatibilityScore: 90,
-        isSuperInterest: false,
         status: ContactRequestStatus.pending,
         createdAt: DateTime.utc(2026, 11, 28),
       );

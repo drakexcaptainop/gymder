@@ -509,10 +509,12 @@ class CoachOnboardingController extends ChangeNotifier {
   }
 
   Future<bool> _runTrackedUpload(Future<bool> Function() task) {
+    if (_isUploadingMedia || _isSaving) return Future.value(false);
     final future = task();
-    _activeUpload = future.then((_) {}, onError: (_) {});
+    final tracked = future.then<void>((_) {}, onError: (Object _) {});
+    _activeUpload = tracked;
     return future.whenComplete(() {
-      if (identical(_activeUpload, future)) {
+      if (identical(_activeUpload, tracked)) {
         _activeUpload = null;
       }
     });
@@ -698,9 +700,8 @@ class CoachOnboardingController extends ChangeNotifier {
   /// activa, guarda la ficha oculta y conserva el borrador completo para poder
   /// reanudarlo desde el Panel.
   Future<bool> finish({required bool publishNow}) async {
-    if (_activeUpload != null) {
-      await _activeUpload;
-    }
+    await _activeUpload;
+    if (_isSaving) return false;
     if (publishNow) {
       final err = validateCurrentStep();
       if (err != null) {

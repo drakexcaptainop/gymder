@@ -99,7 +99,7 @@ void main() {
       await tester.pumpAndSettle();
 
       await tester.scrollUntilVisible(
-        find.text('Interés reciente'),
+        find.text('Favoritos recientes'),
         300,
         scrollable: find.byType(Scrollable).first,
       );

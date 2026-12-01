@@ -201,7 +201,7 @@ void main() {
           studentId: studentId,
           coachId: coach.id,
           sessionId: 'favorites',
-          type: SwipeType.like,
+          type: SwipeType.favorite,
         );
       }
       final requests = await deps.getMyContactRequests(studentId);

@@ -15,11 +15,11 @@ import '../features/student/profile/student_profile_form.dart';
 import '../features/student/profile/student_profile_page.dart';
 import '../features/student/student_actions.dart';
 import '../features/student/student_match_page.dart';
+import '../features/legal/legal_page.dart';
 import '../ui/ui.dart';
 import 'app_routes.dart';
 import 'auth/auth_pages.dart';
 import 'auth/auth_callback_page.dart';
-import 'auth/legal_page.dart';
 import 'auth/splash_page.dart';
 import 'coach_shell.dart';
 import 'session_controller.dart';
@@ -32,8 +32,8 @@ const _login = '/iniciar-sesion';
 const _publicCoaches = '/explorar';
 const _register = '/crear-cuenta';
 const _reset = '/recuperar-contrasena';
-const _terms = '/terminos';
-const _privacy = '/privacidad';
+const _terms = '/legal/terminos';
+const _privacy = '/legal/privacidad';
 const _chat = '/chat';
 const _callback = '/auth/callback';
 const _newPassword = '/auth/nueva-contrasena';
@@ -57,8 +57,8 @@ GoRouter buildAppRouter(SessionController session) => GoRouter(
     _page(_login, AppRoutes.login, const LoginPage()),
     _page(_register, AppRoutes.register, const RegisterPage()),
     _page(_reset, AppRoutes.passwordReset, const PasswordResetPage()),
-    _page(_terms, AppRoutes.terms, const LegalPage(LegalDocument.terms)),
-    _page(_privacy, AppRoutes.privacy, const LegalPage(LegalDocument.privacy)),
+    _page(_terms, AppRoutes.terms, const TermsPage()),
+    _page(_privacy, AppRoutes.privacy, const PrivacyPolicyPage()),
     _dynamicPage(
       _callback,
       AppRoutes.oauthCallback,
@@ -244,6 +244,7 @@ GoRouter buildAppRouter(SessionController session) => GoRouter(
 
 String? _redirect(SessionController session, Uri uri) {
   final path = uri.path;
+  if (path == _terms || path == _privacy) return null;
   if (uri.scheme == 'itsgymtastic' &&
       uri.host == 'auth' &&
       path == '/callback') {
@@ -280,8 +281,7 @@ String? _redirect(SessionController session, Uri uri) {
 }
 
 bool _allowed(SessionController session, String path) {
-  if (session.status != SessionStatus.cargando &&
-      (path == _terms || path == _privacy)) {
+  if (path == _terms || path == _privacy) {
     return true;
   }
   return switch (session.status) {

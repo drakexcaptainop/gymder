@@ -139,14 +139,7 @@ class _StudentSheetContentState extends State<_StudentSheetContent> {
             spacing: AppSpacing.sm,
             runSpacing: AppSpacing.xs,
             alignment: WrapAlignment.center,
-            children: [
-              CompatPill(percentage: s.compatibilityScore),
-              if (s.isSuperInterest)
-                const AppBadge(
-                  label: 'Super interés',
-                  background: AppColors.cyan,
-                ),
-            ],
+            children: [CompatPill(percentage: s.compatibilityScore)],
           ),
           const SizedBox(height: AppSpacing.lg),
           AppCard(

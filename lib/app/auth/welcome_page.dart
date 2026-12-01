@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/theme/app_theme.dart';
+import '../../features/legal/legal_page.dart';
 import '../../ui/ui.dart';
 import '../app_routes.dart';
 import 'auth_design.dart';
@@ -61,7 +62,7 @@ class WelcomePage extends StatelessWidget {
                         ),
                         const SizedBox(height: AppSpacing.sm),
                         Text(
-                          'Desliza, compara planes y escribe solo a quien te interesa.',
+                          'Desliza, agrega coaches a Favoritos y compara sus planes.',
                           style: AppTypography.body.copyWith(
                             fontSize: 16,
                             color: AppColors.blueGray,
@@ -88,38 +89,12 @@ class WelcomePage extends StatelessWidget {
                           child: const Text('Explorar coaches sin cuenta'),
                         ),
                         const SizedBox(height: AppSpacing.sm),
-                        Center(
-                          child: Wrap(
-                            alignment: WrapAlignment.center,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            children: [
-                              Text(
-                                'Al continuar aceptas los',
-                                style: AppTypography.secondary.copyWith(
-                                  fontSize: 12,
-                                ),
-                              ),
-                              AuthLink(
-                                label: 'Términos',
-                                onPressed: () =>
-                                    context.pushNamed(AppRoutes.terms),
-                                small: true,
-                              ),
-                              Text(
-                                'y la',
-                                style: AppTypography.secondary.copyWith(
-                                  fontSize: 12,
-                                ),
-                              ),
-                              AuthLink(
-                                label: 'Privacidad',
-                                onPressed: () =>
-                                    context.pushNamed(AppRoutes.privacy),
-                                small: true,
-                              ),
-                            ],
-                          ),
+                        const Text(
+                          'Al crear una cuenta aceptas los Términos y la Política de privacidad.',
+                          style: AppTypography.secondary,
+                          textAlign: TextAlign.center,
                         ),
+                        const LegalLinks(),
                       ],
                     ),
                   ],

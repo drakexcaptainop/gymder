@@ -16,16 +16,16 @@ void main() {
 
   test('decide a partir del 35 % del ancho y según la dirección dominante', () {
     expect(swipeDecision(const Offset(139, 0), 400), isNull);
-    expect(swipeDecision(const Offset(140, 20), 400), SwipeType.like);
+    expect(swipeDecision(const Offset(140, 20), 400), SwipeType.favorite);
     expect(swipeDecision(const Offset(-140, -80), 400), SwipeType.pass);
-    expect(swipeDecision(const Offset(30, -140), 400), SwipeType.superInterest);
+    expect(swipeDecision(const Offset(30, -140), 400), isNull);
     expect(swipeDecision(const Offset(0, 175), 400), isNull);
     expect(swipeDecision(const Offset(500, 0), 0), isNull);
     expect(dismissAdGesture(const Offset(0, 175), 400), isTrue);
   });
 
   test(
-    'aplica los límites diarios y de sesión y devuelve el coach deshecho',
+    'aplica el límite de deshacer por sesión y devuelve el coach deshecho',
     () async {
       final controller = DiscoveryController(
         dependencies: dependencies,
@@ -37,16 +37,13 @@ void main() {
       final first = coachId(controller.current);
       expect(controller.limits.canUndo, isFalse);
       expect(controller.undoUnavailable, contains('Todavía'));
-      final swipe = await controller.swipe(SwipeType.superInterest);
+      final swipe = await controller.swipe(SwipeType.favorite);
       expect(swipe?.swipe.coachId, first);
       expect(coachId(controller.current), isNot(first));
       expect(controller.limits.canUndo, isTrue);
-      expect(controller.canSwipe(SwipeType.superInterest), isFalse);
-      expect(controller.superUnavailable, contains('hoy'));
-      expect(await controller.swipe(SwipeType.superInterest), isNull);
       expect(await controller.undo(), isTrue);
       expect(coachId(controller.current), first);
-      expect(controller.canSwipe(SwipeType.superInterest), isTrue);
+      expect(controller.canSwipe, isTrue);
       expect(controller.undoUnavailable, contains('esta sesión'));
       expect(await controller.undo(), isFalse);
     },
@@ -72,7 +69,7 @@ void main() {
         if (controller.currentAd case final ad?) {
           slots.add(position);
           expect(ad.feedPosition, slots.length * 7);
-          expect(controller.canSwipe(SwipeType.pass), isFalse);
+          expect(controller.canSwipe, isFalse);
           expect(await controller.undo(), isFalse);
           controller.clickAd();
           controller.dismissAd(gesture: true);
