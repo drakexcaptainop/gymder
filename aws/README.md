@@ -30,7 +30,7 @@ Valores que necesita la app: `AWS_API_URL`, `AWS_REGION`, `AWS_USER_POOL_ID`, `A
 - `db/tests/run.sh` contra Postgres local en Docker: todas las reglas en OK (planes, popular, bloqueos, cascada de cuenta, favoritos y swipes, registro de coach, eventos anónimos).
 
 ## No verificado
-- Las plantillas CloudFormation no se validaron contra AWS: las credenciales locales (`opensoul-diagnostico`) no tienen `cloudformation:ValidateTemplate`. Nada se desplegó.
+- Las plantillas CloudFormation no se validaron contra AWS: no se contó con credenciales de AWS válidas para Gymder. Nada se desplegó.
 - WebSocket de tiempo real: pendiente; el cliente usa polling.
 - Google y Apple como IdP (requieren credenciales reales), dominio propio y SES para el correo.
 - Estimación de costo en reposo: S3, CloudFront y Cognito casi sin costo; Aurora con pausa automática no cobra cómputo mientras está pausada, solo almacenamiento.
