@@ -102,14 +102,22 @@ class CoachProfileController extends ChangeNotifier {
        _authRepository = authRepository,
        _preferences = preferences {
     if (onProfileChanged != null) {
-      _profileChangeSub = onProfileChanged.listen((changedCoachId) {
-        if (!_disposed &&
-            !_isSaving &&
-            _coachId.isNotEmpty &&
-            changedCoachId == _coachId) {
-          unawaited(_refreshProfileSilently());
-        }
-      });
+      _profileChangeSub = onProfileChanged.listen(
+        (changedCoachId) {
+          if (!_disposed &&
+              !_isSaving &&
+              _coachId.isNotEmpty &&
+              changedCoachId == _coachId) {
+            unawaited(_refreshProfileSilently());
+          }
+        },
+        onError: (Object error, StackTrace stack) {
+          if (_disposed) return;
+          _errorMessage =
+              'No pudimos actualizar el perfil. Intenta nuevamente.';
+          _safeNotify();
+        },
+      );
     }
   }
 
@@ -171,10 +179,7 @@ class CoachProfileController extends ChangeNotifier {
         _getCoachDetail(resolvedCoachId),
         _getAllCoachPlans(resolvedCoachId),
         _getCoachReviews(resolvedCoachId),
-        _preferences.getBool(
-          PrefKeys.notificationsEnabled,
-          defaultValue: true,
-        ),
+        _preferences.getBool(PrefKeys.notificationsEnabled, defaultValue: true),
       ]);
       _profile = results[0] as CoachProfile?;
       _coachDetail = results[1] as Coach?;
@@ -369,10 +374,7 @@ class CoachProfileController extends ChangeNotifier {
       final base = await _latestProfileForPatch();
       if (base == null) return 'Perfil no disponible.';
       _profile = await _updateCoachProfile(
-        base.copyWith(
-          specialties: specialties,
-          certifications: certifications,
-        ),
+        base.copyWith(specialties: specialties, certifications: certifications),
       );
       await _refreshCoachDetailBestEffort();
       return null;
@@ -424,7 +426,9 @@ class CoachProfileController extends ChangeNotifier {
         next.add(saved);
         replaced = true;
       } else {
-        next.add(saved.isPopular && p.isPopular ? p.copyWith(isPopular: false) : p);
+        next.add(
+          saved.isPopular && p.isPopular ? p.copyWith(isPopular: false) : p,
+        );
       }
     }
     if (!replaced) next.add(saved);
@@ -572,9 +576,7 @@ class CoachProfileController extends ChangeNotifier {
         coachId: coachId,
         reply: reply,
       );
-      _reviews = [
-        for (final r in _reviews) r.id == updated.id ? updated : r,
-      ];
+      _reviews = [for (final r in _reviews) r.id == updated.id ? updated : r];
       try {
         _reviews = await _getCoachReviews(coachId);
       } catch (_) {}
@@ -629,18 +631,27 @@ class CoachProfileController extends ChangeNotifier {
 
   // ==================== AJUSTES Y CUENTA ====================
 
-  Future<void> setNotificationsEnabled(bool enabled) async {
+  /// Devuelve un mensaje de error, o `null` si el cambio quedó aplicado.
+  Future<String?> setNotificationsEnabled(bool enabled) async {
+    final previous = _notificationsEnabled;
     _notificationsEnabled = enabled;
     _safeNotify();
-    await _preferences.setBool(PrefKeys.notificationsEnabled, enabled);
-    if (!enabled) {
-      final token = await _pushService.getRegisteredToken(coachProfileId);
-      if (token != null) {
-        await _pushService.unregisterToken(
-          userId: coachProfileId,
-          token: token,
-        );
+    try {
+      if (!enabled) {
+        final token = await _pushService.getRegisteredToken(coachProfileId);
+        if (token != null) {
+          await _pushService.unregisterToken(
+            userId: coachProfileId,
+            token: token,
+          );
+        }
       }
+      await _preferences.setBool(PrefKeys.notificationsEnabled, enabled);
+      return null;
+    } catch (_) {
+      _notificationsEnabled = previous;
+      _safeNotify();
+      return 'No pudimos actualizar las notificaciones. Intenta de nuevo.';
     }
   }
 

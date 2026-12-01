@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -49,16 +51,28 @@ class ChatPage extends StatefulWidget {
   State<ChatPage> createState() => _ChatPageState();
 }
 
-class _ChatPageState extends State<ChatPage> {
+class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
   late ChatController _controller;
   late final TextEditingController _inputController;
   final _scrollController = ScrollController();
 
+  /// Último reintento por mensaje: las URLs firmadas caducan a los 60 s, y un
+  /// objeto borrado no debe provocar un bucle de recargas.
+  final _imageRetries = <String, DateTime>{};
+
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _inputController = TextEditingController(text: widget.initialDraft ?? '');
     _initController();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(_controller.refreshMedia());
+    }
   }
 
   void _initController() {
@@ -69,7 +83,8 @@ class _ChatPageState extends State<ChatPage> {
             ? deps.currentCoachProfileId
             : deps.currentStudentId);
     // Solo usa el coachId del seed en demos/tests cuando no se pasó identidad de sesión.
-    final effectiveCoachId = widget.coachId ??
+    final effectiveCoachId =
+        widget.coachId ??
         (widget.role == UserRole.coach && widget.profileId == null
             ? deps.currentCoachId
             : null);
@@ -92,6 +107,7 @@ class _ChatPageState extends State<ChatPage> {
       getSummaries: deps.getConversationSummaries,
       getCoachDetail: deps.getCoachDetail,
       watchMessages: deps.watchChatMessages,
+      getMessages: deps.getChatMessages,
       sendChatMessage: deps.sendChatMessage,
       sendChatImageMessage: deps.sendChatImageMessage,
       markMessagesRead: deps.markChatMessagesRead,
@@ -142,6 +158,7 @@ class _ChatPageState extends State<ChatPage> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _controller.removeListener(_onControllerUpdate);
     _controller.dispose();
     _inputController.dispose();
@@ -182,10 +199,8 @@ class _ChatPageState extends State<ChatPage> {
     final reported = await showReportSheet(
       context,
       targetName: _controller.otherDisplayName,
-      onSubmit: (reason, details) => _controller.reportConversation(
-        reason: reason,
-        details: details,
-      ),
+      onSubmit: (reason, details) =>
+          _controller.reportConversation(reason: reason, details: details),
     );
     if (reported == true && mounted) {
       AppSnack.show(context, 'Reporte enviado. Gracias por avisarnos.');
@@ -366,9 +381,7 @@ class _ChatPageState extends State<ChatPage> {
                     _SafetyNoticeBanner(
                       onDismiss: controller.dismissSafetyNotice,
                     ),
-                  Expanded(
-                    child: _buildBody(controller),
-                  ),
+                  Expanded(child: _buildBody(controller)),
                   if (controller.sendError != null)
                     _SendErrorBanner(
                       message: controller.sendError!,
@@ -454,6 +467,17 @@ class _ChatPageState extends State<ChatPage> {
         return _MessageBubble(
           message: msg,
           isMine: isMine,
+          onImageError: () {
+            final last = _imageRetries[msg.id];
+            final now = DateTime.now();
+            if (!mounted ||
+                (last != null &&
+                    now.difference(last) < const Duration(seconds: 60))) {
+              return;
+            }
+            _imageRetries[msg.id] = now;
+            unawaited(controller.refreshMedia());
+          },
           onReport: isMine ? null : () => _openReportMessage(msg),
         );
       },
@@ -749,11 +773,13 @@ class _MessageBubble extends StatelessWidget {
     required this.message,
     required this.isMine,
     this.onReport,
+    this.onImageError,
   });
 
   final ChatMessage message;
   final bool isMine;
   final VoidCallback? onReport;
+  final VoidCallback? onImageError;
 
   String _formatTime(DateTime dateTime) {
     final local = dateTime.toLocal();
@@ -789,6 +815,7 @@ class _MessageBubble extends StatelessWidget {
                 _ChatImagePreview(
                   url: message.imageUrl!,
                   isMine: isMine,
+                  onError: onImageError,
                 ),
                 if (message.text.isNotEmpty)
                   const SizedBox(height: AppSpacing.sm),
@@ -843,19 +870,21 @@ class _MessageBubble extends StatelessWidget {
     if (onReport == null) return bubble;
     return Semantics(
       onLongPressHint: 'Reportar mensaje',
-      child: GestureDetector(
-        onLongPress: onReport,
-        child: bubble,
-      ),
+      child: GestureDetector(onLongPress: onReport, child: bubble),
     );
   }
 }
 
 class _ChatImagePreview extends StatelessWidget {
-  const _ChatImagePreview({required this.url, required this.isMine});
+  const _ChatImagePreview({
+    required this.url,
+    required this.isMine,
+    this.onError,
+  });
 
   final String url;
   final bool isMine;
+  final VoidCallback? onError;
 
   @override
   Widget build(BuildContext context) {
@@ -865,6 +894,7 @@ class _ChatImagePreview extends StatelessWidget {
       child: CoachPhotoBox(
         url: url,
         fallbackLabel: 'Imagen adjunta',
+        onNetworkError: onError,
         borderRadius: AppRadii.control,
         placeholderColor: isMine
             ? AppColors.white.withValues(alpha: 0.14)

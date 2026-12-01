@@ -2,6 +2,7 @@
 abstract final class AppRoutes {
   static const splash = 'splash';
   static const welcome = 'welcome';
+  static const publicCoaches = 'publicCoaches';
   static const login = 'login';
   static const register = 'register';
   static const passwordReset = 'passwordReset';
