@@ -153,7 +153,7 @@ class _MatchView extends StatelessWidget {
                     ),
                     const SizedBox(height: 16),
                     Text(
-                      '${data.coach.name} también quiere entrenar contigo. Ya pueden escribirse.',
+                      '${data.coach.name} aceptó tu solicitud de contacto. Ya pueden escribirse.',
                       textAlign: TextAlign.center,
                       style: AppTypography.body.copyWith(
                         color: AppColors.white,

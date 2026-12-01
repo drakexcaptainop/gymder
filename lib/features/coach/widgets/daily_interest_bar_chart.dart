@@ -47,7 +47,10 @@ class DailyInterestBarChart extends StatelessWidget {
       return const SizedBox(
         height: 120,
         child: Center(
-          child: Text('Sin datos en este periodo', style: AppTypography.secondary),
+          child: Text(
+            'Sin datos en este periodo',
+            style: AppTypography.secondary,
+          ),
         ),
       );
     }
@@ -65,7 +68,7 @@ class DailyInterestBarChart extends StatelessWidget {
 
     return Semantics(
       label:
-          'Gráfica de interés recibido en los últimos ${range.days} días. Total $total.',
+          'Gráfica de favoritos recibidos en los últimos ${range.days} días. Total $total.',
       child: ExcludeSemantics(
         child: SizedBox(
           height: 148,

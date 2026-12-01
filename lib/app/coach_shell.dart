@@ -11,7 +11,7 @@ class CoachShell extends StatelessWidget {
 
   static const destinations = [
     AppNavDestination(label: 'Panel', icon: LucideIcons.house),
-    AppNavDestination(label: 'Interesados', icon: LucideIcons.users),
+    AppNavDestination(label: 'Favoritos recibidos', icon: LucideIcons.users),
     AppNavDestination(label: 'Mensajes', icon: LucideIcons.messageCircle),
     AppNavDestination(label: 'Mi perfil', icon: LucideIcons.user),
   ];

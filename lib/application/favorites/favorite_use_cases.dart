@@ -3,7 +3,7 @@ import '../../domain/models/contact_request.dart';
 import '../../domain/repositories/contact_request_repository.dart';
 import '../../domain/repositories/favorite_repository.dart';
 
-/// Caso de uso: Dar Like / Guardar en Favoritos
+/// Alterna el estado guardado en el repositorio de Favoritos.
 class ToggleFavorite {
   final FavoriteRepository _repository;
 

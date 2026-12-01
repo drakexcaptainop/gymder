@@ -49,7 +49,6 @@ class _StubContactRepo implements ContactRequestRepository {
     required String studentId,
     required String coachId,
     String? message,
-    bool isSuperInterest = false,
     String? inquiredPlanId,
     String? inquiredPlanTitle,
     String? studentGoal,
@@ -209,11 +208,11 @@ void main() {
       expect(find.text('Visitas al perfil'), findsOneWidget);
 
       await tester.scrollUntilVisible(
-        find.text('Interés por día'),
+        find.text('Favoritos por día'),
         200,
         scrollable: find.byType(Scrollable).first,
       );
-      expect(find.text('Interés por día'), findsOneWidget);
+      expect(find.text('Favoritos por día'), findsOneWidget);
       expect(find.byType(DailyInterestBarChart), findsOneWidget);
 
       await tester.scrollUntilVisible(
@@ -224,11 +223,11 @@ void main() {
       await tester.tap(find.text('30 días'));
       await tester.pumpAndSettle();
       await tester.scrollUntilVisible(
-        find.text('Interés por día'),
+        find.text('Favoritos por día'),
         200,
         scrollable: find.byType(Scrollable).first,
       );
-      expect(find.text('Interés por día'), findsOneWidget);
+      expect(find.text('Favoritos por día'), findsOneWidget);
     });
   });
 
@@ -241,7 +240,7 @@ void main() {
       await tester.pumpWidget(_wrapApp(deps, auth, const CoachInterestedTab()));
       await tester.pumpAndSettle();
 
-      expect(find.text('Sin interesados por ahora'), findsOneWidget);
+      expect(find.text('Aún no recibiste favoritos'), findsOneWidget);
       expect(find.text('Sube al menos 5 fotos entrenando'), findsOneWidget);
     });
 
@@ -258,14 +257,14 @@ void main() {
       expect(find.text('Reintentar'), findsOneWidget);
     });
 
-    testWidgets('muestra tarjetas con Super interés arriba y hoja inferior de perfil', (tester) async {
+    testWidgets('muestra favoritos recibidos y hoja inferior de perfil', (tester) async {
       await signInCoach();
       final deps = AppDependencies.forTesting();
       await tester.pumpWidget(_wrapApp(deps, auth, const CoachInterestedTab()));
       await tester.pumpAndSettle();
 
-      expect(find.text('Super interés'), findsWidgets);
-      expect(find.textContaining('Martín Gutiérrez'), findsOneWidget);
+      expect(find.text('Favoritos recibidos'), findsOneWidget);
+      expect(find.text('Ver perfil'), findsWidgets);
 
       await tester.tap(find.text('Ver perfil').first);
       await tester.pumpAndSettle();

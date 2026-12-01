@@ -113,7 +113,7 @@ class StudentPlanController extends StudentResource<StudentPlanData> {
             (await dependencies.recordSwipe(
               studentId: studentId,
               coachId: data.coach.id,
-              type: SwipeType.like,
+              type: SwipeType.favorite,
               sessionId: activity.sessionId,
               message: message,
               inquiredPlanId: data.plan.id,

@@ -1,6 +1,5 @@
 // Recorre los puertos contra el servidor local desechable de
 // supabase/tests/e2e_local.sh. Cada paso anota su fallo y continúa.
-import 'dart:async';
 import 'dart:io';
 import 'dart:math';
 
@@ -508,12 +507,11 @@ void main() {
 
     final contacts = student.deps.contactRequestRepository;
     final request = await step(
-      'crear solicitud con super interés',
+      'crear solicitud de contacto',
       () => contacts.createRequest(
         studentId: student.id,
         coachId: coachId,
         message: 'Quiero entrenar',
-        isSuperInterest: true,
         inquiredPlanId: created.firstOrNull?.id,
         inquiredPlanTitle: 'Plan editado',
         studentGoal: 'Fuerza',
@@ -707,7 +705,7 @@ void main() {
       () => other.deps.recordSwipe(
         studentId: other.id,
         coachId: coachId,
-        type: SwipeType.like,
+        type: SwipeType.favorite,
         sessionId: 'e2e',
       ),
     );

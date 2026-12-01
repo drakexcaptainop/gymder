@@ -1,7 +1,7 @@
 enum ContactRequestStatus { pending, accepted, declined, cancelled }
 
 /// Solicitud de contacto (tabla contact_requests): el "match" de Its Gymtastic.
-/// El estudiante la envía (vía swipe "Me interesa"/"Super interés" o consulta);
+/// El estudiante la envía (vía swipe "Favorito" o consulta);
 /// si el coach la acepta se abre la conversación.
 class ContactRequest {
   final String id;
@@ -12,7 +12,6 @@ class ContactRequest {
   final String? coachName;
   final String? coachAvatarPath;
   final String? message;
-  final bool isSuperInterest;
   final String? inquiredPlanId;
   final String? inquiredPlanTitle;
   final String? studentGoal;
@@ -30,7 +29,6 @@ class ContactRequest {
     this.coachName,
     this.coachAvatarPath,
     this.message,
-    this.isSuperInterest = false,
     this.inquiredPlanId,
     this.inquiredPlanTitle,
     this.studentGoal,
@@ -44,7 +42,6 @@ class ContactRequest {
     ContactRequestStatus? status,
     String? conversationId,
     DateTime? resolvedAt,
-    bool? isSuperInterest,
     String? inquiredPlanId,
     String? inquiredPlanTitle,
     String? studentGoal,
@@ -58,7 +55,6 @@ class ContactRequest {
       coachName: coachName,
       coachAvatarPath: coachAvatarPath,
       message: message,
-      isSuperInterest: isSuperInterest ?? this.isSuperInterest,
       inquiredPlanId: inquiredPlanId ?? this.inquiredPlanId,
       inquiredPlanTitle: inquiredPlanTitle ?? this.inquiredPlanTitle,
       studentGoal: studentGoal ?? this.studentGoal,

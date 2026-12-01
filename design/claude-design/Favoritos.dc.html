@@ -30,7 +30,6 @@ button:focus-visible,a:focus-visible{outline:2px solid #22D3EE;outline-offset:2p
 <span style="position:absolute;top:28%;width:100%;text-align:center;font-size:56px;font-weight:700;color:rgba(255,255,255,0.09)">{{c.i}}</span>
 <span style="position:absolute;left:0;right:0;bottom:0;padding:36px 12px 12px;background:linear-gradient(to top,rgba(11,31,58,0.95),rgba(11,31,58,0));display:flex;flex-direction:column;gap:2px"><b style="color:#FFFFFF;font-size:15px">{{c.n}}</b><span style="color:rgba(255,255,255,0.85);font-size:12px">{{c.s}} · desde ${{c.p}}</span></span>
 </a>
-<sc-if value="{{c.sup}}" hint-placeholder-val="{{ false }}"><span style="position:absolute;top:10px;left:10px;padding:4px 10px;border-radius:999px;background:#22D3EE;font-size:12px;font-weight:600">Super</span></sc-if>
 <sc-if value="{{c.chat}}" hint-placeholder-val="{{ false }}"><a href="Chat.dc.html" aria-label="Contactar" style="position:absolute;top:8px;right:8px;width:36px;height:36px;border-radius:50%;background:#B6F23A;display:flex;align-items:center;justify-content:center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0B1F3A" stroke-width="1.75" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"></path></svg></a></sc-if>
 <sc-if value="{{c.rm}}" hint-placeholder-val="{{ true }}"><button onClick="{{c.remove}}" aria-label="Quitar de favoritos" style="position:absolute;top:8px;right:8px;width:36px;height:36px;border-radius:50%;border:0;background:rgba(255,255,255,0.92);display:flex;align-items:center;justify-content:center;cursor:pointer"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#0B1F3A" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></sc-if>
 </div>
@@ -55,7 +54,7 @@ button:focus-visible,a:focus-visible{outline:2px solid #22D3EE;outline-offset:2p
 <script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
 const DATA = {
   interes: [
-    { i: 'VR', n: 'Valeria Ríos', s: 'Fuerza', p: 45, sup: true },
+    { i: 'VR', n: 'Valeria Ríos', s: 'Fuerza', p: 45 },
     { i: 'MS', n: 'Mateo Salas', s: 'Hipertrofia', p: 40 },
     { i: 'LA', n: 'Lucía Andrade', s: 'Movilidad', p: 30 },
     { i: 'SM', n: 'Sofía Méndez', s: 'Running', p: 25 }
@@ -68,10 +67,10 @@ class Component extends DCLogic {
   renderVals() {
     const s = this.state;
     const list = DATA[s.tab].filter(c => !s.removed.includes(s.tab + c.n));
-    const labels = { interes: 'Me interesa', match: 'Match', pasados: 'Pasados' };
+    const labels = { interes: 'Guardados', match: 'Match', pasados: 'Pasados' };
     return {
       tabs: Object.keys(labels).map(k => ({ l: labels[k], st: s.tab === k ? 'background:#FFFFFF;color:#0B1F3A;box-shadow:0 1px 3px rgba(11,31,58,0.12)' : 'background:transparent;color:#5B6B82', pick: () => this.setState({ tab: k }) })),
-      items: list.map(c => Object.assign({ sup: false, chat: false }, c, { rm: !c.chat, remove: () => this.setState({ removed: s.removed.concat([s.tab + c.n]) }) })),
+      items: list.map(c => Object.assign({ chat: false }, c, { rm: !c.chat, remove: () => this.setState({ removed: s.removed.concat([s.tab + c.n]) }) })),
       has: list.length > 0, empty: list.length === 0,
       count: list.length === 1 ? '1 coach' : list.length + ' coaches'
     };

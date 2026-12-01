@@ -7,7 +7,7 @@ Diseño y prototipo de la versión "Tinder de coaches". La especificación compl
 - `prototipo/index.html` — prototipo navegable completo en un solo archivo (HTML + CSS + JS, sin dependencias). Ábrelo en el navegador.
   - Flujos: bienvenida, login, registro (3 pasos), onboarding de estudiante (4) y de coach (5).
   - Estudiante: Descubrir con swipe y un anuncio cada 7 coaches, Filtros, perfil del coach, detalle del plan, Favoritos, Mensajes, match y Perfil.
-  - Coach: Panel, Interesados, Mensajes con respuestas rápidas y editor de perfil y planes.
+  - Coach: Panel, Favoritos recibidos, Mensajes con respuestas rápidas y editor de perfil y planes.
   - Datos mock en la capa `DB` / `API`, separada de las vistas, para conectar un backend después.
   - Demo: un correo que empiece con `coach` entra como coach; la contraseña `error` muestra el estado de error.
 - `claude-design/` — artboards del lienzo de Claude Design (`*.dc.html`) y su índice `canvas.json`.

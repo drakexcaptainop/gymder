@@ -26,7 +26,7 @@ void main() {
     repo = SupabaseContactRequestRepository(server.client);
   });
   tearDown(() => server.client.dispose());
-  test('inserta super interés y enriquece nombres', () async {
+  test('inserta una solicitud y lee datos históricos', () async {
     server.respond = (r) async {
       if (r.url.path.endsWith('/profiles')) {
         return jsonResponse({'full_name': 'Ana', 'avatar_path': 'a'}, r);
@@ -42,16 +42,12 @@ void main() {
       }
       if (r.url.path.endsWith('/conversations')) return jsonResponse(null, r);
       final body = jsonDecode(r.body) as Map;
-      expect(body['is_super_interest'], true);
+      expect(body.containsKey('is_super_interest'), isFalse);
       expect(body['student_id'], actor);
       expect(body['coach_id'], 'c');
       return jsonResponse(row, r, 201);
     };
-    final result = await repo.createRequest(
-      studentId: actor,
-      coachId: 'c',
-      isSuperInterest: true,
-    );
+    final result = await repo.createRequest(studentId: actor, coachId: 'c');
     expect(result.studentName, 'Ana');
     expect(result.coachName, 'Coach');
   });
@@ -70,13 +66,10 @@ void main() {
       ),
       throwsArgumentError,
     );
-    server.respond = (r) async => jsonResponse(
-      {'code': 'P0001', 'message': 'super_interest_limit'},
-      r,
-      400,
-    );
+    server.respond = (r) async =>
+        jsonResponse({'code': 'P0001', 'message': 'coach_unavailable'}, r, 400);
     await expectLater(
-      repo.createRequest(studentId: actor, coachId: 'c', isSuperInterest: true),
+      repo.createRequest(studentId: actor, coachId: 'c'),
       throwsStateError,
     );
     await expectLater(repo.getStudentRequests('other'), throwsStateError);
