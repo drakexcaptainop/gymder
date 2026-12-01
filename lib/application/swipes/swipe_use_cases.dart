@@ -186,7 +186,7 @@ class GetDiscoveryFeed {
   }
 }
 
-/// Registra un swipe (`like | pass | superInterest`) y emite evento analítico.
+/// Registra un swipe (`favorite | pass`) y emite evento analítico.
 class RecordSwipe {
   final SwipeRepository _repository;
   final AnalyticsService? _analytics;
@@ -212,11 +212,14 @@ class RecordSwipe {
       inquiredPlanId: inquiredPlanId,
       inquiredPlanTitle: inquiredPlanTitle,
     );
-    await _analytics?.track(
-      name: AnalyticsEventName.swipe,
-      userId: studentId,
-      properties: {'coachId': coachId, 'type': type.name},
-    );
+    // La decisión ya se guardó. La telemetría no debe provocar otro swipe.
+    _analytics
+        ?.track(
+          name: AnalyticsEventName.swipe,
+          userId: studentId,
+          properties: {'coachId': coachId, 'type': type.name},
+        )
+        .ignore();
     return result;
   }
 }
@@ -266,7 +269,7 @@ class ResetPassedCoaches {
       );
 }
 
-/// Consulta los límites vigentes de super interés diario y deshacer por sesión.
+/// Consulta el límite vigente de deshacer por sesión.
 class GetSwipeLimits {
   final SwipeRepository _repository;
 

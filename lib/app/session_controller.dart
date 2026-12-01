@@ -39,6 +39,17 @@ class SessionController extends ChangeNotifier {
   int _revision = 0;
   bool _disposed = false;
   bool _processingCallback = false;
+  bool _registrationPending = false;
+
+  // La confirmación puede emitir una sesión antes de guardar la aceptación.
+  void beginRegistration() => _registrationPending = true;
+
+  void endRegistration() => _registrationPending = false;
+
+  void completeRegistration(AppUser user) {
+    endRegistration();
+    _accept(user);
+  }
 
   SessionStatus get status => _status;
   AppUser? get user => _user;
@@ -73,7 +84,7 @@ class SessionController extends ChangeNotifier {
       }
       return result;
     } catch (_) {
-      if (!_disposed) await refreshCurrentUser();
+      if (!_disposed && _status == SessionStatus.cargando) await restore();
       rethrow;
     } finally {
       _processingCallback = false;
@@ -92,6 +103,7 @@ class SessionController extends ChangeNotifier {
   }
 
   void _accept(AppUser? user) {
+    if (_registrationPending && user != null) return;
     _user = user;
     _restoreFailure = null;
     _status = switch (user) {

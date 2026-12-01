@@ -66,7 +66,6 @@ class _ControlledContactRepo implements ContactRequestRepository {
     required String studentId,
     required String coachId,
     String? message,
-    bool isSuperInterest = false,
     String? inquiredPlanId,
     String? inquiredPlanTitle,
     String? studentGoal,

@@ -14,14 +14,16 @@ class SupabaseSwipeRepository implements SwipeRepository {
     id: r['id'] as String,
     studentId: r['student_id'] as String,
     coachId: r['coach_id'] as String,
-    type: SwipeType.values.byName(
-      r['type'] == 'super_interest' ? 'superInterest' : r['type'] as String,
-    ),
+    // Los swipes históricos también pueden contener el valor legado.
+    type: switch (r['type']) {
+      'like' || 'super_interest' => SwipeType.favorite,
+      'pass' => SwipeType.pass,
+      final value => throw FormatException('Tipo de swipe desconocido: $value'),
+    },
     sessionId: r['session_id'] as String,
     createdAt: DateTime.parse(r['created_at'] as String),
   );
   SwipeLimits _limits(Map<String, dynamic> r) => SwipeLimits(
-    superInterestsUsedToday: r['super_interests_used_today'] as int,
     undosUsedInSession: r['undos_used_in_session'] as int,
     hasUndoableSwipe: r['has_undoable_swipe'] as bool,
   );
@@ -41,9 +43,7 @@ class SupabaseSwipeRepository implements SwipeRepository {
             'record_swipe',
             params: {
               'p_coach_id': coachId,
-              'p_type': type == SwipeType.superInterest
-                  ? 'super_interest'
-                  : type.name,
+              'p_type': type == SwipeType.favorite ? 'like' : 'pass',
               'p_session_id': sessionId,
               'p_message': message,
               'p_inquired_plan_id': inquiredPlanId,

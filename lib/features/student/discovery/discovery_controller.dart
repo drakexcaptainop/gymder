@@ -24,9 +24,9 @@ SwipeType? swipeDecision(Offset drag, double width) {
   if (width <= 0) return null;
   final threshold = width * .35;
   if (drag.dx.abs() >= drag.dy.abs() && drag.dx.abs() >= threshold) {
-    return drag.dx > 0 ? SwipeType.like : SwipeType.pass;
+    return drag.dx > 0 ? SwipeType.favorite : SwipeType.pass;
   }
-  return -drag.dy >= threshold ? SwipeType.superInterest : null;
+  return null;
 }
 
 bool dismissAdGesture(Offset drag, double width) =>
@@ -70,7 +70,6 @@ class DiscoveryController extends ChangeNotifier {
   DiscoveryFilter filter = const DiscoveryFilter();
   double? preferredRadiusKm;
   SwipeLimits limits = const SwipeLimits(
-    superInterestsUsedToday: 0,
     undosUsedInSession: 0,
     hasUndoableSwipe: false,
   );
@@ -90,8 +89,6 @@ class DiscoveryController extends ChangeNotifier {
     _ => null,
   };
 
-  String? get superUnavailable =>
-      limits.canSuperInterest ? null : 'Ya usaste tu Super interés de hoy.';
   String? get undoUnavailable => limits.undosRemainingInSession == 0
       ? 'Ya usaste Deshacer en esta sesión.'
       : !limits.hasUndoableSwipe
@@ -290,15 +287,12 @@ class DiscoveryController extends ChangeNotifier {
     }
   }
 
-  bool canSwipe(SwipeType type) =>
-      !loading &&
-      !busy &&
-      current is CoachFeedItem<RankedCoach> &&
-      (type != SwipeType.superInterest || limits.canSuperInterest);
+  bool get canSwipe =>
+      !loading && !busy && current is CoachFeedItem<RankedCoach>;
 
   Future<SwipeResult?> swipe(SwipeType type) async {
     final item = current;
-    if (!canSwipe(type) || item is! CoachFeedItem<RankedCoach>) return null;
+    if (!canSwipe || item is! CoachFeedItem<RankedCoach>) return null;
     return _perform(() async {
       final result = await dependencies.recordSwipe(
         studentId: studentId,

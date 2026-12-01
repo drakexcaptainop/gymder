@@ -1,6 +1,6 @@
 /// Tipos de aviso (notifications.notification_type).
 enum NotificationType {
-  contactRequestCreated, // para el coach: le llegó una solicitud
+  contactRequestCreated, // aviso al coach por un favorito o una consulta
   contactRequestResolved, // para el estudiante: su solicitud fue aceptada o rechazada
   reviewCreated, // para el coach: recibió una reseña
 }

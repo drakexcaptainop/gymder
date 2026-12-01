@@ -79,6 +79,7 @@ Future<MediaPickResult> defaultPickImageResult({
       source: source,
       maxWidth: 1600,
       imageQuality: 85,
+      requestFullMetadata: false,
     );
     if (file == null) return const MediaPickResult.cancelled();
     final bytes = await file.readAsBytes();

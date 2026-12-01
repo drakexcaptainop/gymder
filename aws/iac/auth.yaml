@@ -1,0 +1,239 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Cognito con verificación por código y creación idempotente de perfiles en Aurora.
+Parameters:
+  Stage:
+    Type: String
+    Default: dev
+    AllowedValues: [dev, prod]
+  ArtifactBucket:
+    Type: String
+  ArtifactKey:
+    Type: String
+  ClusterArn:
+    Type: String
+  DbSecretArn:
+    Type: String
+  DatabaseName:
+    Type: String
+    Default: gymtastic
+  CallbackUrls:
+    Type: CommaDelimitedList
+    Default: 'itsgymtastic://auth/callback,http://localhost:3000/auth/callback'
+  LogoutUrls:
+    Type: CommaDelimitedList
+    Default: 'itsgymtastic://auth/callback,http://localhost:3000/auth/callback'
+  GoogleClientId:
+    Type: String
+    Default: ''
+  GoogleSecretName:
+    Type: String
+    Default: ''
+    Description: Secret de Secrets Manager con clave JSON client_secret.
+  AppleClientId:
+    Type: String
+    Default: ''
+  AppleTeamId:
+    Type: String
+    Default: ''
+  AppleKeyId:
+    Type: String
+    Default: ''
+  AppleSecretName:
+    Type: String
+    Default: ''
+    Description: Secret de Secrets Manager con clave JSON private_key.
+Conditions:
+  IsProd: !Equals [!Ref Stage, prod]
+  HasGoogle: !And
+    - !Not [!Equals [!Ref GoogleClientId, '']]
+    - !Not [!Equals [!Ref GoogleSecretName, '']]
+  HasApple: !And
+    - !Not [!Equals [!Ref AppleClientId, '']]
+    - !Not [!Equals [!Ref AppleTeamId, '']]
+    - !Not [!Equals [!Ref AppleKeyId, '']]
+    - !Not [!Equals [!Ref AppleSecretName, '']]
+Resources:
+  ProvisionLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/${AWS::StackName}-profiles'
+      RetentionInDays: 14
+      Tags: [{Key: app, Value: its-gymtastic}, {Key: Stage, Value: !Ref Stage}]
+  ProvisionErrors:
+    Type: AWS::SQS::Queue
+    Properties:
+      MessageRetentionPeriod: 1209600
+      SqsManagedSseEnabled: true
+      Tags: [{Key: app, Value: its-gymtastic}, {Key: Stage, Value: !Ref Stage}]
+  ProvisionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: {Service: lambda.amazonaws.com}
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: ProvisionProfile
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !GetAtt ProvisionLogs.Arn
+              - Effect: Allow
+                Action: rds-data:ExecuteStatement
+                Resource: !Ref ClusterArn
+              - Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource: !Ref DbSecretArn
+              - Effect: Allow
+                Action: lambda:InvokeFunction
+                Resource: !Sub 'arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:${AWS::StackName}-profiles'
+              - Effect: Allow
+                Action: sqs:SendMessage
+                Resource: !GetAtt ProvisionErrors.Arn
+      Tags: [{Key: app, Value: its-gymtastic}, {Key: Stage, Value: !Ref Stage}]
+  Provision:
+    Type: AWS::Lambda::Function
+    Metadata:
+      com.aws.cloudformation.Context:
+        Purpose: Valida el rol de alta y encola la creación del perfil por sub.
+        Constraints: La llamada de Cognito responde antes de esperar la reanudación de Aurora.
+    Properties:
+      FunctionName: !Sub '${AWS::StackName}-profiles'
+      Runtime: python3.12
+      Architectures: [arm64]
+      Handler: handler.cognito_trigger
+      Code: {S3Bucket: !Ref ArtifactBucket, S3Key: !Ref ArtifactKey}
+      Role: !GetAtt ProvisionRole.Arn
+      Timeout: 60
+      MemorySize: 256
+      DeadLetterConfig: {TargetArn: !GetAtt ProvisionErrors.Arn}
+      Environment:
+        Variables:
+          DB_CLUSTER_ARN: !Ref ClusterArn
+          DB_SECRET_ARN: !Ref DbSecretArn
+          DB_NAME: !Ref DatabaseName
+      Tags: [{Key: app, Value: its-gymtastic}, {Key: Stage, Value: !Ref Stage}]
+  UserPool:
+    Type: AWS::Cognito::UserPool
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Metadata:
+      com.aws.cloudformation.Context:
+        Purpose: Identidad de email y federada con sub como clave de perfil.
+        ChangeSafety: Reemplazar el pool cambia subs e invalida tokens.
+    Properties:
+      UserPoolName: !Ref AWS::StackName
+      UserPoolTier: LITE
+      DeletionProtection: !If [IsProd, ACTIVE, INACTIVE]
+      UsernameAttributes: [email]
+      UsernameConfiguration: {CaseSensitive: false}
+      AutoVerifiedAttributes: [email]
+      UserAttributeUpdateSettings: {AttributesRequireVerificationBeforeUpdate: [email]}
+      AdminCreateUserConfig: {AllowAdminCreateUserOnly: false}
+      AccountRecoverySetting:
+        RecoveryMechanisms:
+          - Name: verified_email
+            Priority: 1
+      EmailConfiguration: {EmailSendingAccount: COGNITO_DEFAULT}
+      VerificationMessageTemplate:
+        DefaultEmailOption: CONFIRM_WITH_CODE
+        EmailSubject: Confirma tu correo de Its Gymtastic
+        EmailMessage: 'Tu código de verificación de Its Gymtastic es {####}.'
+      Policies:
+        PasswordPolicy:
+          MinimumLength: 8
+          RequireLowercase: false
+          RequireUppercase: false
+          RequireNumbers: false
+          RequireSymbols: false
+      Schema:
+        - Name: name
+          AttributeDataType: String
+          Mutable: true
+          StringAttributeConstraints: {MinLength: '0', MaxLength: '150'}
+        - Name: role
+          AttributeDataType: String
+          Mutable: true
+          StringAttributeConstraints: {MinLength: '5', MaxLength: '7'}
+      LambdaConfig:
+        PreSignUp: !GetAtt Provision.Arn
+        PostConfirmation: !GetAtt Provision.Arn
+      UserPoolTags: {app: its-gymtastic, Stage: !Ref Stage}
+  PermitCognito:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref Provision
+      Principal: cognito-idp.amazonaws.com
+      SourceArn: !GetAtt UserPool.Arn
+  Domain:
+    Type: AWS::Cognito::UserPoolDomain
+    Properties:
+      Domain: !Sub 'gymder-${Stage}-${AWS::AccountId}'
+      UserPoolId: !Ref UserPool
+      ManagedLoginVersion: 1
+  GoogleIdP:
+    Type: AWS::Cognito::UserPoolIdentityProvider
+    Condition: HasGoogle
+    Properties:
+      ProviderName: Google
+      ProviderType: Google
+      UserPoolId: !Ref UserPool
+      AttributeMapping: {email: email, email_verified: email_verified, name: name}
+      ProviderDetails:
+        client_id: !Ref GoogleClientId
+        client_secret: !Sub '{{resolve:secretsmanager:${GoogleSecretName}:SecretString:client_secret}}'
+        authorize_scopes: 'openid email profile'
+  AppleIdP:
+    Type: AWS::Cognito::UserPoolIdentityProvider
+    Condition: HasApple
+    Properties:
+      ProviderName: SignInWithApple
+      ProviderType: SignInWithApple
+      UserPoolId: !Ref UserPool
+      AttributeMapping: {email: email, email_verified: email_verified}
+      ProviderDetails:
+        client_id: !Ref AppleClientId
+        team_id: !Ref AppleTeamId
+        key_id: !Ref AppleKeyId
+        private_key: !Sub '{{resolve:secretsmanager:${AppleSecretName}:SecretString:private_key}}'
+        authorize_scopes: 'email name'
+  AppClient:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      UserPoolId: !Ref UserPool
+      ClientName: !Sub 'gymder-${Stage}'
+      GenerateSecret: false
+      EnableTokenRevocation: true
+      PreventUserExistenceErrors: ENABLED
+      ExplicitAuthFlows: [ALLOW_USER_PASSWORD_AUTH, ALLOW_USER_SRP_AUTH, ALLOW_REFRESH_TOKEN_AUTH]
+      ReadAttributes: [email, email_verified, name, 'custom:role']
+      WriteAttributes: [email, name, 'custom:role']
+      AllowedOAuthFlowsUserPoolClient: true
+      AllowedOAuthFlows: [code]
+      AllowedOAuthScopes: [openid, email, profile, 'aws.cognito.signin.user.admin']
+      CallbackURLs: !Ref CallbackUrls
+      LogoutURLs: !Ref LogoutUrls
+      SupportedIdentityProviders:
+        - COGNITO
+        - !If [HasGoogle, !Ref GoogleIdP, !Ref 'AWS::NoValue']
+        - !If [HasApple, !Ref AppleIdP, !Ref 'AWS::NoValue']
+Outputs:
+  UserPoolId:
+    Value: !Ref UserPool
+  UserPoolArn:
+    Value: !GetAtt UserPool.Arn
+  UserPoolClientId:
+    Value: !Ref AppClient
+  Issuer:
+    Value: !Sub 'https://cognito-idp.${AWS::Region}.${AWS::URLSuffix}/${UserPool}'
+  HostedUiUrl:
+    Value: !Sub 'https://${Domain}.auth.${AWS::Region}.amazoncognito.com'
+  ProvisionDeadLetterQueue:
+    Value: !Ref ProvisionErrors
+  Region:
+    Value: !Ref AWS::Region

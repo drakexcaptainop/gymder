@@ -1,5 +1,25 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../infrastructure/aws/aws_ad_repository.dart';
+import '../infrastructure/aws/aws_analytics_service.dart';
+import '../infrastructure/aws/aws_auth_repository.dart';
+import '../infrastructure/aws/aws_chat_repository.dart';
+import '../infrastructure/aws/aws_coach_analytics_repository.dart';
+import '../infrastructure/aws/aws_coach_profile_repository.dart';
+import '../infrastructure/aws/aws_coach_repository.dart';
+import '../infrastructure/aws/aws_config.dart';
+import '../infrastructure/aws/aws_consent_service.dart';
+import '../infrastructure/aws/aws_contact_request_repository.dart';
+import '../infrastructure/aws/aws_favorite_repository.dart';
+import '../infrastructure/aws/aws_media_storage.dart';
+import '../infrastructure/aws/aws_moderation_service.dart';
+import '../infrastructure/aws/aws_notification_repository.dart';
+import '../infrastructure/aws/aws_plan_repository.dart';
+import '../infrastructure/aws/aws_push_notification_service.dart';
+import '../infrastructure/aws/aws_quick_reply_repository.dart';
+import '../infrastructure/aws/aws_review_repository.dart';
+import '../infrastructure/aws/aws_student_profile_repository.dart';
+import '../infrastructure/aws/aws_swipe_repository.dart';
 import '../infrastructure/repositories/supabase_ad_repository.dart';
 import '../infrastructure/repositories/supabase_chat_repository.dart';
 import '../infrastructure/repositories/supabase_coach_analytics_repository.dart';
@@ -89,6 +109,11 @@ class AppDependencies {
   factory AppDependencies() => _instance;
   AppDependencies.supabase(SupabaseClient client, {AppPreferences? preferences})
     : this._internal(preferences: preferences, client: client);
+
+  AppDependencies.aws(AwsConfig config, {AppPreferences? preferences})
+    : this._internal(preferences: preferences, awsConfig: config);
+
+  AwsAuthRepository? get awsAuthRepository => _awsAuth;
 
   AppDependencies.withPreferences(AppPreferences preferences)
     : this._internal(preferences: preferences);
@@ -316,9 +341,12 @@ class AppDependencies {
   String get currentCoachId => _mockIdentity(kMockCoachId);
   String get currentCoachProfileId => _mockIdentity(kMockCoachProfileId);
   SupabaseClient? _client;
-  bool get supportsRoleSwitch => _client != null;
+  AwsAuthRepository? _awsAuth;
+  bool get supportsRoleSwitch => _client != null || _awsAuth != null;
 
   Future<void> switchRole(UserRole role) async {
+    final aws = _awsAuth;
+    if (aws != null) return aws.switchRole(role);
     final client = _client;
     final userId = client?.auth.currentUser?.id;
     if (client == null || userId == null) {
@@ -359,6 +387,7 @@ class AppDependencies {
 
   AppDependencies._internal({
     SupabaseClient? client,
+    AwsConfig? awsConfig,
     AppPreferences? preferences,
     CoachRepository? coachRepositoryOverride,
     StudentProfileRepository? studentProfileRepositoryOverride,
@@ -379,10 +408,45 @@ class AppDependencies {
     double? Function(String studentId, String coachId)? distanceLookupOverride,
   }) {
     _preferences = preferences;
-    _realMode = client != null;
+    _realMode = client != null || awsConfig != null;
     _client = client;
     adFeedInserter = const AdFeedInserter();
-    if (client != null) {
+    if (awsConfig != null) {
+      final auth = AwsAuthRepository(awsConfig);
+      _awsAuth = auth;
+      final api = auth.apiClient;
+      coachRepository = AwsCoachRepository(api);
+      favoriteRepository = AwsFavoriteRepository(api);
+      chatRepository = AwsChatRepository(
+        api,
+        chatPollInterval: awsConfig.chatPollInterval,
+        listPollInterval: awsConfig.listPollInterval,
+      );
+      contactRequestRepository = AwsContactRequestRepository(api);
+      planRepository = AwsPlanRepository(api);
+      quickReplyRepository = AwsQuickReplyRepository(api);
+      reviewRepository = AwsReviewRepository(api);
+      notificationRepository = AwsNotificationRepository(api);
+      adRepository = AwsAdRepository(api);
+      swipeRepository = AwsSwipeRepository(api);
+      studentProfileRepository = AwsStudentProfileRepository(api);
+      coachProfileRepository = AwsCoachProfileRepository(
+        api,
+        listPollInterval: awsConfig.listPollInterval,
+      );
+      coachAnalyticsRepository = AwsCoachAnalyticsRepository(api);
+      analyticsService = AwsAnalyticsService(api);
+      mediaStorage = AwsMediaStorage(
+        api,
+        uploadTimeout: awsConfig.uploadTimeout,
+      );
+      moderationService = AwsModerationService(
+        api,
+        listPollInterval: awsConfig.listPollInterval,
+      );
+      pushNotificationService = AwsPushNotificationService(api);
+      consentService = AwsConsentService(api);
+    } else if (client != null) {
       final coaches = SupabaseCoachRepository(client);
       final storage = SupabaseMediaStorage(client);
       coachRepository = coaches;
@@ -532,7 +596,7 @@ class AppDependencies {
       moderation: moderationService,
       distanceLookup:
           distanceLookupOverride ??
-          (client == null
+          (!_realMode
               ? (studentId, _) => kMockStudentDistancesKm[studentId]
               : (_, _) => null),
     );
@@ -550,7 +614,7 @@ class AppDependencies {
           inquiredPlanId,
           inquiredPlanTitle,
         }) async {
-          if (client != null) {
+          if (_realMode) {
             return chatRepository.openDirectConversation(
               studentId: studentId,
               coachId: coachId,

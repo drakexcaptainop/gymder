@@ -27,7 +27,6 @@ class _FourPendingRequestsRepo implements ContactRequestRepository {
     required String studentId,
     required String coachId,
     String? message,
-    bool isSuperInterest = false,
     String? inquiredPlanId,
     String? inquiredPlanTitle,
     String? studentGoal,
@@ -47,17 +46,16 @@ class _FourPendingRequestsRepo implements ContactRequestRepository {
 
 void main() {
   test(
-    'M4: Panel ordena Interés reciente por fecha descendente mientras Interesados mantiene prioridad',
+    'M4: Panel ordena Interés reciente por fecha descendente y Favoritos recibidos por compatibilidad',
     () async {
       final f = Fixture();
       final now = DateTime.now().toUtc();
       final repo = _FourPendingRequestsRepo([
         ContactRequest(
-          id: 'req_old_super',
+          id: 'req_old',
           studentId: 'user_martin',
           coachId: carlosCoach,
           status: ContactRequestStatus.pending,
-          isSuperInterest: true,
           createdAt: now.subtract(const Duration(days: 5)),
         ),
         ContactRequest(
@@ -65,7 +63,6 @@ void main() {
           studentId: 'user_camila',
           coachId: carlosCoach,
           status: ContactRequestStatus.pending,
-          isSuperInterest: false,
           createdAt: now.subtract(const Duration(days: 2)),
         ),
         ContactRequest(
@@ -73,7 +70,6 @@ void main() {
           studentId: 'user_diego',
           coachId: carlosCoach,
           status: ContactRequestStatus.pending,
-          isSuperInterest: false,
           createdAt: now.subtract(const Duration(days: 1)),
         ),
         ContactRequest(
@@ -81,7 +77,6 @@ void main() {
           studentId: 'user_laura',
           coachId: carlosCoach,
           status: ContactRequestStatus.pending,
-          isSuperInterest: false,
           createdAt: now.subtract(const Duration(minutes: 5)),
         ),
       ]);
@@ -121,14 +116,18 @@ void main() {
       await dashCtrl.load();
       await intCtrl.load();
 
-      // Panel: 3 más recientes por fecha (req_newest_regular primero, req_old_super fuera del top 3)
-      expect(
-        dashCtrl.recentInterested.map((s) => s.requestId).toList(),
-        ['req_newest_regular', 'req_mid_2', 'req_mid_1'],
-      );
+      // Panel: 3 más recientes por fecha (req_newest_regular primero, req_old fuera del top 3)
+      expect(dashCtrl.recentInterested.map((s) => s.requestId).toList(), [
+        'req_newest_regular',
+        'req_mid_2',
+        'req_mid_1',
+      ]);
 
-      // Interesados: mantiene Super interés primero
-      expect(intCtrl.students.first.requestId, 'req_old_super');
+      final scores = intCtrl.students.map((s) => s.compatibilityScore).toList();
+      expect(
+        scores,
+        orderedEquals([...scores]..sort((a, b) => b.compareTo(a))),
+      );
 
       dashCtrl.dispose();
       intCtrl.dispose();

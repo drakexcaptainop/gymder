@@ -20,8 +20,8 @@ class _RecordedSwipeEntry {
 
 /// Implementación mock determinista de [SwipeRepository] con reloj inyectable.
 /// Reglas de negocio (§7.1, §9):
-/// - Cuenta gratuita: 1 super interés por día calendario (UTC) y 1 deshacer por sesión.
-/// - "Me interesa" / "Super interés" => agrega favorito + crea solicitud de
+/// - Cuenta gratuita: 1 deshacer por sesión.
+/// - "Favorito" => agrega favorito + crea solicitud de
 ///   contacto pendiente (el coach acepta con `resolveContactRequest` para match).
 /// - Excluye coaches ya vistos en la sesión hasta `resetPassedCoaches`.
 class MockSwipeRepository implements SwipeRepository {
@@ -47,30 +47,12 @@ class MockSwipeRepository implements SwipeRepository {
   String _sessionKey(String studentId, String sessionId) =>
       '$studentId::$sessionId';
 
-  bool _isSameUtcDay(DateTime a, DateTime b) {
-    final au = a.toUtc();
-    final bu = b.toUtc();
-    return au.year == bu.year && au.month == bu.month && au.day == bu.day;
-  }
-
-  int _superCountToday(String studentId, DateTime now) {
-    return _entries
-        .where(
-          (e) =>
-              e.swipe.studentId == studentId &&
-              e.swipe.type == SwipeType.superInterest &&
-              _isSameUtcDay(e.swipe.createdAt, now),
-        )
-        .length;
-  }
-
-  SwipeLimits _buildLimits(String studentId, String sessionId, DateTime now) {
+  SwipeLimits _buildLimits(String studentId, String sessionId) {
     final key = _sessionKey(studentId, sessionId);
     final hasUndoable = _entries.any(
       (e) => e.swipe.studentId == studentId && e.swipe.sessionId == sessionId,
     );
     return SwipeLimits(
-      superInterestsUsedToday: _superCountToday(studentId, now),
       undosUsedInSession: _undosBySessionKey[key] ?? 0,
       hasUndoableSwipe: hasUndoable,
     );
@@ -92,27 +74,12 @@ class MockSwipeRepository implements SwipeRepository {
       throw StateError('El coach no existe o no está activo');
     }
 
-    if (type == SwipeType.superInterest) {
-      if (_superCountToday(studentId, now) >= SwipeLimits.freeDailySuperLimit) {
-        throw StateError('Ya usaste tu Super interés de hoy');
-      }
-    }
-
     var createdFavorite = false;
     ContactRequest? contactRequest;
     var isMatch = false;
     String? createdRequestId;
 
-    if (type == SwipeType.like || type == SwipeType.superInterest) {
-      final alreadyFav = await _favorites.isFavorite(
-        studentId: studentId,
-        coachId: coachId,
-      );
-      if (!alreadyFav) {
-        await _favorites.addFavorite(studentId: studentId, coachId: coachId);
-        createdFavorite = true;
-      }
-
+    if (type == SwipeType.favorite) {
       final existingRequests = await _contactRequests.getStudentRequests(
         studentId,
       );
@@ -141,11 +108,17 @@ class MockSwipeRepository implements SwipeRepository {
           studentId: studentId,
           coachId: coachId,
           message: message,
-          isSuperInterest: type == SwipeType.superInterest,
           inquiredPlanId: inquiredPlanId,
           inquiredPlanTitle: inquiredPlanTitle,
         );
         createdRequestId = contactRequest.id;
+      }
+      if (!await _favorites.isFavorite(
+        studentId: studentId,
+        coachId: coachId,
+      )) {
+        await _favorites.addFavorite(studentId: studentId, coachId: coachId);
+        createdFavorite = true;
       }
     }
 
@@ -170,7 +143,7 @@ class MockSwipeRepository implements SwipeRepository {
       swipe: swipe,
       contactRequest: contactRequest,
       isMatch: isMatch,
-      limits: _buildLimits(studentId, sessionId, now),
+      limits: _buildLimits(studentId, sessionId),
     );
   }
 
@@ -278,6 +251,6 @@ class MockSwipeRepository implements SwipeRepository {
     required String studentId,
     required String sessionId,
   }) async {
-    return _buildLimits(studentId, sessionId, _clock().toUtc());
+    return _buildLimits(studentId, sessionId);
   }
 }

@@ -34,7 +34,7 @@ Reglas de uso:
 - Botón secundario: fondo blanco, borde 1px `#E5E9F0`, texto navy.
 - Superficies oscuras (banners, cabeceras de plan destacado): fondo navy, texto blanco, acento lima.
 - Semánticos (solo cuando hagan falta): error `#D64545`, éxito = lima con texto navy.
-- Swipe: "Me interesa" = lima, "Pasar" = gris `#E5E9F0` con icono navy, "Super interés" = cian.
+- Swipe: "Favorito" = lima, "Pasar" = gris `#E5E9F0` con icono navy.
 - Contraste mínimo 4.5:1 en texto. Sin gradientes agresivos.
 
 ## 3. Tipografía y estilo
@@ -117,21 +117,20 @@ Barra inferior fija con 4 pestañas: **Descubrir** · **Favoritos** · **Mensaje
 - Botón de información (i) que abre el perfil completo.
 
 **Gestos:**
-- Deslizar derecha = "Me interesa" (se guarda en Favoritos y se notifica al coach). Sello "ME INTERESA" lima rota -12° sobre la tarjeta.
+- Deslizar derecha = "Favorito" (se guarda en Favoritos y se notifica al coach). Sello "FAVORITO" lima rota -12° sobre la tarjeta.
 - Deslizar izquierda = "Pasar". Sello "PASAR" gris.
-- Deslizar arriba = "Super interés" (cian, limitado a 1 por día en cuenta gratis).
 - Toque en la tarjeta (no en los lados de foto) o en (i) = abrir perfil.
 - Física: la tarjeta rota según el arrastre, umbral de decisión al 35% del ancho, vuelve con resorte si no se supera; animación de salida 250 ms.
 
 **Botones de acción bajo la pila (equivalentes accesibles a los gestos):**
-Deshacer (gris, 1 por sesión en gratis) · Pasar (círculo grande blanco con borde) · Super interés (cian, pequeño) · Me interesa (círculo grande lima).
+Deshacer (gris, 1 por sesión en gratis) · Pasar (círculo grande blanco con borde) · Favorito (círculo grande lima).
 
 **Publicidad (regla central):**
 - **Cada 7 tarjetas de coach aparece 1 tarjeta de publicidad.** Contador: coaches 1–7 → anuncio → coaches 8–14 → anuncio, y así sucesivamente. El contador cuenta tarjetas de coach vistas (con swipe a la derecha o izquierda), no los anuncios.
 - La tarjeta de anuncio tiene exactamente el mismo tamaño y posición que una de coach, para que se perciba como parte de la pila, pero debe estar **claramente rotulada con "Publicidad"** (pill en la esquina superior izquierda, fondo blanco, texto navy).
 - Contenido: imagen o video (hasta 15 s, sin sonido por defecto), título del anunciante, texto corto y un botón CTA ("Conocer más" por defecto, configurable).
-- Comportamiento: se puede deslizar a cualquier lado para descartarla (no cuenta como "me interesa" ni "pasar"). El botón "Omitir" aparece a los 3 segundos con una cuenta regresiva circular. El toque en el CTA abre el enlace del anunciante en navegador interno.
-- Los botones Me interesa / Pasar / Super interés / Deshacer se desactivan visualmente mientras se muestra un anuncio y aparece solo "Continuar".
+- Comportamiento: se puede deslizar a cualquier lado para descartarla (no cuenta como "favorito" ni "pasar"). El botón "Omitir" aparece a los 3 segundos con una cuenta regresiva circular. El toque en el CTA abre el enlace del anunciante en navegador interno.
+- Los botones Favorito / Pasar / Deshacer se desactivan visualmente mientras se muestra un anuncio y aparece solo "Continuar".
 - Registrar eventos de anuncio: impresión, clic, omitido, tiempo visto.
 - Slot de anuncios conectable a una red publicitaria (ej. Google AdMob, formato nativo) o a un servidor propio de campañas; con un anuncio de relleno (house ad) si no hay inventario.
 - No mostrar anuncio en la primera tarjeta de la sesión, ni dos seguidos.
@@ -141,7 +140,7 @@ Deshacer (gris, 1 por sesión en gratis) · Pasar (círculo grande blanco con bo
 - Cargando: tarjeta esqueleto con shimmer.
 - Sin más coaches: "Ya viste todos los coaches de tu zona" + botones "Ampliar distancia" y "Revisar los que pasaste".
 - Sin conexión: mensaje con botón "Reintentar".
-- Primer uso: overlay breve de 3 pasos explicando los gestos (descartable, se guarda).
+- Primer uso: overlay breve de 3 pasos explicando Pasar, Favorito y Deshacer (descartable, se guarda).
 
 ### 7.2 Filtros (hoja inferior)
 - Modalidad (presencial / online / ambas), distancia (slider 1–100 km), especialidades (chips), precio (rango doble), calificación mínima (3+, 4+, 4.5+), género del coach (opcional), idioma.
@@ -162,7 +161,7 @@ Secciones en orden:
 9. **Reseñas:** promedio, distribución por estrellas, 3 reseñas recientes y "Ver todas".
 10. **Resultados / transformaciones** (opcional, galería de antes/después con consentimiento).
 
-**Barra de acción fija inferior:** botón secundario "Guardar" (corazón) y botón lima "Contactar" (si ambos hicieron match o el coach permite mensajes directos) o "Me interesa" si aún no ha dado swipe.
+**Barra de acción fija inferior:** botón con corazón "Agregar a favoritos" o "En favoritos". Si hay match o el coach permite mensajes directos, también aparece "Contactar".
 
 ### 7.4 Planes del coach (visualización)
 Cada plan es una tarjeta con:
@@ -173,8 +172,8 @@ Cada plan es una tarjeta con:
 - **No hay pago ni contratación dentro de la app en esta versión**; el estudiante solo consulta. Dejar claro en el copy ("El pago se acuerda directamente con el coach").
 
 ### 7.5 Favoritos
-- Grilla de 2 columnas con los coaches a los que dio "Me interesa" o "Super interés" (foto, nombre, especialidad, precio).
-- Pestañas: "Me interesa" · "Match" (el coach también mostró interés) · "Pasados" (para reconsiderar).
+- Grilla de 2 columnas con los coaches agregados a Favoritos (foto, nombre, especialidad, precio).
+- Pestañas: "Guardados" · "Match" (el coach también mostró interés) · "Pasados" (para reconsiderar).
 - Acciones: quitar, abrir perfil, contactar si hay match.
 - Estado vacío con botón "Ir a Descubrir".
 
@@ -193,17 +192,17 @@ Cada plan es una tarjeta con:
 
 ## 8. Vistas del COACH
 
-Barra inferior fija con 4 pestañas: **Panel** · **Interesados** · **Mensajes** · **Mi perfil**.
+Barra inferior fija con 4 pestañas: **Panel** · **Favoritos recibidos** · **Mensajes** · **Mi perfil**.
 
 ### 8.1 Panel
 - Saludo y estado del perfil: barra de completitud (% con lista de pendientes: "Sube 2 fotos más", "Agrega una certificación").
-- Métricas simples (rango 7 / 30 / 90 días): visitas al perfil, "me interesa" recibidos, matches, consultas de planes. Cada una con número y variación vs. periodo anterior. Sin gráficos complejos: una sola gráfica de barras de interés por día.
-- Interés reciente: últimos 3 estudiantes interesados (foto, nombre, objetivo) con "Ver todos".
+- Métricas simples (rango 7 / 30 / 90 días): visitas al perfil, favoritos recibidos, matches, consultas de planes. Cada una con número y variación vs. periodo anterior. Sin gráficos complejos: una sola gráfica de barras de favoritos por día.
+- Favoritos recientes: últimos 3 estudiantes que marcaron al coach (foto, nombre, objetivo) con "Ver todos".
 - Aviso si el perfil está oculto (incompleto o pausado).
 - Interruptor "Perfil visible en el feed".
 
-### 8.2 Interesados
-- Lista de estudiantes que dieron "Me interesa"/"Super interés" (el super interés va arriba con indicador cian).
+### 8.2 Favoritos recibidos
+- Lista de estudiantes que marcaron al coach como favorito, ordenada por compatibilidad.
 - Tarjeta de estudiante: foto, nombre, edad, objetivo, nivel, modalidad, presupuesto, distancia, compatibilidad.
 - Acciones: "Aceptar" (crea match y abre chat), "Ahora no" (lo oculta). Ver perfil del estudiante en hoja inferior.
 - Filtro por objetivo y por plan consultado.
@@ -236,8 +235,8 @@ Secciones editables:
 - El feed se ordena por compatibilidad: puntaje = objetivos vs. especialidades (40%) + distancia/modalidad (25%) + presupuesto vs. tarifa (20%) + calificación (10%) + actividad reciente del coach (5%).
 - No repetir coaches ya vistos en la sesión; los pasados reaparecen solo tras "Revisar los que pasaste".
 - **Match** = el estudiante dio interés y el coach aceptó. Notificación push y pantalla de match: fondo navy, dos fotos que se unen, texto "¡Es un match!", botones lima "Enviar mensaje" y secundario "Seguir explorando".
-- Límites cuenta gratuita estudiante: super interés 1/día, deshacer 1/sesión. Ilimitado el "Me interesa".
-- Límites coach: aceptar interesados ilimitado en esta versión.
+- Límites cuenta gratuita estudiante: deshacer 1/sesión. Favoritos ilimitados.
+- Límites coach: aceptar solicitudes ilimitado en esta versión.
 
 ## 10. Modelo de datos mínimo
 
@@ -245,7 +244,7 @@ Secciones editables:
 - **StudentProfile:** userId, objetivos[], nivel, modalidad, radioKm, presupuestoMin/Max, edad, género.
 - **CoachProfile:** userId, bio, experiencia, especialidades[], certificaciones[], idiomas[], modalidad, zona, galería[], precioDesde, rating, nReseñas, verificado, visible, completitud.
 - **Plan:** id, coachId, nombre, descripción, semanas, precio, modalidad, sesionesSemana, incluye[], dirigidoA, cancelación, popular, activo.
-- **Swipe:** studentId, coachId, tipo (like | pass | super), fecha.
+- **Swipe:** studentId, coachId, tipo (favorite | pass), fecha.
 - **Match:** id, studentId, coachId, estado (pendiente | aceptado | rechazado), fecha.
 - **Message / Conversation.**
 - **Review:** id, coachId, studentId, estrellas, texto, respuesta.
@@ -266,5 +265,5 @@ Secciones editables:
 1. Flujos completos navegables: Bienvenida → Registro/Login → Onboarding → App de estudiante y App de coach.
 2. Pantallas listadas en las secciones 5–8, con todos sus estados.
 3. Mecánica de swipe funcional con inserción de anuncio cada 7 tarjetas de coach.
-4. Datos mock: al menos 20 coaches, 5 planes variados, 8 estudiantes interesados, 3 anuncios.
+4. Datos mock: al menos 20 coaches, 5 planes variados, 8 estudiantes que marcaron al coach como favorito, 3 anuncios.
 5. Componentes reutilizables (botones, chips, tarjetas, hoja inferior, campos, barra inferior) con la paleta y reglas de arriba.

@@ -35,6 +35,7 @@ flutter:
   uses-material-design: true
   assets:
     - assets/fonts/LICENSE.txt
+    - assets/images/welcome_hero.jpg
   fonts:
     - family: Inter
       fonts:

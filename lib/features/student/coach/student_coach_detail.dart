@@ -65,8 +65,6 @@ class StudentCoachDetailData {
 
   bool get matched =>
       requests.any((value) => value.status == ContactRequestStatus.accepted);
-  bool get interested =>
-      requests.any((value) => value.status == ContactRequestStatus.pending);
 }
 
 class StudentCoachDetailController
@@ -137,14 +135,30 @@ class StudentCoachDetailController
 
   Future<bool?> toggleSaved() => act(() async {
     final data = value!;
-    data.saved = await dependencies.toggleFavorite(
-      studentId: student.id,
-      coachId: data.coach.id,
-    );
-    if (!data.saved) {
-      data.requests = (await dependencies.getMyContactRequests(
-        student.id,
-      )).where((request) => request.coachId == data.coach.id).toList();
+    if (data.saved) {
+      await dependencies.removeFavorite(
+        studentId: student.id,
+        coachId: data.coach.id,
+      );
+      data.saved = false;
+      data.requests = [
+        for (final request in data.requests)
+          if (request.status != ContactRequestStatus.pending) request,
+      ];
+    } else {
+      final result = await dependencies.recordSwipe(
+        studentId: student.id,
+        coachId: data.coach.id,
+        type: SwipeType.favorite,
+        sessionId: activity.sessionId,
+      );
+      if (result.contactRequest case final request?) {
+        data.requests = [
+          request,
+          ...data.requests.where((item) => item.id != request.id),
+        ];
+      }
+      data.saved = true;
     }
     activity.changed(catalog: true);
     return data.saved;
@@ -160,47 +174,24 @@ class StudentCoachDetailController
     return true;
   }, retry: () => block(onBlocked));
 
-  Future<void> primaryAction({
+  Future<void> contact({
     required void Function(StudentChatIntent) openChat,
     required void Function(String) showMessage,
   }) async {
-    final data = value!;
-    await act(
-      () async {
-        if (data.matched || data.coach.openMessages) {
-          final chat = await studentChatIntent(
-            dependencies: dependencies,
-            studentId: student.id,
-            coach: data.coach,
-          );
-          if (chat != null) {
-            openChat(chat);
-          } else {
-            showMessage(
-              'Tu conversación estará disponible cuando se abra el chat.',
-            );
-          }
-          return;
-        }
-        final result = await dependencies.recordSwipe(
-          studentId: student.id,
-          coachId: data.coach.id,
-          type: SwipeType.like,
-          sessionId: activity.sessionId,
+    await act(() async {
+      final chat = await studentChatIntent(
+        dependencies: dependencies,
+        studentId: student.id,
+        coach: value!.coach,
+      );
+      if (chat != null) {
+        openChat(chat);
+      } else {
+        showMessage(
+          'Tu conversación estará disponible cuando se abra el chat.',
         );
-        final request = result.contactRequest;
-        if (request != null) {
-          data.requests = [
-            request,
-            ...data.requests.where((item) => item.id != request.id),
-          ];
-        }
-        data.saved = true;
-        activity.changed(catalog: true);
-        showMessage('Guardado en Favoritos');
-      },
-      retry: () => primaryAction(openChat: openChat, showMessage: showMessage),
-    );
+      }
+    }, retry: () => contact(openChat: openChat, showMessage: showMessage));
   }
 }
 
@@ -354,39 +345,35 @@ class _CoachActions extends StatelessWidget {
         children: [
           if (controller.actionError case final error?)
             StudentActionError(error, retry: controller.retryAction),
-          Row(
-            children: [
-              Expanded(
-                child: SecondaryButton(
-                  label: data.saved ? 'Guardado' : 'Guardar',
-                  icon: LucideIcons.heart,
-                  enabled: !controller.busy,
-                  onPressed: controller.toggleSaved,
-                ),
+          if (contact) ...[
+            PrimaryButton(
+              label: 'Contactar',
+              enabled: !controller.busy,
+              onPressed: () => controller.contact(
+                openChat: (chat) {
+                  if (context.mounted) chat.open(context);
+                },
+                showMessage: (message) {
+                  if (context.mounted) AppSnack.show(context, message);
+                },
               ),
-              const SizedBox(width: 10),
-              Expanded(
-                flex: 2,
-                child: PrimaryButton(
-                  label: contact
-                      ? 'Contactar'
-                      : data.interested
-                      ? 'Interés enviado'
-                      : 'Me interesa',
-                  isLoading: controller.busy,
-                  enabled: contact || !data.interested,
-                  onPressed: () => controller.primaryAction(
-                    openChat: (chat) {
-                      if (context.mounted) chat.open(context);
-                    },
-                    showMessage: (message) {
-                      if (context.mounted) AppSnack.show(context, message);
-                    },
-                  ),
-                ),
-              ),
-            ],
-          ),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+          ],
+          if (contact || data.saved)
+            SecondaryButton(
+              label: data.saved ? 'En favoritos' : 'Agregar a favoritos',
+              icon: LucideIcons.heart,
+              enabled: !controller.busy,
+              onPressed: controller.toggleSaved,
+            )
+          else
+            PrimaryButton(
+              label: 'Agregar a favoritos',
+              icon: LucideIcons.heart,
+              isLoading: controller.busy,
+              onPressed: controller.toggleSaved,
+            ),
         ],
       ),
     );

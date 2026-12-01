@@ -34,17 +34,17 @@ button:focus-visible,a:focus-visible{outline:2px solid #22D3EE;outline-offset:2p
 </div>
 <div style="border:1px solid #E5E9F0;border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:12px">
 <h2 style="margin:0;font-size:16px;font-weight:600">Interés por día</h2>
-<div role="img" aria-label="Me interesa recibidos por día de la semana" style="display:flex;align-items:flex-end;gap:10px;height:140px">
+<div role="img" aria-label="Favoritos recibidos por día de la semana" style="display:flex;align-items:flex-end;gap:10px;height:140px">
 <sc-for list="{{bars}}" as="b" hint-placeholder-count="7"><div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:6px"><span style="font-size:11px;color:#5B6B82">{{b.v}}</span><div style="width:100%;border-radius:6px 6px 2px 2px;height:{{b.h}};background:{{b.c}}"></div><span style="font-size:11px;color:#5B6B82">{{b.d}}</span></div></sc-for>
 </div></div>
 <div style="display:flex;flex-direction:column">
-<div style="display:flex;justify-content:space-between;align-items:center"><h2 style="margin:0;font-size:16px;font-weight:600">Interés reciente</h2><a href="Interesados.dc.html" style="font-size:14px;font-weight:600;min-height:44px;display:flex;align-items:center">Ver todos</a></div>
-<sc-for list="{{recent}}" as="e" hint-placeholder-count="3"><a href="Interesados.dc.html" style="display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid #E5E9F0"><span style="width:44px;height:44px;border-radius:50%;background:#33496A;color:rgba(255,255,255,0.8);display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:600">{{e.i}}</span><span style="flex:1"><b style="font-size:14px">{{e.n}}</b><br><span style="font-size:13px;color:#5B6B82">{{e.o}}</span></span><sc-if value="{{e.sup}}" hint-placeholder-val="{{ false }}"><span style="padding:4px 10px;border-radius:999px;background:#22D3EE;font-size:12px;font-weight:600">Super</span></sc-if></a></sc-for>
+<div style="display:flex;justify-content:space-between;align-items:center"><h2 style="margin:0;font-size:16px;font-weight:600">Favoritos recientes</h2><a href="Interesados.dc.html" style="font-size:14px;font-weight:600;min-height:44px;display:flex;align-items:center">Ver todos</a></div>
+<sc-for list="{{recent}}" as="e" hint-placeholder-count="3"><a href="Interesados.dc.html" style="display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid #E5E9F0"><span style="width:44px;height:44px;border-radius:50%;background:#33496A;color:rgba(255,255,255,0.8);display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:600">{{e.i}}</span><span style="flex:1"><b style="font-size:14px">{{e.n}}</b><br><span style="font-size:13px;color:#5B6B82">{{e.o}}</span></span></a></sc-for>
 </div>
 </div>
 <nav aria-label="Navegación del coach" style="border-top:1px solid #E5E9F0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));height:76px;flex:none">
 <a href="Panel.dc.html" aria-current="page" style="position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:11px;font-weight:600;color:#0B1F3A"><span style="position:absolute;top:0;width:28px;height:3px;border-radius:0 0 3px 3px;background:#B6F23A"></span><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#0B1F3A" stroke-width="1.75" stroke-linejoin="round" aria-hidden="true"><path d="M4 11l8-7 8 7v9H4z"></path></svg>Panel</a>
-<a href="Interesados.dc.html" style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:11px;font-weight:500;color:#5B6B82"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#5B6B82" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"></circle><path d="M2.5 20c1-3.5 3.5-5 6.5-5s5.5 1.5 6.5 5"></path><circle cx="17" cy="9" r="2.5"></circle><path d="M17 14c2.5 0 4 1.5 4.5 4"></path></svg>Interesados</a>
+<a href="Interesados.dc.html" style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:11px;font-weight:500;color:#5B6B82"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#5B6B82" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"></circle><path d="M2.5 20c1-3.5 3.5-5 6.5-5s5.5 1.5 6.5 5"></path><circle cx="17" cy="9" r="2.5"></circle><path d="M17 14c2.5 0 4 1.5 4.5 4"></path></svg>Favoritos recibidos</a>
 <a href="Chat-coach.dc.html" style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:11px;font-weight:500;color:#5B6B82"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#5B6B82" stroke-width="1.75" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"></path></svg>Mensajes</a>
 <a href="Mi-perfil.dc.html" style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:11px;font-weight:500;color:#5B6B82"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#5B6B82" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"></circle><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"></path></svg>Mi perfil</a>
 </nav>
@@ -62,12 +62,12 @@ class Component extends DCLogic {
       vis: s.vis, hidden: !s.vis, visBg: s.vis ? '#B6F23A' : '#E5E9F0', visLeft: s.vis ? '23px' : '3px',
       toggleVis: () => this.setState({ vis: !s.vis }),
       ranges: [7, 30, 90].map(d => ({ l: d + ' días', st: seg(s.range === d), pick: () => this.setState({ range: d }) })),
-      metrics: [['Visitas al perfil', 184, '▲ +12%', '#0B1F3A'], ['Me interesa recibidos', 37, '▲ +8%', '#0B1F3A'], ['Matches', 9, '▲ +3%', '#0B1F3A'], ['Consultas de planes', 14, '▼ −4%', '#D64545']].map(([l, v, d, c]) => ({ l, v: Math.round(v * f), d, c })),
+      metrics: [['Visitas al perfil', 184, '▲ +12%', '#0B1F3A'], ['Favoritos recibidos', 37, '▲ +8%', '#0B1F3A'], ['Matches', 9, '▲ +3%', '#0B1F3A'], ['Consultas de planes', 14, '▼ −4%', '#D64545']].map(([l, v, d, c]) => ({ l, v: Math.round(v * f), d, c })),
       bars: vals.map((v, k) => ({ v: Math.round(v * f / 7 * (s.range === 7 ? 7 : 1)), h: (v * 3.6) + 'px', c: k === 5 ? '#B6F23A' : '#0B1F3A', d: 'LMMJVSD'[k] })),
       recent: [
-        { i: 'MG', n: 'Martín Gutiérrez', o: 'Ganar músculo · Intermedio', sup: true },
-        { i: 'FL', n: 'Fernanda López', o: 'Bajar de peso · Principiante', sup: false },
-        { i: 'JC', n: 'Jorge Camacho', o: 'Fuerza · Principiante', sup: true }
+        { i: 'MG', n: 'Martín Gutiérrez', o: 'Ganar músculo · Intermedio' },
+        { i: 'FL', n: 'Fernanda López', o: 'Bajar de peso · Principiante' },
+        { i: 'JC', n: 'Jorge Camacho', o: 'Fuerza · Principiante' }
       ]
     };
   }
