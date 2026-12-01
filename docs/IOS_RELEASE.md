@@ -46,7 +46,11 @@ Verificado con `xcodebuild -version`, `flutter doctor -v`, `plutil -lint` y `xml
 - [ ] **Eliminación de cuenta in-app (Guideline 5.1.1(v)):** confirmar en dispositivo el flujo de Perfil del estudiante y conectar `AuthRepository.deleteAccount` al endpoint de eliminación en Supabase.
 - [ ] **Moderación y consentimiento (Guideline 1.2 y ATT):** validar los flujos de reportar, bloquear y desbloquear en la app del estudiante y conectar la moderación al backend. Verificar que el prompt de `app_tracking_transparency` aparece tras activar publicidad personalizada y que el rechazo mantiene el inventario contextual. `NSUserTrackingUsageDescription` ya está en `ios/Runner/Info.plist`.
 - [ ] **UI y backend de Sign in with Apple (Guideline 4.8):** conectar `sign_in_with_apple` dentro de la implementación real de `AuthRepository` / Supabase siempre que se muestre acceso con Google.
-- [ ] **URLs públicas legales y soporte:** publicar las páginas HTTPS definitivas y enlazarlas desde Bienvenida y Ajustes.
+- [ ] **URLs públicas legales y soporte:** completar la razón social, el correo y la ley aplicable y publicar el contenido de `lib/features/legal/legal_content.dart`. Las pantallas integradas ya están disponibles en `/legal/privacidad` y `/legal/terminos`.
+  - URL de privacidad en App Store Connect: `[URL-PÚBLICA-DE-PRIVACIDAD]`
+  - URL de soporte en App Store Connect: `[URL-PÚBLICA-DE-SOPORTE]`
+  - URL pública de términos: `[URL-PÚBLICA-DE-TÉRMINOS]`
+  - Validar que las tres URLs HTTPS se abren sin sesión y que el soporte muestra datos de contacto vigentes. Revisar los requisitos de privacidad y moderación en las [directrices de revisión de Apple](https://developer.apple.com/app-store/review/guidelines/).
 - [ ] **Dominios de rastreo en `PrivacyInfo.xcprivacy`:** cuando se integre AdMob o un servidor de campañas externo, completar `NSPrivacyTrackingDomains` y verificar los `PrivacyInfo.xcprivacy` de cada SDK tercero.
 
 ---
