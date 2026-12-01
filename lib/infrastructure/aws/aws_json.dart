@@ -414,7 +414,6 @@ Swipe decodeSwipe(Object? value) {
 SwipeLimits decodeSwipeLimits(Object? value) {
   final json = awsObject(value);
   return SwipeLimits(
-    superInterestsUsedToday: 0,
     undosUsedInSession: awsInt(json['undosUsedInSession']),
     hasUndoableSwipe: json['hasUndoableSwipe'] as bool,
   );
