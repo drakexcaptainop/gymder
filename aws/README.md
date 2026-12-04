@@ -33,6 +33,9 @@ Valores que necesita la app: `AWS_API_URL`, `AWS_REGION`, `AWS_USER_POOL_ID`, `A
 - Los stacks `gymder-dev-storage`, `gymder-dev-data`, `gymder-dev-auth` y `gymder-dev-api` están en `CREATE_COMPLETE` en `us-east-1`.
 - La API responde 401 a una petición sin token.
 
+## Datos de demostración (solo dev)
+`DEMO_PASSWORD='...' python3 aws/scripts/seed_demo.py --profile gymder-deployer` crea 6 coaches y 4 estudiantes ficticios con fotos de Unsplash, planes, favoritos, solicitudes, chats y reseñas. Los correos usan el simulador de Amazon SES (`success+<alias>@simulator.amazonses.com`). La contraseña no se guarda en el repositorio. No ejecutar en prod.
+
 ## No verificado
 - `scripts/smoke.sh` y los recorridos de la app contra el despliegue.
 - WebSocket de tiempo real: pendiente; el cliente usa polling.
