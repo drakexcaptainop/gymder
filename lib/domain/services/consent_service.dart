@@ -57,7 +57,7 @@ class UserConsent {
 }
 
 /// Puerto de consentimiento de datos y publicidad personalizada (§11).
-/// Supabase: tabla `user_consents` (SELECT, UPSERT por `user_id`) sincronizada
+/// Backend: tabla `user_consents` (SELECT, UPSERT por `user_id`) sincronizada
 /// con el estado de ATT (`NSUserTrackingUsageDescription`) en iOS.
 abstract class ConsentService {
   Future<UserConsent> getConsent(String userId);

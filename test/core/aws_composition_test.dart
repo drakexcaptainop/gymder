@@ -1,17 +1,19 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gymder/core/dependencies.dart';
-import 'package:http/http.dart' as http;
-import 'package:http/testing.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:gymder/infrastructure/aws/aws_config.dart';
 
 void main() {
   test('la composición remota no contiene puertos mock', () {
-    final client = SupabaseClient(
-      'https://example.invalid',
-      'public-test-key',
-      httpClient: MockClient((_) async => http.Response('{}', 200)),
+    final deps = AppDependencies.aws(
+      const AwsConfig(
+        apiUrl: 'https://api.example.test',
+        region: 'us-east-1',
+        userPoolId: 'us-east-1_Test',
+        userPoolClientId: 'publicClient',
+        cognitoDomain: 'https://login.example.test',
+      ),
     );
-    final deps = AppDependencies.supabase(client);
+    addTearDown(deps.awsAuthRepository!.dispose);
     final ports = [
       deps.coachRepository,
       deps.favoriteRepository,
@@ -33,11 +35,11 @@ void main() {
       deps.consentService,
     ];
     for (final port in ports) {
-      expect(port.runtimeType.toString(), startsWith('Supabase'));
+      expect(port.runtimeType.toString(), startsWith('Aws'));
     }
+    expect(deps.supportsRoleSwitch, isTrue);
     expect(() => deps.currentStudentId, throwsStateError);
     expect(() => deps.currentCoachId, throwsStateError);
     expect(() => deps.currentCoachProfileId, throwsStateError);
-    client.dispose();
   });
 }

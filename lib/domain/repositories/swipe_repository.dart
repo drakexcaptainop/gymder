@@ -2,7 +2,7 @@ import '../models/coach.dart';
 import '../models/swipe.dart';
 
 /// Puerto de swipes del estudiante.
-/// Supabase: tabla `swipes` (INSERT, SELECT, DELETE para deshacer) +
+/// Backend: tabla `swipes` (INSERT, SELECT, DELETE para deshacer) +
 /// coordinación transaccional con `favorites` y `contact_requests`
 /// ("Favorito" => favorito + solicitud pendiente;
 /// el coach la resuelve con `resolveContactRequest` para crear el match).

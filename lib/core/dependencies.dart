@@ -1,5 +1,3 @@
-import 'package:supabase_flutter/supabase_flutter.dart';
-
 import '../infrastructure/aws/aws_ad_repository.dart';
 import '../infrastructure/aws/aws_analytics_service.dart';
 import '../infrastructure/aws/aws_auth_repository.dart';
@@ -20,24 +18,6 @@ import '../infrastructure/aws/aws_quick_reply_repository.dart';
 import '../infrastructure/aws/aws_review_repository.dart';
 import '../infrastructure/aws/aws_student_profile_repository.dart';
 import '../infrastructure/aws/aws_swipe_repository.dart';
-import '../infrastructure/repositories/supabase_ad_repository.dart';
-import '../infrastructure/repositories/supabase_chat_repository.dart';
-import '../infrastructure/repositories/supabase_coach_analytics_repository.dart';
-import '../infrastructure/repositories/supabase_coach_profile_repository.dart';
-import '../infrastructure/repositories/supabase_coach_repository.dart';
-import '../infrastructure/repositories/supabase_contact_request_repository.dart';
-import '../infrastructure/repositories/supabase_favorite_repository.dart';
-import '../infrastructure/repositories/supabase_notification_repository.dart';
-import '../infrastructure/repositories/supabase_plan_repository.dart';
-import '../infrastructure/repositories/supabase_quick_reply_repository.dart';
-import '../infrastructure/repositories/supabase_review_repository.dart';
-import '../infrastructure/repositories/supabase_student_profile_repository.dart';
-import '../infrastructure/repositories/supabase_swipe_repository.dart';
-import '../infrastructure/services/supabase_analytics_service.dart';
-import '../infrastructure/services/supabase_consent_service.dart';
-import '../infrastructure/services/supabase_media_storage.dart';
-import '../infrastructure/services/supabase_moderation_service.dart';
-import '../infrastructure/services/supabase_push_notification_service.dart';
 import '../application/ads/ad_use_cases.dart';
 import '../application/chat/chat_use_cases.dart';
 import '../application/coach/coach_use_cases.dart';
@@ -107,11 +87,15 @@ typedef OpenStudentConversation =
 class AppDependencies {
   static final AppDependencies _instance = AppDependencies._internal();
   factory AppDependencies() => _instance;
-  AppDependencies.supabase(SupabaseClient client, {AppPreferences? preferences})
-    : this._internal(preferences: preferences, client: client);
-
-  AppDependencies.aws(AwsConfig config, {AppPreferences? preferences})
-    : this._internal(preferences: preferences, awsConfig: config);
+  AppDependencies.aws(
+    AwsConfig config, {
+    AppPreferences? preferences,
+    AwsAuthRepository? auth,
+  }) : this._internal(
+         preferences: preferences,
+         awsConfig: config,
+         awsAuthOverride: auth,
+       );
 
   AwsAuthRepository? get awsAuthRepository => _awsAuth;
 
@@ -119,7 +103,7 @@ class AppDependencies {
     : this._internal(preferences: preferences);
 
   /// Crea una instancia con puertos explícitos (seam para composición remota
-  /// futura con Supabase o suites de integración con dobles coherentes).
+  /// o suites de integración con dobles coherentes).
   AppDependencies.withPorts({
     AppPreferences? preferences,
     CoachRepository? coachRepository,
@@ -340,43 +324,13 @@ class AppDependencies {
   // Coach simulado para desarrollar las pantallas del segundo rol.
   String get currentCoachId => _mockIdentity(kMockCoachId);
   String get currentCoachProfileId => _mockIdentity(kMockCoachProfileId);
-  SupabaseClient? _client;
   AwsAuthRepository? _awsAuth;
-  bool get supportsRoleSwitch => _client != null || _awsAuth != null;
+  bool get supportsRoleSwitch => _awsAuth != null;
 
   Future<void> switchRole(UserRole role) async {
     final aws = _awsAuth;
-    if (aws != null) return aws.switchRole(role);
-    final client = _client;
-    final userId = client?.auth.currentUser?.id;
-    if (client == null || userId == null) {
-      throw StateError('Inicia sesión para cambiar de rol.');
-    }
-    final metadata =
-        client.auth.currentUser?.userMetadata ?? const <String, dynamic>{};
-    if (metadata['onboarding_completed'] == true &&
-        metadata['onboarding_origin_role'] == null &&
-        metadata['role'] == null) {
-      final profile = await client
-          .from('profiles')
-          .select('role')
-          .eq('id', userId)
-          .single();
-      await client.auth.updateUser(
-        UserAttributes(data: {'onboarding_origin_role': profile['role']}),
-      );
-      if (client.auth.currentUser?.id != userId)
-        throw StateError('La sesión cambió.');
-    }
-    final row = await client
-        .from('profiles')
-        .update({'role': role.name})
-        .eq('id', userId)
-        .select('id')
-        .maybeSingle();
-    if (row == null || client.auth.currentUser?.id != userId) {
-      throw StateError('No se pudo cambiar el rol de la sesión.');
-    }
+    if (aws == null) throw StateError('Inicia sesión para cambiar de rol.');
+    await aws.switchRole(role);
   }
 
   bool _realMode = false;
@@ -386,8 +340,8 @@ class AppDependencies {
   }
 
   AppDependencies._internal({
-    SupabaseClient? client,
     AwsConfig? awsConfig,
+    AwsAuthRepository? awsAuthOverride,
     AppPreferences? preferences,
     CoachRepository? coachRepositoryOverride,
     StudentProfileRepository? studentProfileRepositoryOverride,
@@ -408,11 +362,10 @@ class AppDependencies {
     double? Function(String studentId, String coachId)? distanceLookupOverride,
   }) {
     _preferences = preferences;
-    _realMode = client != null || awsConfig != null;
-    _client = client;
+    _realMode = awsConfig != null;
     adFeedInserter = const AdFeedInserter();
     if (awsConfig != null) {
-      final auth = AwsAuthRepository(awsConfig);
+      final auth = awsAuthOverride ?? AwsAuthRepository(awsConfig);
       _awsAuth = auth;
       final api = auth.apiClient;
       coachRepository = AwsCoachRepository(api);
@@ -446,27 +399,6 @@ class AppDependencies {
       );
       pushNotificationService = AwsPushNotificationService(api);
       consentService = AwsConsentService(api);
-    } else if (client != null) {
-      final coaches = SupabaseCoachRepository(client);
-      final storage = SupabaseMediaStorage(client);
-      coachRepository = coaches;
-      favoriteRepository = SupabaseFavoriteRepository(client, coaches);
-      chatRepository = SupabaseChatRepository(client, storage);
-      contactRequestRepository = SupabaseContactRequestRepository(client);
-      planRepository = SupabasePlanRepository(client);
-      quickReplyRepository = SupabaseQuickReplyRepository(client);
-      reviewRepository = SupabaseReviewRepository(client);
-      notificationRepository = SupabaseNotificationRepository(client);
-      adRepository = SupabaseAdRepository(client);
-      swipeRepository = SupabaseSwipeRepository(client, coaches: coaches);
-      studentProfileRepository = SupabaseStudentProfileRepository(client);
-      coachProfileRepository = SupabaseCoachProfileRepository(client);
-      coachAnalyticsRepository = SupabaseCoachAnalyticsRepository(client);
-      analyticsService = SupabaseAnalyticsService(client);
-      mediaStorage = storage;
-      moderationService = SupabaseModerationService(client);
-      pushNotificationService = SupabasePushNotificationService(client);
-      consentService = SupabaseConsentService(client);
     } else {
       // Los mocks comparten estado entre sí para imitar los triggers de la base.
       final chat = MockChatRepository();

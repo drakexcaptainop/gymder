@@ -9,7 +9,7 @@ abstract interface class DevicePushTokenSource {
 }
 
 /// Puerto de registro de tokens push (APNs en iOS / FCM en Android).
-/// Supabase: tabla `device_push_tokens` (UPSERT / DELETE por `user_id`, `token`)
+/// Backend: tabla `device_push_tokens` (UPSERT / DELETE por `user_id`, `token`)
 /// + Edge Function de envío hacia APNs / FCM.
 abstract class PushNotificationService {
   /// Registra o renueva el token de notificaciones push del dispositivo.

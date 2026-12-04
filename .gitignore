@@ -44,5 +44,5 @@ app.*.map.json
 /android/app/profile
 /android/app/release
 
-# Local Supabase configuration (copy env.example.json to env.json)
+# Local AWS configuration (copy env.example.json to env.json)
 /env.json

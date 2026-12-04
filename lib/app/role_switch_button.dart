@@ -37,7 +37,7 @@ class _RoleSwitchButtonState extends State<RoleSwitchButton> {
 
   @override
   Widget build(BuildContext context) {
-    if (!context.read<AppDependencies>().supportsRoleSwitch) {
+    if (!(context.read<AppDependencies?>()?.supportsRoleSwitch ?? false)) {
       return const SizedBox.shrink();
     }
     return Align(

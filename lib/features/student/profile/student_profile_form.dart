@@ -1,3 +1,4 @@
+import '../../../app/role_switch_button.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -360,94 +361,108 @@ class _EditorView extends StatelessWidget {
           ],
         ),
         body: SafeArea(
-          child: editor.loading
-              ? const StudentSkeleton()
-              : editor.error != null
-              ? StudentProblem(editor.error!, retry: editor.load)
-              : Column(
-                  children: [
-                    if (onboarding)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: AppSpacing.page,
+          child: _withRoleSwitch(
+            editor.loading
+                ? const StudentSkeleton()
+                : editor.error != null
+                ? StudentProblem(editor.error!, retry: editor.load)
+                : Column(
+                    children: [
+                      if (onboarding)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppSpacing.page,
+                          ),
+                          child: StepProgress(
+                            step: editor.step,
+                            totalSteps: 4,
+                            showLabel: false,
+                          ),
                         ),
-                        child: StepProgress(
-                          step: editor.step,
-                          totalSteps: 4,
-                          showLabel: false,
+                      Expanded(
+                        child: IgnorePointer(
+                          ignoring: editor.saving,
+                          child: ListView(
+                            key: ValueKey(editor.step),
+                            padding: const EdgeInsets.all(AppSpacing.page),
+                            children: [
+                              if (!onboarding || editor.step == 4)
+                                _basics(editor),
+                              if (!onboarding || editor.step == 1)
+                                _goals(editor),
+                              if (!onboarding || editor.step == 2)
+                                _level(editor),
+                              if (!onboarding || editor.step == 3)
+                                _preferences(context, editor),
+                            ],
+                          ),
                         ),
                       ),
-                    Expanded(
-                      child: IgnorePointer(
-                        ignoring: editor.saving,
-                        child: ListView(
-                          key: ValueKey(editor.step),
-                          padding: const EdgeInsets.all(AppSpacing.page),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            if (!onboarding || editor.step == 4)
-                              _basics(editor),
-                            if (!onboarding || editor.step == 1) _goals(editor),
-                            if (!onboarding || editor.step == 2) _level(editor),
-                            if (!onboarding || editor.step == 3)
-                              _preferences(context, editor),
+                            if (editor.validation case final problem?)
+                              Semantics(
+                                liveRegion: true,
+                                child: Text(
+                                  problem,
+                                  style: AppTypography.secondary.copyWith(
+                                    color: AppColors.errorText,
+                                  ),
+                                ),
+                              ),
+                            if (editor.saveError case final error?)
+                              Semantics(
+                                liveRegion: true,
+                                child: Text(
+                                  isOffline(error)
+                                      ? 'Sin conexión'
+                                      : editor.photoUploadFailed
+                                      ? 'No pudimos subir tu foto. Intenta de nuevo.'
+                                      : 'No se pudo guardar tu perfil.',
+                                  style: AppTypography.secondary.copyWith(
+                                    color: AppColors.errorText,
+                                  ),
+                                ),
+                              ),
+                            PrimaryButton(
+                              label: editor.saveError != null
+                                  ? 'Reintentar'
+                                  : !onboarding
+                                  ? 'Guardar cambios'
+                                  : editor.step == 4
+                                  ? 'Empezar a descubrir'
+                                  : 'Continuar',
+                              onPressed: () => _save(context, editor),
+                              enabled:
+                                  !editor.pickingPhoto &&
+                                  (!onboarding ||
+                                      editor.step != 1 ||
+                                      editor.goals.isNotEmpty),
+                              isLoading: editor.saving,
+                            ),
                           ],
                         ),
                       ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          if (editor.validation case final problem?)
-                            Semantics(
-                              liveRegion: true,
-                              child: Text(
-                                problem,
-                                style: AppTypography.secondary.copyWith(
-                                  color: AppColors.errorText,
-                                ),
-                              ),
-                            ),
-                          if (editor.saveError case final error?)
-                            Semantics(
-                              liveRegion: true,
-                              child: Text(
-                                isOffline(error)
-                                    ? 'Sin conexión'
-                                    : editor.photoUploadFailed
-                                    ? 'No pudimos subir tu foto. Intenta de nuevo.'
-                                    : 'No se pudo guardar tu perfil.',
-                                style: AppTypography.secondary.copyWith(
-                                  color: AppColors.errorText,
-                                ),
-                              ),
-                            ),
-                          PrimaryButton(
-                            label: editor.saveError != null
-                                ? 'Reintentar'
-                                : !onboarding
-                                ? 'Guardar cambios'
-                                : editor.step == 4
-                                ? 'Empezar a descubrir'
-                                : 'Continuar',
-                            onPressed: () => _save(context, editor),
-                            enabled:
-                                !editor.pickingPhoto &&
-                                (!onboarding ||
-                                    editor.step != 1 ||
-                                    editor.goals.isNotEmpty),
-                            isLoading: editor.saving,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
+                    ],
+                  ),
+          ),
         ),
       ),
     );
   }
+
+  /// En el onboarding se puede volver al otro rol aunque la carga falle.
+  Widget _withRoleSwitch(Widget content) => !onboarding
+      ? content
+      : Column(
+          children: [
+            const RoleSwitchButton(target: UserRole.coach),
+            Expanded(child: content),
+          ],
+        );
 
   Widget _goals(StudentProfileEditor editor) => _FormSection(
     title: '¿Qué quieres lograr?',

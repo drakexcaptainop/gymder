@@ -22,7 +22,6 @@ dependencies:
   share_plus: ^11.1.0
   shared_preferences: ^2.5.4
   sign_in_with_apple: ^8.1.0
-  supabase_flutter: ^2.18.3
   url_launcher: ^6.3.3
   video_player: ^2.11.1
 
@@ -35,7 +34,6 @@ flutter:
   uses-material-design: true
   assets:
     - assets/fonts/LICENSE.txt
-    - assets/images/welcome_hero.jpg
   fonts:
     - family: Inter
       fonts:

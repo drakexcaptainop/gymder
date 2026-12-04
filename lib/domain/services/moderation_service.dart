@@ -33,7 +33,7 @@ class ModerationReport {
 }
 
 /// Puerto de moderación, reportes y bloqueo de usuarios (§7.3, §11, App Store 1.2).
-/// Supabase: tablas `moderation_reports` (INSERT, SELECT por `reporter_id`) y
+/// Backend: tablas `moderation_reports` (INSERT, SELECT por `reporter_id`) y
 /// `blocked_users` (INSERT, DELETE, SELECT por `blocker_id`).
 abstract class ModerationService {
   /// Reporta un perfil, anuncio o mensaje.

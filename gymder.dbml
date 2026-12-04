@@ -44,14 +44,14 @@ Enum notification_type {
 }
 
 Table profiles {
-  id uuid [pk, not null, note: 'Supabase Auth user ID. Add the foreign key to auth.users.id in the SQL migration.']
+  id uuid [pk, not null, note: 'Cognito user ID (sub).']
   full_name varchar(150) [not null]
   role profile_role [not null, default: 'student']
-  avatar_path text [note: 'Object path in the Supabase Storage avatar bucket.']
+  avatar_path text [note: 'Object path in the S3 avatar bucket.']
   created_at timestamptz [not null, default: `now()`]
   updated_at timestamptz [not null, default: `now()`]
 
-  Note: 'Supabase Auth owns email, password credentials and session lifecycle.'
+  Note: 'Cognito owns email, password credentials and session lifecycle.'
 }
 
 Table coaches {
@@ -280,7 +280,7 @@ Table refresh_tokens {
     profile_id
   }
 
-  Note: 'Legacy design kept for reference. Supabase Auth manages refresh tokens. Exclude this table from app migrations.'
+  Note: 'Legacy design kept for reference. Cognito manages refresh tokens. Exclude this table from app migrations.'
 }
 
 Ref: profiles.id - coaches.profile_id

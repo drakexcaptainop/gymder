@@ -1,4 +1,4 @@
--- Datos de Supabase portados solo para PostgreSQL local.
+-- Datos de prueba solo para PostgreSQL local.
 do $seed$
 begin
 

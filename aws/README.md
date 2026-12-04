@@ -1,6 +1,6 @@
 # Its Gymtastic · Backend serverless en AWS
 
-Equivale al backend Supabase. El contrato de la API está en `API.md`.
+Backend de la app. El contrato de la API está en `API.md`.
 
 ## Arquitectura
 - **Autenticación:** Cognito User Pool (correo + contraseña, código OTP, recuperación, Google y Apple como IdP federados).
@@ -29,11 +29,12 @@ Valores que necesita la app: `AWS_API_URL`, `AWS_REGION`, `AWS_USER_POOL_ID`, `A
 - `python3 -m unittest discover -s aws/tests`: 18 pruebas en verde.
 - `db/tests/run.sh` contra Postgres local en Docker: todas las reglas en OK (planes, popular, bloqueos, cascada de cuenta, favoritos y swipes, registro de coach, eventos anónimos).
 
+## Despliegue de dev (comprobado el 4 de diciembre de 2026)
+- Los stacks `gymder-dev-storage`, `gymder-dev-data`, `gymder-dev-auth` y `gymder-dev-api` están en `CREATE_COMPLETE` en `us-east-1`.
+- La API responde 401 a una petición sin token.
+
 ## No verificado
-- Las plantillas CloudFormation no se validaron contra AWS: no se contó con credenciales de AWS válidas para Gymder. Nada se desplegó.
+- `scripts/smoke.sh` y los recorridos de la app contra el despliegue.
 - WebSocket de tiempo real: pendiente; el cliente usa polling.
 - Google y Apple como IdP (requieren credenciales reales), dominio propio y SES para el correo.
 - Estimación de costo en reposo: S3, CloudFront y Cognito casi sin costo; Aurora con pausa automática no cobra cómputo mientras está pausada, solo almacenamiento.
-
-## Causas de los fallos actuales (Supabase)
-Revisar `docs/AWS_CLIENT.md`, sección "Causas de los fallos actuales".

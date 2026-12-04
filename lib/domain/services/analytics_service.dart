@@ -29,7 +29,7 @@ class AnalyticsEvent {
 }
 
 /// Puerto de analítica de eventos (§11).
-/// Supabase: tabla `analytics_events` (INSERT append-only) o SDK de analítica
+/// Backend: tabla `analytics_events` (INSERT append-only) o SDK de analítica
 /// (PostHog / Amplitude / Firebase Analytics).
 abstract class AnalyticsService {
   /// Registra un evento con propiedades arbitrarias serializables.

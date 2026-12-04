@@ -1,7 +1,7 @@
 import '../models/contact_request.dart';
 
 /// Puerto de solicitudes de contacto / matches (§7.5, §8.2, §9).
-/// Supabase: tabla `contact_requests` (INSERT, SELECT, UPDATE con triggers de
+/// Backend: tabla `contact_requests` (INSERT, SELECT, UPDATE con triggers de
 /// apertura de conversación y notificación).
 abstract class ContactRequestRepository {
   /// Envía una solicitud. Lanza StateError si ya hay una pendiente con ese coach

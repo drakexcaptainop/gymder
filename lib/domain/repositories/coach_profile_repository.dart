@@ -1,7 +1,7 @@
 import '../models/coach_profile.dart';
 
 /// Puerto de edición y publicación del perfil del coach (§6.2, §8.1, §8.4).
-/// Supabase: tablas `coaches`, `profiles`, `coach_media` (orden de galería),
+/// Backend: tablas `coaches`, `profiles`, `coach_media` (orden de galería),
 /// `coach_certifications` y `coach_verifications` (SELECT, UPDATE, UPSERT).
 abstract class CoachProfileRepository {
   /// Obtiene el `coachId` asociado a un `profileId`, o `null` si aún no existe ficha.

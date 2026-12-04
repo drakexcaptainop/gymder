@@ -8,11 +8,11 @@ Este documento describe el contrato vigente entre dominio, repositorios, servici
 - `migrations/0001_init_schema.sql`: esquema SQLite usado por el backend local/mock.
 - `migrations/0002_triggers.sql`: reglas de integridad y efectos automáticos.
 - `seed/seed.sql`: dataset reproducible base.
-- `lib/domain/`: modelos, servicios puros (`computeCompatibility`, `AdFeedInserter`) y puertos (agnósticos del proveedor, sin dependencias de Flutter, Supabase ni SQLite).
+- `lib/domain/`: modelos, servicios puros (`computeCompatibility`, `AdFeedInserter`) y puertos (agnósticos del proveedor, sin dependencias de Flutter, AWS ni SQLite).
 - `lib/application/`: casos de uso que debe invocar la UI.
-- `lib/infrastructure/`: implementaciones mock en memoria y adaptadores Supabase, seleccionados en `AppDependencies`.
+- `lib/infrastructure/`: implementaciones mock en memoria y adaptadores AWS, seleccionados en `AppDependencies`.
 
-Con `SUPABASE_URL` y `SUPABASE_PUBLISHABLE_KEY` se inicializa el cliente y se componen los adaptadores Supabase; sin ambas variables se usan mocks. La UI accede a casos de uso y servicios de `AppDependencies`. Véase `docs/SUPABASE_CONTRACT.md` para el contrato remoto. Los adaptadores y las políticas se prueban contra un servidor local con `bash supabase/tests/e2e_local.sh`; las pantallas no se han recorrido a mano contra un servidor.
+Con las variables `AWS_*` de `env.json` se componen los adaptadores AWS; sin ellas se usan mocks. La UI accede a casos de uso y servicios de `AppDependencies`. Véase `aws/API.md` para el contrato remoto y `docs/AWS_CLIENT.md` para la configuración. Las pantallas no se han recorrido a mano contra el despliegue.
 
 ## 2. Identidades
 
@@ -235,9 +235,9 @@ Todos están disponibles desde `AppDependencies()`.
 
 Al abrir una conversación, la UI ejecuta `markChatMessagesRead` con el profile ID de la sesión y luego consume el historial/stream. El método sólo marca mensajes entrantes pendientes.
 
-## 6. Correspondencia con SQLite y Supabase
+## 6. Correspondencia con SQLite y el backend
 
-| Dominio / Puerto | Tabla / operación en Supabase |
+| Dominio / Puerto | Tabla / operación en el backend |
 |---|---|
 | `CoachRepository` | `coaches` + `profiles` + `coach_media` + `coach_stats` |
 | `CoachProfileRepository` | `coaches`, `profiles`, `coach_media`, `coach_certifications`, `coach_verifications` |
@@ -245,15 +245,15 @@ Al abrir una conversación, la UI ejecuta `markChatMessagesRead` con el profile 
 | `SwipeRepository` | `swipes` + coordinación con `favorites` y `contact_requests` |
 | `FavoriteRepository` | `favorites` |
 | `ContactRequestRepository` | `contact_requests` |
-| `ChatRepository` | `conversations` + `messages` (Realtime) |
-| `QuickReplyRepository` | `coach_quick_replies` (RLS por `coach_id`) |
+| `ChatRepository` | `conversations` + `messages` (sondeo desde el cliente) |
+| `QuickReplyRepository` | `coach_quick_replies` (autorización por `coach_id`) |
 | `PlanRepository` | `plans` |
 | `ReviewRepository` | `reviews` + join a `profiles` |
 | `NotificationRepository` | `notifications` |
 | `AdRepository` | `ads` + `ad_events` |
 | `CoachAnalyticsRepository` | `coach_profile_views` + RPC `get_coach_dashboard_metrics` |
 | `AnalyticsService` | `analytics_events` (o SDK externo) |
-| `MediaStorage` | Supabase Storage (`avatars`, `coach-gallery`, `verification-docs`, `chat-media`) |
+| `MediaStorage` | S3 con URL prefirmada (`avatars`, `coach-gallery`, `verification-docs`, `chat-media`) |
 | `ModerationService` | `moderation_reports` + `blocked_users` |
 | `PushNotificationService` | `device_push_tokens` + APNs/FCM |
 | `ConsentService` | `user_consents` + estado ATT iOS |
@@ -291,14 +291,14 @@ Los mocks usan:
 
 La UI debe convertirlos en mensajes para el usuario y no mostrar excepciones crudas.
 
-## 9. Backend remoto (Supabase)
+## 9. Backend remoto (AWS)
 
-Hay adaptadores para autenticación, repositorios, almacenamiento, analítica, consentimiento y registro de tokens. La entrega efectiva de push, la configuración del servidor y los recorridos completos requieren verificación. La implementación debe:
+Hay adaptadores para autenticación, repositorios, almacenamiento, analítica, consentimiento y registro de tokens. La entrega efectiva de push, la configuración del servidor y los recorridos completos requieren verificación. El código está en `aws/`. La implementación debe:
 
 1. Mantener intactos los modelos y puertos de `lib/domain` salvo cambio de producto explícito.
 2. Colocar DTO/mappers fuera del dominio (en `lib/infrastructure/`).
-3. Tomar identidad y rol de la sesión autenticada (RLS en Supabase), nunca de IDs confiados al cuerpo de una petición.
-4. Implementar autorización por rol (estudiante y coach) mediante Row Level Security.
+3. Tomar identidad y rol de la sesión autenticada (token de Cognito), nunca de IDs confiados al cuerpo de una petición.
+4. Implementar autorización por rol (estudiante y coach) en la base y en las Lambdas.
 5. Mantener los mocks seleccionables para desarrollo y pruebas de UI.
 6. Replicar las reglas de las migraciones y los efectos de sus triggers.
 
@@ -312,5 +312,5 @@ Hay adaptadores para autenticación, repositorios, almacenamiento, analítica, c
 - [x] Catálogo mock ampliado a §12.4 sin romper identidades del seed.
 - [x] Migraciones ejecutables sin `bookings`.
 - [x] Análisis estático y pruebas automatizadas en verde.
-- [x] Adaptadores Supabase probados contra un servidor local (`test_e2e/`).
+- [x] Adaptadores AWS probados con dobles HTTP (`test/infrastructure/aws/`).
 - [ ] Verificar el proyecto en la nube, los recorridos de interfaz y los dispositivos.

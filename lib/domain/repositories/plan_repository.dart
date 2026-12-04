@@ -1,7 +1,7 @@
 import '../models/plan.dart';
 
 /// Puerto de planes de entrenamiento del coach (§7.4, §8.4).
-/// Supabase: tabla `plans` (SELECT, INSERT, UPDATE, DELETE filtrado por `coach_id`).
+/// Backend: tabla `plans` (SELECT, INSERT, UPDATE, DELETE filtrado por `coach_id`).
 abstract class PlanRepository {
   static const int maxActivePlansPerCoach = 5;
 

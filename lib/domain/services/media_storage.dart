@@ -18,7 +18,7 @@ class MediaUploadResult {
 
 /// Puerto de almacenamiento multimedia (fotos de perfil, galería, videos y
 /// documentos de verificación).
-/// Supabase: Supabase Storage buckets `avatars`, `coach-gallery`,
+/// Backend: S3 con subida prefirmada para `avatars`, `coach-gallery`,
 /// `verification-docs` y `chat-media` (upload / remove / public or signed URL).
 abstract class MediaStorage {
   /// Sube bytes y devuelve la URL pública o firmada y su ruta interna.

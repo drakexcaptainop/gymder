@@ -1,7 +1,7 @@
 import '../models/ad.dart';
 
 /// Puerto de anuncios y seguimiento publicitario (§7.1, §10).
-/// Supabase: tablas `ads` (SELECT vigentes) y `ad_events` (INSERT append-only).
+/// Backend: tablas `ads` (SELECT vigentes) y `ad_events` (INSERT append-only).
 abstract class AdRepository {
   /// Anuncios activos y dentro de su ventana de fechas.
   Future<List<Ad>> getActiveAds();

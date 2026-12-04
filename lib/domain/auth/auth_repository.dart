@@ -7,14 +7,10 @@ enum AuthCallbackResult { signedIn, passwordRecovery }
 
 /// Puerto de autenticación. Las operaciones pueden lanzar [AuthFailure].
 ///
-/// Correspondencia con Supabase Auth: currentUser → currentSession/currentUser
-/// con lectura de profiles, authStateChanges → onAuthStateChange,
-/// signInWithEmail → signInWithPassword, signUp → signUp,
-/// verifyEmailCode → verifyOTP (signup), resendVerificationCode → resend (signup),
-/// signInWithGoogle/Apple → signInWithOAuth con callback o signInWithIdToken,
-/// sendPasswordReset → resetPasswordForEmail, signOut → signOut,
-/// deleteAccount → endpoint seguro del servidor que use admin.deleteUser,
-/// markOnboardingCompleted → guardar el progreso del perfil autenticado.
+/// Correspondencia con Cognito: signUp → SignUp, verifyEmailCode →
+/// ConfirmSignUp, signInWithEmail → InitiateAuth, signInWithGoogle/Apple →
+/// Hosted UI con código y PKCE, sendPasswordReset → ForgotPassword, signOut →
+/// GlobalSignOut. El perfil, el onboarding y el borrado de cuenta van por la API.
 abstract interface class AuthRepository {
   /// Restaura la sesión al iniciar la aplicación.
   Future<AppUser?> get currentUser;

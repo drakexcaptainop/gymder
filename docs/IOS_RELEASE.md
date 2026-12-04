@@ -33,7 +33,7 @@ Verificado con `xcodebuild -version`, `flutter doctor -v`, `plutil -lint` y `xml
 - [x] **Localización española:** `CFBundleDevelopmentRegion = es`, `CFBundleLocalizations = [es]`, `knownRegions` actualizado en `project.pbxproj`.
 - [x] **Orientación en iPhone:** restringida a vertical (`UIInterfaceOrientationPortrait`).
 - [x] **Textos de permisos en español:** `NSPhotoLibraryUsageDescription`, `NSCameraUsageDescription`, `NSLocationWhenInUseUsageDescription` (ubicación aproximada), `NSUserTrackingUsageDescription` (ATT).
-- [x] **Esquema URL y enlaces externos:** `itsgymtastic://` configurado en `CFBundleURLTypes` (iOS) y `AndroidManifest.xml` (Android) para callback OAuth/Supabase; `LSApplicationQueriesSchemes` con `https` y `http`.
+- [x] **Esquema URL y enlaces externos:** `itsgymtastic://` configurado en `CFBundleURLTypes` (iOS) y `AndroidManifest.xml` (Android) para callback OAuth de Cognito; `LSApplicationQueriesSchemes` con `https` y `http`.
 - [x] **Sign in with Apple:** `ios/Runner/Runner.entitlements` creado y enlazado (`CODE_SIGN_ENTITLEMENTS` en Debug/Release/Profile + capacidad en `TargetAttributes`); dependencia `sign_in_with_apple` agregada a `pubspec.yaml`.
 - [x] **Manifiesto de privacidad:** `ios/Runner/PrivacyInfo.xcprivacy` creado y agregado a `Resources` del target `Runner` en `project.pbxproj`.
 - [x] **Pantalla de carga (`LaunchScreen.storyboard`):** fondo Navy `#0B1F3A`, wordmark `"Its Gymtastic"` en blanco y subtítulo en Lima `#B6F23A`; eliminado el logo por defecto de Flutter.
@@ -43,9 +43,9 @@ Verificado con `xcodebuild -version`, `flutter doctor -v`, `plutil -lint` y `xml
 
 - [ ] **Arte de `AppIcon.appiconset`:** actualmente contiene los íconos por defecto de Flutter (`ios/Runner/Assets.xcassets/AppIcon.appiconset/`). **Pendiente de diseño:** exportar el ícono definitivo en **1024×1024 px PNG sin canal alfa (sin transparencia)** y generar los tamaños del set (o migrar al slot único de Xcode 15+).
 - [ ] **Confirmar Bundle ID:** verificar en Apple Developer que `com.gymder.gymder` está disponible y registrado en la cuenta de la organización (o cambiarlo antes del primer envío a App Store Connect).
-- [ ] **Eliminación de cuenta in-app (Guideline 5.1.1(v)):** confirmar en dispositivo el flujo de Perfil del estudiante y conectar `AuthRepository.deleteAccount` al endpoint de eliminación en Supabase.
+- [ ] **Eliminación de cuenta in-app (Guideline 5.1.1(v)):** confirmar en dispositivo el flujo de Perfil del estudiante y conectar `AuthRepository.deleteAccount` al endpoint de eliminación de la API de AWS.
 - [ ] **Moderación y consentimiento (Guideline 1.2 y ATT):** validar los flujos de reportar, bloquear y desbloquear en la app del estudiante y conectar la moderación al backend. Verificar que el prompt de `app_tracking_transparency` aparece tras activar publicidad personalizada y que el rechazo mantiene el inventario contextual. `NSUserTrackingUsageDescription` ya está en `ios/Runner/Info.plist`.
-- [ ] **UI y backend de Sign in with Apple (Guideline 4.8):** conectar `sign_in_with_apple` dentro de la implementación real de `AuthRepository` / Supabase siempre que se muestre acceso con Google.
+- [ ] **UI y backend de Sign in with Apple (Guideline 4.8):** conectar `sign_in_with_apple` dentro de la implementación real de `AuthRepository` / Cognito siempre que se muestre acceso con Google.
 - [ ] **URLs públicas legales y soporte:** completar la razón social, el correo y la ley aplicable y publicar el contenido de `lib/features/legal/legal_content.dart`. Las pantallas integradas ya están disponibles en `/legal/privacidad` y `/legal/terminos`.
   - URL de privacidad en App Store Connect: `[URL-PÚBLICA-DE-PRIVACIDAD]`
   - URL de soporte en App Store Connect: `[URL-PÚBLICA-DE-SOPORTE]`
@@ -83,7 +83,7 @@ Verificado con `xcodebuild -version`, `flutter doctor -v`, `plutil -lint` y `xml
    - **Sign in with Apple** (obligatorio por Guideline 4.8 al ofrecer Google Sign-In; ya declarado en `ios/Runner/Runner.entitlements`).
    - **Push Notifications** (cuando se active APNs para matches y mensajes).
 4. Configurar **Automatic Signing** en `ios/Runner.xcworkspace` (target `Runner` → *Signing & Capabilities* → seleccionar *Team*) o crear certificados de distribución y provisioning profiles manuales si se usará CI/CD.
-5. Añadir `itsgymtastic://auth/callback` (`AppRoutes.oauthCallbackUri`) a las URL de redirección permitidas de Supabase Auth. Usar esa URI como retorno a la app para OAuth y recuperación de contraseña.
+5. Añadir `itsgymtastic://auth/callback` (`AppRoutes.oauthCallbackUri`) a las URL de redirección permitidas del App Client de Cognito. Usar esa URI como retorno a la app para OAuth y recuperación de contraseña.
 
 Para probar el adaptador de autenticación local, ejecutar `flutter run --dart-define=SHOW_MOCK_AUTH_HINTS=true`.
 
@@ -117,7 +117,7 @@ Para probar el adaptador de autenticación local, ejecutar `flutter run --dart-d
 
 | Guía | Requisito | Estado |
 |---|---|---|
-| **5.1.1(v)** | Eliminación de cuenta dentro de la app | Confirmación y limpieza local en Perfil del estudiante. Pendiente el endpoint de eliminación de Supabase. |
+| **5.1.1(v)** | Eliminación de cuenta dentro de la app | Confirmación y limpieza local en Perfil del estudiante. Pendiente verificar el endpoint de eliminación en AWS. |
 | **1.2** | Reportar contenido, bloquear usuarios abusivos y filtrar contenido bloqueado | Reporte, bloqueo y desbloqueo disponibles en la app del estudiante. Pendiente la moderación en el backend. |
 | **4.8** | Sign in with Apple si se ofrece login con terceros (Google) | Entitlement + dependencia `sign_in_with_apple` listos; falta wiring OAuth y UI Fase 2 |
 | **5.1.1 / 5.1.2** | Textos de propósito claros y honestos para cada permiso | Listo en `ios/Runner/Info.plist` |

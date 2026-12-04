@@ -1,3 +1,4 @@
+import '../../../app/role_switch_button.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -256,106 +257,117 @@ class _CoachOnboardingPageState extends State<CoachOnboardingPage> {
               ),
             ),
             body: SafeArea(
-              child: controller.isLoading
-                  ? const _OnboardingSkeleton()
-                  : controller.errorMessage != null
-                  ? Center(
-                      child: ErrorState(
-                        message: controller.errorMessage!,
-                        onRetry: controller.init,
-                      ),
-                    )
-                  : Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: AppSpacing.page,
-                          ),
-                          child: StepProgress(
-                            step: controller.step,
-                            totalSteps: CoachOnboardingController.totalSteps,
-                            showLabel: false,
-                          ),
+              child: _withRoleSwitch(
+                controller.isLoading
+                    ? const _OnboardingSkeleton()
+                    : controller.errorMessage != null
+                    ? Center(
+                        child: ErrorState(
+                          message: controller.errorMessage!,
+                          onRetry: controller.init,
                         ),
-                        Expanded(
-                          child: SingleChildScrollView(
-                            padding: const EdgeInsets.all(AppSpacing.page),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                if (controller.step == 1)
-                                  _buildStep1(controller)
-                                else if (controller.step == 2)
-                                  _buildStep2(controller)
-                                else if (controller.step == 3)
-                                  _buildStep3(controller)
-                                else if (controller.step == 4)
-                                  _buildStep4(controller)
-                                else
-                                  _buildStep5(controller),
-                                if (controller.stepValidationError != null &&
-                                    _photos.error == null) ...[
-                                  const SizedBox(height: AppSpacing.md),
-                                  AppCard(
-                                    errorText: controller.stepValidationError,
-                                  ),
+                      )
+                    : Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: AppSpacing.page,
+                            ),
+                            child: StepProgress(
+                              step: controller.step,
+                              totalSteps: CoachOnboardingController.totalSteps,
+                              showLabel: false,
+                            ),
+                          ),
+                          Expanded(
+                            child: SingleChildScrollView(
+                              padding: const EdgeInsets.all(AppSpacing.page),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  if (controller.step == 1)
+                                    _buildStep1(controller)
+                                  else if (controller.step == 2)
+                                    _buildStep2(controller)
+                                  else if (controller.step == 3)
+                                    _buildStep3(controller)
+                                  else if (controller.step == 4)
+                                    _buildStep4(controller)
+                                  else
+                                    _buildStep5(controller),
+                                  if (controller.stepValidationError != null &&
+                                      _photos.error == null) ...[
+                                    const SizedBox(height: AppSpacing.md),
+                                    AppCard(
+                                      errorText: controller.stepValidationError,
+                                    ),
+                                  ],
                                 ],
-                              ],
+                              ),
                             ),
                           ),
-                        ),
-                        Container(
-                          padding: const EdgeInsets.fromLTRB(
-                            AppSpacing.page,
-                            AppSpacing.sm,
-                            AppSpacing.page,
-                            AppSpacing.lg,
-                          ),
-                          decoration: const BoxDecoration(
-                            color: AppColors.white,
-                            border: Border(
-                              top: BorderSide(color: AppColors.lightGray),
+                          Container(
+                            padding: const EdgeInsets.fromLTRB(
+                              AppSpacing.page,
+                              AppSpacing.sm,
+                              AppSpacing.page,
+                              AppSpacing.lg,
                             ),
-                          ),
-                          child: Row(
-                            children: [
-                              if (controller.step == 5) ...[
+                            decoration: const BoxDecoration(
+                              color: AppColors.white,
+                              border: Border(
+                                top: BorderSide(color: AppColors.lightGray),
+                              ),
+                            ),
+                            child: Row(
+                              children: [
+                                if (controller.step == 5) ...[
+                                  Expanded(
+                                    child: SecondaryButton(
+                                      label: 'Terminar después',
+                                      onPressed: _handleSaveForLater,
+                                      enabled:
+                                          !controller.isSaving &&
+                                          !controller.isUploadingMedia &&
+                                          !_photos.busy,
+                                    ),
+                                  ),
+                                  const SizedBox(width: AppSpacing.md),
+                                ],
                                 Expanded(
-                                  child: SecondaryButton(
-                                    label: 'Terminar después',
-                                    onPressed: _handleSaveForLater,
+                                  child: PrimaryButton(
+                                    label: controller.step == 5
+                                        ? 'Publicar perfil'
+                                        : 'Continuar',
+                                    onPressed: _handlePrimaryAction,
+                                    isLoading: controller.isSaving,
                                     enabled:
-                                        !controller.isSaving &&
                                         !controller.isUploadingMedia &&
                                         !_photos.busy,
                                   ),
                                 ),
-                                const SizedBox(width: AppSpacing.md),
                               ],
-                              Expanded(
-                                child: PrimaryButton(
-                                  label: controller.step == 5
-                                      ? 'Publicar perfil'
-                                      : 'Continuar',
-                                  onPressed: _handlePrimaryAction,
-                                  isLoading: controller.isSaving,
-                                  enabled:
-                                      !controller.isUploadingMedia &&
-                                      !_photos.busy,
-                                ),
-                              ),
-                            ],
+                            ),
                           ),
-                        ),
-                      ],
-                    ),
+                        ],
+                      ),
+              ),
             ),
           );
         },
       ),
     );
   }
+
+  /// Permite volver a estudiante en cualquier paso, aunque la carga falle.
+  Widget _withRoleSwitch(Widget content) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      const RoleSwitchButton(target: UserRole.student),
+      Expanded(child: content),
+    ],
+  );
 
   Widget _buildStep1(CoachOnboardingController controller) {
     final d = controller.draft;

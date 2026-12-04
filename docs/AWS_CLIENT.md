@@ -19,9 +19,8 @@ flutter run --dart-define-from-file=env.json
 flutter run -d chrome --web-port=3000 --dart-define-from-file=env.json
 ```
 
-La app elige AWS si las cuatro variables obligatorias tienen valor. Si no, usa
-Supabase cuando están presentes `SUPABASE_URL` y `SUPABASE_PUBLISHABLE_KEY`.
-Sin esas configuraciones usa los mocks. Los identificadores públicos entran en
+La app usa AWS si las cuatro variables obligatorias tienen valor. Sin esa
+configuración usa los mocks. Los identificadores públicos entran en
 el binario. Las credenciales de AWS y los secretos de Google o Apple pertenecen
 al despliegue del backend.
 
@@ -88,56 +87,3 @@ al despliegue del backend.
   sin la extensión correspondiente.
   El callback opcional `onProgress` expone las fases, el intento y el tamaño.
   Las pantallas actuales muestran su propio estado de subida.
-
-## Causas de los fallos actuales
-
-### Autenticación con Supabase
-
-- La pantalla de alta espera un código de **seis dígitos** y lo manda a
-  `verifyOTP(..., type: signup)`. La configuración local desactiva la
-  confirmación de correo, y el banco de pruebas E2E inicia GoTrue con
-  autoconfirmación. Ambos caminos pueden iniciar sesión directamente y
-  dejan el flujo OTP sin ejercitar. Con confirmaciones activadas, la
-  plantilla de Supabase tiene que incluir el token numérico para que se
-  pueda usar el campo de la pantalla.
-  [Registro y OTP](../lib/app/auth/register_page.dart#L127)
-  [Validación de seis dígitos](../lib/app/auth/register_page.dart#L165)
-  [Adaptador Supabase](../lib/infrastructure/auth/supabase_auth_repository.dart#L109)
-  [Confirmaciones locales](../supabase/config.jsonc#L261)
-  [Arranque E2E](../supabase/tests/e2e_local.sh#L67)
-- El SMTP local guarda el correo en su buzón de pruebas y el SMTP de
-  producción está sin configurar en el archivo local. También falta el
-  callback móvil en la lista de redirects de esa configuración, aunque el
-  adaptador lo pasa al pedir la recuperación. Google y Apple en el
-  adaptador Supabase devuelven un error directamente. La configuración
-  del proyecto Supabase remoto requiere verificación independiente.
-  [SMTP local](../supabase/config.jsonc#L122)
-  [Redirects](../supabase/config.jsonc#L193)
-  [SMTP de producción](../supabase/config.jsonc#L275)
-  [OAuth y recuperación Supabase](../lib/infrastructure/auth/supabase_auth_repository.dart#L140)
-
-### Fotos con Supabase
-
-- Las pantallas sí pasan bytes y el identificador del perfil. El adaptador
-  exige que el propietario coincida con el ID de Supabase Auth antes de subir.
-  También filtra por extensión, MIME y tamaño. Una sesión incorrecta o un
-  archivo cuyo nombre no conserva una extensión admitida falla antes de salir
-  del dispositivo. La migración crea los buckets y las políticas de Storage.
-  Su aplicación en el proyecto remoto y las respuestas HTTP de la subida
-  reportada quedan pendientes de verificar. El E2E local usa una subida de
-  avatar directa contra Storage y no ejecuta el selector del dispositivo.
-  [Validación de Storage Supabase](../lib/infrastructure/services/supabase_media_storage.dart#L40)
-  [Migración de buckets y permisos](../supabase/migrations/20261130000009_storage_realtime.sql#L2)
-  [Subida E2E local](../test_e2e/smoke_test.dart#L185)
-- En el onboarding y el perfil del coach, los controladores convierten
-  cualquier excepción en un mensaje genérico. En estudiante, la subida y la
-  escritura del perfil se ejecutan en el mismo bloque, por lo que un error
-  al guardar puede presentarse después de una subida correcta. El selector
-  de estudiante conserva `file.name` y pasa ese nombre al adaptador, al
-  igual que el selector del coach. Esos puntos limitan el diagnóstico de una
-  incidencia sin la respuesta HTTP o sin inspeccionar el archivo elegido.
-  [Subida en onboarding coach](../lib/features/coach/controllers/coach_onboarding_controller.dart#L527)
-  [Subida en perfil coach](../lib/features/coach/controllers/coach_profile_controller.dart#L262)
-  [Subida y escritura de estudiante](../lib/features/student/profile/student_profile_form.dart#L176)
-  [Selección de estudiante](../lib/features/student/profile/student_profile_form.dart#L248)
-  [Selector compartido](../lib/features/messages/utils/media_picker_helper.dart#L84)

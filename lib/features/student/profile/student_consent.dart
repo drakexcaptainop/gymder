@@ -1,3 +1,5 @@
+import '../../../domain/auth/app_user.dart';
+import '../../../app/role_switch_button.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
@@ -188,92 +190,105 @@ class _ConsentView extends StatelessWidget {
         title: Text(gate ? 'Tus datos y tu privacidad' : 'Consentimiento'),
       ),
       body: SafeArea(
-        child: editor.loading
-            ? const StudentSkeleton()
-            : editor.error != null
-            ? StudentProblem(editor.error!, retry: editor.load)
-            : ListView(
-                padding: const EdgeInsets.all(20),
-                children: [
-                  const Text(
-                    'Elige tus preferencias',
-                    style: AppTypography.section,
-                  ),
-                  const SizedBox(height: 8),
-                  const Text(
-                    'Puedes cambiar tus decisiones en cualquier momento desde Perfil.',
-                    style: AppTypography.secondary,
-                  ),
-                  const SizedBox(height: 12),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('Permitir uso adicional de mis datos'),
-                    subtitle: const Text(
-                      'Autoriza vincular métricas publicitarias a tu perfil.',
+        child: _withRoleSwitch(
+          gate,
+          editor.loading
+              ? const StudentSkeleton()
+              : editor.error != null
+              ? StudentProblem(editor.error!, retry: editor.load)
+              : ListView(
+                  padding: const EdgeInsets.all(20),
+                  children: [
+                    const Text(
+                      'Elige tus preferencias',
+                      style: AppTypography.section,
                     ),
-                    value: editor.data,
-                    onChanged: editor.saving
-                        ? null
-                        : (value) => editor.change(data: value),
-                  ),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('Publicidad personalizada'),
-                    subtitle: const Text(
-                      'Si también autorizas el seguimiento en tu dispositivo, las campañas pueden adaptarse a tus intereses.',
+                    const SizedBox(height: 8),
+                    const Text(
+                      'Puedes cambiar tus decisiones en cualquier momento desde Perfil.',
+                      style: AppTypography.secondary,
                     ),
-                    value: editor.ads,
-                    onChanged: editor.saving
-                        ? null
-                        : (value) => editor.change(ads: value),
-                  ),
-                  if (!gate)
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: TextButton(
-                        onPressed: () => context.pushNamed(AppRoutes.privacy),
-                        child: const Text('Leer la política de privacidad'),
+                    const SizedBox(height: 12),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Permitir uso adicional de mis datos'),
+                      subtitle: const Text(
+                        'Autoriza vincular métricas publicitarias a tu perfil.',
                       ),
+                      value: editor.data,
+                      onChanged: editor.saving
+                          ? null
+                          : (value) => editor.change(data: value),
                     ),
-                  const SizedBox(height: 16),
-                  if (editor.saveError case final error?)
-                    Text(
-                      isOffline(error)
-                          ? 'Sin conexión'
-                          : 'No se pudieron guardar tus preferencias.',
-                      style: AppTypography.secondary.copyWith(
-                        color: AppColors.errorText,
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Publicidad personalizada'),
+                      subtitle: const Text(
+                        'Si también autorizas el seguimiento en tu dispositivo, las campañas pueden adaptarse a tus intereses.',
                       ),
+                      value: editor.ads,
+                      onChanged: editor.saving
+                          ? null
+                          : (value) => editor.change(ads: value),
                     ),
-                  PrimaryButton(
-                    label: editor.saveError != null
-                        ? 'Reintentar'
-                        : gate
-                        ? 'Continuar'
-                        : 'Guardar preferencias',
-                    isLoading: editor.saving,
-                    onPressed: () async {
-                      final saved = await editor.save();
-                      if (saved && context.mounted) {
-                        context.read<StudentActivity?>()?.changed(
-                          catalog: true,
-                        );
-                        if (editor.ads &&
-                            editor.trackingStatus !=
-                                TrackingAuthorizationStatus.authorized &&
-                            editor.trackingStatus != null) {
-                          AppSnack.show(
-                            context,
-                            'Verás publicidad sin personalizar.',
+                    if (!gate)
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: TextButton(
+                          onPressed: () => context.pushNamed(AppRoutes.privacy),
+                          child: const Text('Leer la política de privacidad'),
+                        ),
+                      ),
+                    const SizedBox(height: 16),
+                    if (editor.saveError case final error?)
+                      Text(
+                        isOffline(error)
+                            ? 'Sin conexión'
+                            : 'No se pudieron guardar tus preferencias.',
+                        style: AppTypography.secondary.copyWith(
+                          color: AppColors.errorText,
+                        ),
+                      ),
+                    PrimaryButton(
+                      label: editor.saveError != null
+                          ? 'Reintentar'
+                          : gate
+                          ? 'Continuar'
+                          : 'Guardar preferencias',
+                      isLoading: editor.saving,
+                      onPressed: () async {
+                        final saved = await editor.save();
+                        if (saved && context.mounted) {
+                          context.read<StudentActivity?>()?.changed(
+                            catalog: true,
                           );
+                          if (editor.ads &&
+                              editor.trackingStatus !=
+                                  TrackingAuthorizationStatus.authorized &&
+                              editor.trackingStatus != null) {
+                            AppSnack.show(
+                              context,
+                              'Verás publicidad sin personalizar.',
+                            );
+                          }
+                          if (!gate) Navigator.of(context).pop();
                         }
-                        if (!gate) Navigator.of(context).pop();
-                      }
-                    },
-                  ),
-                ],
-              ),
+                      },
+                    ),
+                  ],
+                ),
+        ),
       ),
     );
   }
+
+  /// Antes de entrar como estudiante todavía se puede volver a coach.
+  Widget _withRoleSwitch(bool gate, Widget content) => !gate
+      ? content
+      : Column(
+          children: [
+            const RoleSwitchButton(target: UserRole.coach),
+            Expanded(child: content),
+          ],
+        );
 }

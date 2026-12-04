@@ -5,7 +5,7 @@
 --     (keep this exact format so text comparison orders correctly)
 --   * enums are TEXT with CHECK constraints; booleans are INTEGER 0/1
 --   * foreign keys are only enforced when the connection runs: PRAGMA foreign_keys = ON;
---   * refresh_tokens is excluded (Supabase Auth owned it; it is legacy in the diagram)
+--   * refresh_tokens is excluded (the auth provider owns it; it is legacy in the diagram)
 --   * no row-level security in SQLite: authorization belongs to the backend
 
 PRAGMA foreign_keys = ON;

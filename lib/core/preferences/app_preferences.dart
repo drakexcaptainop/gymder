@@ -2,7 +2,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 /// Preferencias locales de UI del dispositivo (tutorial visto, avisos ya
 /// mostrados, ajustes simples). No es estado de negocio: eso vive en los
-/// repositorios. Con Supabase este puerto puede seguir siendo local.
+/// repositorios. Con backend remoto este puerto puede seguir siendo local.
 abstract class AppPreferences {
   Future<bool> getBool(String key, {bool defaultValue = false});
   Future<void> setBool(String key, bool value);
